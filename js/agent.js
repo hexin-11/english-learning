@@ -62,6 +62,10 @@
       failed: "小何暂时没有听清，请稍后重试。",
       timeout: "小何想得有点久，请再试一次。",
       localHistory: "登录后对话与学习记忆会自动同步"
+      ,copyMessage: "复制回答"
+      ,copied: "已复制"
+      ,copyFailed: "复制失败"
+      ,historyTime: "历史"
     },
     en: {
       open: "Chat with Xiao He",
@@ -110,6 +114,10 @@
       failed: "Xiao He could not answer just now. Please try again.",
       timeout: "Xiao He took too long to think. Please try again.",
       localHistory: "Sign in to sync chats and learning memory"
+      ,copyMessage: "Copy response"
+      ,copied: "Copied"
+      ,copyFailed: "Copy failed"
+      ,historyTime: "History"
     },
     ko: {
       open: "샤오허와 대화",
@@ -158,6 +166,10 @@
       failed: "지금은 답변할 수 없습니다. 잠시 후 다시 시도해 주세요.",
       timeout: "생각하는 시간이 길어졌어요. 다시 시도해 주세요.",
       localHistory: "로그인하면 대화와 학습 기억이 동기화됩니다"
+      ,copyMessage: "답변 복사"
+      ,copied: "복사됨"
+      ,copyFailed: "복사 실패"
+      ,historyTime: "이전"
     },
     ja: {
       open: "シャオホーと話す",
@@ -206,6 +218,10 @@
       failed: "今は回答できませんでした。もう一度お試しください。",
       timeout: "考えるのに時間がかかりました。もう一度お試しください。",
       localHistory: "ログインすると会話と学習記憶が同期されます"
+      ,copyMessage: "回答をコピー"
+      ,copied: "コピーしました"
+      ,copyFailed: "コピーできませんでした"
+      ,historyTime: "履歴"
     }
   };
 
@@ -271,7 +287,8 @@
         const role = item?.role === "assistant" ? "assistant" : item?.role === "user" ? "user" : "";
         const rawContent = typeof item?.content === "string" ? item.content.trim().slice(0, 4000) : "";
         const content = role === "assistant" ? cleanAssistantText(rawContent) : rawContent;
-        return role && content ? [{ role, content }] : [];
+        const timestamp = Number(item?.timestamp);
+        return role && content ? [{ role, content, timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0 }] : [];
       });
     } catch (_error) {
       return [];
@@ -283,7 +300,8 @@
     try {
       const storedMessages = state.messages.map((message) => ({
         role: message.role,
-        content: message.content
+        content: message.content,
+        timestamp: Number(message.timestamp) || 0
       }));
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(storedMessages));
       window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key: STORAGE_KEY } }));
@@ -468,7 +486,36 @@
     element.textContent = text(labels[status] || "offline");
   }
 
-  function messageElement(role, content, temporary, imagePreview) {
+  function formatMessageTime(timestamp) {
+    if (!timestamp) return text("historyTime");
+    return new Intl.DateTimeFormat(locale() === "zh" ? "zh-CN" : locale(), {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    }).format(new Date(timestamp));
+  }
+
+  async function copyMessage(button) {
+    const content = button.closest(".agent-message")?.querySelector("p")?.textContent?.trim() || "";
+    if (!content) return;
+    const previousLabel = button.getAttribute("aria-label");
+    try {
+      await navigator.clipboard.writeText(content);
+      button.dataset.copied = "true";
+      button.setAttribute("aria-label", text("copied"));
+      button.querySelector("span").textContent = text("copied");
+    } catch (_error) {
+      button.setAttribute("aria-label", text("copyFailed"));
+      button.querySelector("span").textContent = text("copyFailed");
+    }
+    window.setTimeout(() => {
+      delete button.dataset.copied;
+      button.setAttribute("aria-label", previousLabel || text("copyMessage"));
+      button.querySelector("span").textContent = "";
+    }, 1600);
+  }
+
+  function messageElement(role, content, temporary, imagePreview, timestamp) {
     const item = document.createElement("article");
     item.className = `agent-message agent-message-${role}${temporary ? " is-typing" : ""}`;
     if (temporary) item.dataset.agentTyping = "true";
@@ -499,14 +546,34 @@
     item.append(label);
     if (image) item.append(image);
     item.append(body);
+    if (!temporary) {
+      const meta = document.createElement("footer");
+      meta.className = "agent-message-meta";
+      if (role === "assistant") {
+        const copyButton = document.createElement("button");
+        copyButton.type = "button";
+        copyButton.className = "agent-message-copy";
+        copyButton.dataset.agentMessageCopy = "true";
+        copyButton.setAttribute("aria-label", text("copyMessage"));
+        copyButton.title = text("copyMessage");
+        copyButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg><span></span>';
+        meta.append(copyButton);
+      }
+      const time = document.createElement("time");
+      time.className = "agent-message-time";
+      if (timestamp) time.dateTime = new Date(timestamp).toISOString();
+      time.textContent = formatMessageTime(timestamp);
+      meta.append(time);
+      item.append(meta);
+    }
     return item;
   }
 
   function renderHistory() {
     const list = $("#agent-messages");
     list.replaceChildren();
-    if (!state.messages.length) list.append(messageElement("assistant", text("welcome"), false));
-    state.messages.forEach((message) => list.append(messageElement(message.role, message.content, false, message.imagePreview)));
+    if (!state.messages.length) list.append(messageElement("assistant", text("welcome"), false, "", Date.now()));
+    state.messages.forEach((message) => list.append(messageElement(message.role, message.content, false, message.imagePreview, message.timestamp)));
     scrollToLatest();
   }
 
@@ -924,7 +991,7 @@
 
     const previous = completedConversationHistory(state.messages);
     window.XiaoHeMemory?.observeUserMessage?.(message);
-    state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "" });
+    state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "", timestamp: Date.now() });
     saveHistory();
     renderHistory();
     $("#agent-input").value = "";
@@ -957,7 +1024,7 @@
         streamedReply += delta;
         list.querySelector("[data-agent-typing]")?.remove();
         if (!streamItem) {
-          streamItem = messageElement("assistant", "", false);
+          streamItem = messageElement("assistant", "", false, "", Date.now());
           streamItem.dataset.agentStreaming = "true";
           list.append(streamItem);
         }
@@ -998,7 +1065,8 @@
           || "我没有完成这次操作，请再说一次你要修改的课程和内容。";
       }
       list.querySelector("[data-agent-typing]")?.remove();
-      state.messages.push({ role: "assistant", content: reply });
+      const replyTimestamp = Date.now();
+      state.messages.push({ role: "assistant", content: reply, timestamp: replyTimestamp });
       if (trace.length) {
         const traceSucceeded = trace.every((round) => (round.results || []).every((entry) => entry.result?.ok !== false));
         window.XiaoHeMemory?.recordTask?.(message, reply, traceSucceeded);
@@ -1008,15 +1076,21 @@
         const body = streamItem.querySelector("p");
         if (body) body.textContent = reply;
         delete streamItem.dataset.agentStreaming;
+        const time = streamItem.querySelector(".agent-message-time");
+        if (time) {
+          time.dateTime = new Date(replyTimestamp).toISOString();
+          time.textContent = formatMessageTime(replyTimestamp);
+        }
       } else {
-        list.append(messageElement("assistant", reply, false));
+        list.append(messageElement("assistant", reply, false, "", replyTimestamp));
       }
       finishTaskProgress();
       setStatus("online");
       if (window.XiaoHeTools?.takeReloadRequest?.()) {
-        state.messages.push({ role: "assistant", content: text("refreshing") });
+        const refreshTimestamp = Date.now();
+        state.messages.push({ role: "assistant", content: text("refreshing"), timestamp: refreshTimestamp });
         saveHistory();
-        list.append(messageElement("assistant", text("refreshing"), false));
+        list.append(messageElement("assistant", text("refreshing"), false, "", refreshTimestamp));
         window.setTimeout(() => window.location.reload(), 1400);
       }
     } catch (error) {
@@ -1076,6 +1150,10 @@
     const form = $("#agent-form");
     const input = $("#agent-input");
     const imageInput = $("#agent-image-input");
+    $("#agent-messages").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-agent-message-copy]");
+      if (button) copyMessage(button);
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       sendMessage(input.value);

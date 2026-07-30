@@ -4576,6 +4576,57 @@ body.lesson-is-dragging {
   user-select: none;
 }
 
+.agent-message-meta {
+  display: flex;
+  min-height: 19px;
+  padding: 0 4px;
+  align-items: center;
+  gap: 7px;
+  color: var(--subtle);
+  font-size: 10px;
+}
+
+.agent-message-user .agent-message-meta {
+  justify-content: flex-end;
+}
+
+.agent-message-copy {
+  display: inline-flex;
+  min-width: 19px;
+  min-height: 19px;
+  padding: 0;
+  border: 0;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.agent-message-copy:hover,
+.agent-message-copy:focus-visible {
+  color: var(--ink);
+}
+
+.agent-message-copy svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.agent-message-copy[data-copied="true"] {
+  color: var(--ink);
+}
+
+.agent-message-time {
+  font-variant-numeric: tabular-nums;
+}
+
 .agent-launcher:focus-visible {
   border-radius: 50%;
   outline: 1px solid var(--line-strong);
