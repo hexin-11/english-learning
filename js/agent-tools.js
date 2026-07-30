@@ -9,7 +9,7 @@
     "export_lesson",
     "create_presentation"
   ]);
-  const VALID_VIEWS = new Set(["home", "lessons", "search", "favorites", "flashcards", "spelling"]);
+  const VALID_VIEWS = new Set(["home", "lessons", "search", "favorites", "flashcards", "spelling", "assessment"]);
   const PPTXGEN_URL = "https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js";
   let pptxPromise = null;
   let reloadRequested = false;

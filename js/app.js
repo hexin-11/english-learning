@@ -11,7 +11,7 @@
     ...importedLessons.filter((lesson) => !baseLessonIds.has(String(lesson.id)))
   ].sort((left, right) => left.number - right.number);
   const lessons = window.LessonEditor?.apply?.(lessonSources) || lessonSources;
-  const views = ["home", "lessons", "search", "favorites", "flashcards", "spelling", "admin"];
+  const views = ["home", "lessons", "search", "favorites", "flashcards", "spelling", "assessment", "admin"];
   const allWords = lessons.flatMap((lesson) => {
     return lesson.words.map((word, index) => ({
       ...word,
@@ -1099,6 +1099,7 @@
       if (wordImageController) wordImageController.abort();
       window.clearTimeout(wordImagePrefetchTimer);
     }
+    if (activeView === "assessment") window.AssessmentController?.activate?.();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
@@ -1622,7 +1623,6 @@
       top = placement === "below" ? triggerRect.bottom + gap : triggerRect.top - popoverRect.height - gap;
       top = clampTop(top);
     }
-
     popover.style.left = `${left}px`;
     popover.style.top = `${top}px`;
     popover.dataset.placement = placement;

@@ -7,12 +7,12 @@
   <meta name="color-scheme" content="light dark">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
-  <link rel="stylesheet" href="css/style.css?v=20260731spelling">
+  <link rel="stylesheet" href="css/style.css?v=20260731assessment">
   <script src="data/lessons.js?v=20260722b" defer></script>
   <script src="js/course-privacy.js?v=20260722a" defer></script>
   <script src="js/public-content.js?v=20260722b" defer></script>
   <script src="data/pronunciations.js?v=20260722a" defer></script>
-  <script src="js/account-workspace.js?v=20260722c" defer></script>
+  <script src="js/account-workspace.js?v=20260731assessment" defer></script>
   <script src="js/storage.js?v=20260723dictionaryfavorites" defer></script>
   <script src="js/speech.js?v=20260723a" defer></script>
   <script src="js/dictionary.js?v=20260723d" defer></script>
@@ -23,15 +23,16 @@
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20260723a" defer></script>
   <script src="js/sync-core.js?v=20260723a" defer></script>
-  <script src="js/cloud-sync.js?v=20260723autosync" defer></script>
+  <script src="js/cloud-sync.js?v=20260731assessment" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
   <script src="js/agent-memory.js?v=20260723a" defer></script>
-  <script src="js/agent-tools.js?v=20260731intent" defer></script>
+  <script src="js/agent-tools.js?v=20260731assessment" defer></script>
   <script src="js/agent.js?v=20260731favorite" defer></script>
   <script src="js/lesson-editor.js?v=20260723b" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
   <script src="js/spelling.js?v=20260731ui" defer></script>
-  <script src="js/app.js?v=20260731lazy" defer></script>
+  <script src="js/assessment.js?v=20260731a" defer></script>
+  <script src="js/app.js?v=20260731assessment" defer></script>
 </head>
 <body>
   <div class="weather-atmosphere" id="weather-atmosphere" aria-hidden="true" hidden></div>
@@ -65,6 +66,7 @@
         <a href="#favorites" data-nav="favorites" data-i18n="nav.favorites">收藏</a>
         <a href="#flashcards" data-nav="flashcards" data-i18n="nav.flashcards">单词卡</a>
         <a href="#spelling" data-nav="spelling"><span id="spelling-nav-label">拼写</span></a>
+        <a href="#assessment" data-nav="assessment">测试</a>
         <a href="#admin" data-nav="admin" id="admin-nav" data-i18n="admin.nav" hidden>管理台</a>
       </nav>
 
@@ -523,6 +525,64 @@
             <div><span id="spelling-attempted-label">已作答</span><strong id="spelling-attempted-count">0</strong></div>
             <div><span id="spelling-streak-label">连续正确</span><strong id="spelling-streak-count">0</strong></div>
             <div><span id="spelling-mistake-label">错题库</span><strong id="spelling-mistake-count">0</strong></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="app-view assessment-view" id="assessment-view" data-view="assessment" aria-labelledby="assessment-title" hidden>
+      <div class="page-heading assessment-heading">
+        <div>
+          <span class="eyebrow">PERSONAL ASSESSMENT</span>
+          <h1 id="assessment-title">英语能力测试</h1>
+          <p>根据你自己的课程和收藏词汇，测试听力、写作、阅读、口语与语法。</p>
+        </div>
+        <button class="button button-secondary" id="assessment-new" type="button">重新组卷</button>
+      </div>
+
+      <div class="assessment-overview panel">
+        <div>
+          <span class="control-kicker">本次题源</span>
+          <strong id="assessment-source-summary">正在读取你的学习内容…</strong>
+        </div>
+        <div class="assessment-overall-score" aria-live="polite">
+          <span>综合分</span>
+          <strong id="assessment-overall-score">--</strong>
+        </div>
+      </div>
+
+      <div class="assessment-mode-tabs" role="tablist" aria-label="测试项目">
+        <button type="button" role="tab" aria-selected="true" data-assessment-mode="listening">听力</button>
+        <button type="button" role="tab" aria-selected="false" data-assessment-mode="writing">写作</button>
+        <button type="button" role="tab" aria-selected="false" data-assessment-mode="reading">阅读</button>
+        <button type="button" role="tab" aria-selected="false" data-assessment-mode="speaking">口语</button>
+        <button type="button" role="tab" aria-selected="false" data-assessment-mode="grammar">语法</button>
+      </div>
+
+      <div class="assessment-layout">
+        <section class="assessment-paper panel" aria-labelledby="assessment-mode-title">
+          <div class="assessment-paper-meta">
+            <span id="assessment-progress">第 1 / 5 题</span>
+            <span id="assessment-question-source"></span>
+          </div>
+          <div class="assessment-progress-track" aria-hidden="true"><span id="assessment-progress-fill"></span></div>
+          <div class="assessment-question" id="assessment-question"></div>
+          <div class="assessment-answer" id="assessment-answer"></div>
+          <div class="assessment-feedback" id="assessment-feedback" role="status" aria-live="polite" hidden></div>
+          <div class="assessment-actions">
+            <button class="button button-quiet" id="assessment-skip" type="button">跳过</button>
+            <button class="button button-primary" id="assessment-submit" type="button">提交答案</button>
+            <button class="button button-primary" id="assessment-next" type="button" hidden>下一题</button>
+          </div>
+        </section>
+
+        <aside class="assessment-report panel">
+          <span class="eyebrow">REPORT</span>
+          <h2>能力报告</h2>
+          <div class="assessment-skill-list" id="assessment-skill-list"></div>
+          <div class="assessment-history">
+            <strong>最近测试</strong>
+            <div id="assessment-history-list"><p>完成题目后会记录在这里。</p></div>
           </div>
         </aside>
       </div>

@@ -2148,6 +2148,107 @@ body.lesson-is-dragging {
   .spelling-answer-meta { align-items: flex-start; flex-direction: column; gap: 4px; }
 }
 
+/* Personal IELTS-style assessment */
+.assessment-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.assessment-overview {
+  display: flex;
+  margin-bottom: 18px;
+  padding: 22px 26px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.assessment-overview > div:first-child { display: grid; gap: 7px; }
+.assessment-overview strong { font-size: 17px; }
+.assessment-overall-score { display: flex; align-items: baseline; gap: 10px; color: var(--muted); }
+.assessment-overall-score strong { color: var(--ink); font-size: 34px; }
+
+.assessment-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin-bottom: 18px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  gap: 4px;
+}
+
+.assessment-mode-tabs button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.assessment-mode-tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); }
+
+.assessment-layout { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 22px; align-items: start; }
+.assessment-paper { padding: 0; overflow: hidden; }
+.assessment-paper-meta { display: flex; padding: 22px 28px 14px; justify-content: space-between; color: var(--muted); font-size: 13px; }
+.assessment-progress-track { height: 3px; background: var(--surface-hover); }
+.assessment-progress-track span { display: block; width: 0; height: 100%; background: var(--ink); transition: width 220ms ease; }
+.assessment-question { min-height: 260px; padding: 46px 44px 34px; text-align: center; }
+.assessment-question h2 { max-width: 760px; margin: 24px auto 12px; font-size: clamp(26px, 4vw, 42px); line-height: 1.35; }
+.assessment-question > p { color: var(--muted); font-size: 18px; }
+.assessment-instruction { color: var(--muted); font-size: 14px; }
+.assessment-listen { display: inline-flex; min-height: 54px; margin-top: 28px; padding: 0 22px; border: 0; border-radius: 999px; align-items: center; gap: 9px; background: var(--ink); color: var(--page); font: inherit; font-weight: 700; cursor: pointer; }
+.assessment-answer { padding: 0 44px 34px; }
+.assessment-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.assessment-options label { cursor: pointer; }
+.assessment-options input { position: absolute; opacity: 0; pointer-events: none; }
+.assessment-options span { display: flex; min-height: 66px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; align-items: center; gap: 12px; background: var(--surface); line-height: 1.45; }
+.assessment-options b { display: grid; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; place-items: center; flex: 0 0 auto; }
+.assessment-options input:checked + span { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.assessment-answer textarea { width: 100%; min-height: 130px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 17px; resize: vertical; }
+.assessment-speaking-controls { display: flex; margin-bottom: 12px; align-items: center; gap: 14px; color: var(--muted); font-size: 13px; }
+.assessment-feedback { margin: 0 44px 24px; padding: 18px 20px; border-radius: 12px; background: var(--surface-hover); }
+.assessment-feedback[data-state="correct"] { border-left: 4px solid #24a259; }
+.assessment-feedback[data-state="wrong"] { border-left: 4px solid #d2574b; }
+.assessment-feedback p { margin: 7px 0 0; color: var(--muted); line-height: 1.55; }
+.assessment-actions { display: flex; padding: 20px 28px; border-top: 1px solid var(--line); justify-content: flex-end; gap: 10px; }
+.assessment-actions #assessment-skip { margin-right: auto; }
+.assessment-complete { display: grid; min-height: 170px; place-content: center; gap: 10px; }
+.assessment-complete strong { font-size: 28px; }
+.assessment-report { position: sticky; top: 164px; padding: 24px; }
+.assessment-report h2 { margin: 6px 0 24px; }
+.assessment-skill-list { display: grid; gap: 17px; }
+.assessment-skill-list > div { display: grid; grid-template-columns: 42px 1fr 30px; align-items: center; gap: 10px; font-size: 13px; }
+.assessment-skill-meter { height: 6px; border-radius: 999px; overflow: hidden; background: var(--surface-hover); }
+.assessment-skill-meter i { display: block; height: 100%; border-radius: inherit; background: var(--ink); }
+.assessment-history { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--line); }
+.assessment-history-list, #assessment-history-list { display: grid; gap: 12px; margin-top: 13px; }
+#assessment-history-list article { display: grid; grid-template-columns: 1fr auto; gap: 4px; }
+#assessment-history-list small { grid-column: 1 / -1; color: var(--muted); line-height: 1.45; }
+#assessment-history-list p { color: var(--muted); font-size: 13px; }
+
+@media (max-width: 850px) {
+  .assessment-layout { grid-template-columns: 1fr; }
+  .assessment-report { position: static; }
+}
+
+@media (max-width: 620px) {
+  .assessment-heading, .assessment-overview { align-items: stretch; flex-direction: column; }
+  .assessment-mode-tabs { display: flex; overflow-x: auto; }
+  .assessment-mode-tabs button { min-width: 82px; flex: 1; }
+  .assessment-question { min-height: 220px; padding: 34px 20px 24px; }
+  .assessment-answer { padding: 0 20px 24px; }
+  .assessment-options { grid-template-columns: 1fr; }
+  .assessment-feedback { margin-inline: 20px; }
+  .assessment-speaking-controls { align-items: flex-start; flex-direction: column; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .speech-icon-button:hover .speaker-wave,
   .speech-icon-button:focus-visible .speaker-wave,

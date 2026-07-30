@@ -13,6 +13,7 @@
     "hexin-xiaohe-memory:v1",
     "hexin-profile:v1",
     "hexin-spelling-preferences:v1",
+    "hexin-assessment-history:v1",
     "hexin-word-image-choices:v2"
   ]);
 
