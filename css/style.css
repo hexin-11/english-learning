@@ -633,6 +633,7 @@ html[data-theme="dark"] .theme-icon-moon {
 }
 
 .control-field > span,
+.voice-field > label,
 .accent-picker legend {
   color: var(--muted);
   font-size: 11px;
@@ -665,7 +666,8 @@ html[data-theme="dark"] .theme-icon-moon {
   min-width: 0;
 }
 
-.voice-reload {
+.voice-reload,
+.voice-action {
   height: 34px;
   min-width: 52px;
   padding: 0 10px;
@@ -679,19 +681,32 @@ html[data-theme="dark"] .theme-icon-moon {
   font-weight: 650;
 }
 
-.voice-reload:hover {
+.voice-reload:hover,
+.voice-action:hover {
   border-color: var(--line-strong);
   color: var(--ink);
 }
 
-.voice-reload:focus-visible {
+.voice-reload:focus-visible,
+.voice-action:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-.voice-reload:disabled {
+.voice-reload:disabled,
+.voice-action:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.voice-action {
+  color: var(--ink);
 }
 
 .rate-field input {
@@ -1497,7 +1512,7 @@ main {
 .lesson-panel {
   position: relative;
   overflow: visible;
-  scroll-margin-top: 165px;
+  scroll-margin-top: 224px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -2518,6 +2533,73 @@ body.lesson-is-dragging {
 .lesson-editor-dialog::backdrop {
   background: rgb(15 15 15 / 38%);
   backdrop-filter: blur(3px);
+}
+
+.custom-voice-dialog {
+  width: min(calc(100% - 32px), 460px);
+  max-height: calc(100dvh - 32px);
+}
+
+.custom-voice-form {
+  padding: clamp(16px, 5vw, 26px);
+}
+
+.custom-voice-form .dialog-heading h2 {
+  margin: 0;
+}
+
+.custom-voice-drop {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  padding: 20px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface-soft);
+  text-align: center;
+  cursor: pointer;
+  gap: 6px;
+}
+
+.custom-voice-drop:hover,
+.custom-voice-drop.is-dragging {
+  border-color: var(--focus);
+  background: var(--surface-hover);
+}
+
+.custom-voice-drop:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.custom-voice-drop span,
+.custom-voice-status {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.custom-voice-drop #custom-voice-file-name {
+  color: var(--ink);
+}
+
+.custom-voice-drop #custom-voice-file-name:empty {
+  display: none;
+}
+
+.custom-voice-form #custom-voice-name {
+  font-size: 16px;
+}
+
+.custom-voice-status {
+  min-height: 1.65em;
+  margin: 0;
+}
+
+.custom-voice-form .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
 }
 
 .profile-dialog {
@@ -5375,6 +5457,10 @@ html[data-theme="dark"] .agent-launcher img {
 
   .speech-toolbar .button {
     grid-column: 4;
+  }
+
+  .lesson-panel {
+    scroll-margin-top: 165px;
   }
 
   main {

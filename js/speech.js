@@ -12,6 +12,10 @@
     status: null,
     stopButton: null,
     retryTimers: [],
+    optionsRendered: false,
+    renderedVoiceURI: null,
+    renderedAccent: null,
+    custom: null,
     utterance: null
   };
 
@@ -34,7 +38,7 @@
 
     const seen = new Set();
     return synth.getVoices()
-      .filter((voice) => typeof voice.lang === "string" && voice.lang.toLowerCase().startsWith("en"))
+      .filter((voice) => /^en(?:-|$)/.test(normalizeLanguageTag(voice.lang)))
       .filter((voice) => {
         const key = voice.voiceURI || `${voice.name}|${voice.lang}`;
         if (seen.has(key)) return false;
@@ -109,50 +113,77 @@
 
   function updateVoiceLabel() {
     if (!speechState.voiceLabel) return;
-    speechState.voiceLabel.textContent = speechState.voices.length
-      ? t("speech.voiceCount", { count: speechState.voices.length })
+    const count = speechState.voices.length + (speechState.custom?.list().length || 0);
+    speechState.voiceLabel.textContent = count
+      ? t("speech.voiceCount", { count })
       : t("speech.voice");
   }
 
   function renderVoiceOptions() {
     if (!speechState.voiceSelect) return;
 
-    const previousURI = speechState.voiceSelect.value;
     const settings = window.LearningStorage.getState().settings;
-    const requestedURI = settings.voiceURI || previousURI;
-    const selectedVoice = preferredVoice(speechState.voices, settings.accent, requestedURI);
+    const customVoices = speechState.custom?.list() || [];
+    const customSelected = speechState.custom?.selected();
+    const nativeVoice = preferredVoice(speechState.voices, settings.accent, settings.voiceURI);
 
     speechState.voiceSelect.replaceChildren();
+    speechState.optionsRendered = true;
+    speechState.renderedVoiceURI = settings.voiceURI;
+    speechState.renderedAccent = settings.accent;
+    let nativeOptions = speechState.voiceSelect;
+    if (customVoices.length) {
+      nativeOptions = document.createElement("optgroup");
+      nativeOptions.label = t("speech.systemVoices");
+      const customOptions = document.createElement("optgroup");
+      customOptions.label = t("speech.customVoices");
+      customVoices.forEach((voice) => {
+        const option = document.createElement("option");
+        option.value = voice.id;
+        option.textContent = voice.name;
+        customOptions.append(option);
+      });
+      speechState.voiceSelect.append(customOptions, nativeOptions);
+    }
 
     if (!speechState.voices.length) {
       const option = document.createElement("option");
       option.value = "";
-      option.textContent = t("speech.defaultVoice", { accent: getAccent() });
-      speechState.voiceSelect.append(option);
-      updateVoiceLabel();
-      return;
+      option.disabled = !window.speechSynthesis;
+      option.textContent = window.speechSynthesis
+        ? t("speech.defaultVoice", { accent: getAccent() })
+        : t("speech.unsupportedSystem");
+      option.selected = !customSelected;
+      nativeOptions.append(option);
     }
 
     speechState.voices.forEach((voice) => {
       const option = document.createElement("option");
       option.value = voice.voiceURI;
       option.textContent = `${voice.name} (${voice.lang})${voice.default ? ` · ${t("speech.defaultMark")}` : ""}`;
-      option.selected = Boolean(selectedVoice && voice.voiceURI === selectedVoice.voiceURI);
-      speechState.voiceSelect.append(option);
+      option.selected = !customSelected && voice === nativeVoice;
+      nativeOptions.append(option);
     });
 
     updateVoiceLabel();
-    if (selectedVoice && settings.voiceURI !== selectedVoice.voiceURI) {
-      window.LearningStorage.updateSettings({ voiceURI: selectedVoice.voiceURI });
-    }
+    speechState.voiceSelect.disabled = !window.speechSynthesis && !customVoices.length;
+    if (customSelected) speechState.voiceSelect.value = customSelected.id;
   }
 
   function loadVoices(options = {}) {
     if (!window.speechSynthesis || !speechState.voiceSelect) return 0;
 
     const nextVoices = englishVoices();
+    const changed = nextVoices.length && (nextVoices.length !== speechState.voices.length
+      || nextVoices.some((voice, index) => {
+        const previous = speechState.voices[index];
+        return voice.voiceURI !== previous.voiceURI || voice.lang !== previous.lang
+          || voice.name !== previous.name || voice.default !== previous.default;
+      }));
     if (nextVoices.length) speechState.voices = nextVoices;
-    renderVoiceOptions();
+    const settings = window.LearningStorage.getState().settings;
+    if (changed || !speechState.optionsRendered || settings.voiceURI !== speechState.renderedVoiceURI
+      || settings.accent !== speechState.renderedAccent) renderVoiceOptions();
 
     if (options.announce) {
       setStatus(speechState.voices.length
@@ -171,9 +202,9 @@
   function scheduleVoiceLoads(announce = false) {
     clearVoiceRetries();
     const delays = [0, 120, 500, 1200, 2500, 5000];
+    // Some browsers expose more voices after the first nonempty list.
     speechState.retryTimers = delays.map((delay, index) => window.setTimeout(() => {
-      const count = loadVoices({ announce: announce && index === delays.length - 1 });
-      if (count) clearVoiceRetries();
+      loadVoices({ announce: announce && index === delays.length - 1 });
     }, delay));
   }
 
@@ -202,21 +233,25 @@
     const content = String(text || "").trim();
     if (!content) return;
 
+    const requestedAccent = accentOverride === "en-GB" || accentOverride === "en-US" ? accentOverride : null;
+    const rate = Number(speechState.rateInput ? speechState.rateInput.value : 0.8);
+    const customVoice = !requestedAccent && speechState.custom?.selected();
+    cancelPlayback();
+    if (customVoice) {
+      speechState.custom.speak(customVoice, content, rate);
+      return;
+    }
+
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       setStatus("当前浏览器不支持朗读");
       return;
     }
 
     loadVoices();
-    const requestedAccent = accentOverride === "en-GB" || accentOverride === "en-US"
-      ? accentOverride
-      : null;
     const voice = getVoice(requestedAccent);
     const fallbackAccent = requestedAccent || getAccent();
-    const rate = Number(speechState.rateInput ? speechState.rateInput.value : 0.8);
     const utterance = new SpeechSynthesisUtterance(content);
 
-    window.speechSynthesis.cancel();
     utterance.lang = voice ? String(voice.lang).replace(/_/g, "-") : fallbackAccent;
     utterance.rate = Number.isFinite(rate) ? rate : 0.8;
     utterance.pitch = 1;
@@ -225,13 +260,17 @@
 
     speechState.utterance = utterance;
     const voiceDescription = voice ? `${voice.name}（${voice.lang}）` : `${accentName(utterance.lang)}系统声音`;
-    utterance.addEventListener("start", () => setStatus(`正在使用 ${voiceDescription} 朗读：${content}`));
+    utterance.addEventListener("start", () => {
+      if (speechState.utterance === utterance) setStatus(`正在使用 ${voiceDescription} 朗读：${content}`);
+    });
     utterance.addEventListener("end", () => {
-      if (speechState.utterance === utterance) speechState.utterance = null;
+      if (speechState.utterance !== utterance) return;
+      speechState.utterance = null;
       setStatus("朗读完成，可以继续点击英文");
     });
     utterance.addEventListener("error", (event) => {
-      if (speechState.utterance === utterance) speechState.utterance = null;
+      if (speechState.utterance !== utterance) return;
+      speechState.utterance = null;
       if (event.error !== "canceled" && event.error !== "interrupted") {
         setStatus("朗读未能开始，请刷新声音列表后重试");
       }
@@ -241,13 +280,19 @@
     window.speechSynthesis.speak(utterance);
   }
 
-  function stop() {
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  function cancelPlayback() {
     speechState.utterance = null;
+    window.speechSynthesis?.cancel();
+    speechState.custom?.stop();
+  }
+
+  function stop() {
+    cancelPlayback();
     setStatus("朗读已停止");
   }
 
   function setAccent(accent) {
+    cancelPlayback();
     const normalizedAccent = accent === "en-GB" ? "en-GB" : "en-US";
     speechState.accentInputs.forEach((input) => {
       input.checked = input.value === normalizedAccent;
@@ -255,19 +300,28 @@
 
     loadVoices();
     const voice = preferredVoice(voicesForAccent(normalizedAccent), normalizedAccent, "");
-    if (voice && speechState.voiceSelect) speechState.voiceSelect.value = voice.voiceURI;
-
     window.LearningStorage.updateSettings({
       accent: normalizedAccent,
       voiceURI: voice ? voice.voiceURI : ""
     });
+    if (speechState.custom?.selected()) speechState.custom.select("");
+    if (voice && speechState.voiceSelect) speechState.voiceSelect.value = voice.voiceURI;
     setStatus(normalizedAccent === "en-GB" ? "已切换为英式发音" : "已切换为美式发音");
   }
 
   function handleVoiceSelection() {
+    cancelPlayback();
+    const value = speechState.voiceSelect.value;
+    const customVoice = speechState.custom?.list().find((voice) => voice.id === value);
+    if (customVoice) {
+      speechState.custom.select(value);
+      setStatus(t("speech.customSelected", { name: customVoice.name }));
+      return;
+    }
     const voice = selectedVoice();
     if (!voice) {
       window.LearningStorage.updateSettings({ voiceURI: "" });
+      if (speechState.custom?.selected()) speechState.custom.select("");
       setStatus("将使用系统默认英语声音");
       return;
     }
@@ -284,6 +338,7 @@
       voiceURI: voice.voiceURI,
       ...(matchingAccent ? { accent: matchingAccent } : {})
     });
+    if (speechState.custom?.selected()) speechState.custom.select("");
     setStatus(`已选择 ${voice.name}（${voice.lang}），点击英文可试听`);
   }
 
@@ -296,6 +351,7 @@
     speechState.rateOutput = options.rateOutput;
     speechState.status = options.status;
     speechState.stopButton = options.stopButton;
+    speechState.optionsRendered = false;
 
     const settings = window.LearningStorage.getState().settings;
     speechState.rateInput.value = String(settings.rate);
@@ -305,28 +361,31 @@
       input.checked = input.value === settings.accent;
     });
 
-    if (!("speechSynthesis" in window)) {
-      speechState.voiceSelect.disabled = true;
-      speechState.rateInput.disabled = true;
-      speechState.stopButton.disabled = true;
+    speechState.custom = window.CustomVoices?.init({
+      onChange: renderVoiceOptions,
+      onStatus: (key, variables) => setStatus(t(key, variables))
+    });
+
+    if (window.speechSynthesis) {
+      scheduleVoiceLoads();
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", () => loadVoices());
+      } else {
+        window.speechSynthesis.onvoiceschanged = () => loadVoices();
+      }
+
+      window.addEventListener("pageshow", () => scheduleVoiceLoads());
+      window.addEventListener("focus", () => loadVoices());
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) scheduleVoiceLoads();
+      });
+    } else {
       if (speechState.reloadButton) speechState.reloadButton.disabled = true;
       speechState.accentInputs.forEach((input) => { input.disabled = true; });
-      speechState.voiceSelect.innerHTML = `<option>${t("speech.unsupportedSystem")}</option>`;
-      setStatus("当前浏览器不支持朗读");
-      return;
+      renderVoiceOptions();
     }
-
-    scheduleVoiceLoads();
-    if (typeof window.speechSynthesis.addEventListener === "function") {
-      window.speechSynthesis.addEventListener("voiceschanged", () => loadVoices());
-    } else {
-      window.speechSynthesis.onvoiceschanged = () => loadVoices();
-    }
-
-    window.addEventListener("pageshow", () => scheduleVoiceLoads());
-    window.addEventListener("focus", () => loadVoices());
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) scheduleVoiceLoads();
+    document.getElementById?.("language-select")?.addEventListener("change", () => {
+      window.setTimeout(renderVoiceOptions, 0);
     });
 
     speechState.accentInputs.forEach((input) => {

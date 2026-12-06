@@ -8,6 +8,8 @@ const source = fs.readFileSync(path.join(__dirname, "..", "js", "speech.js"), "u
 function runSpeechTest(voices, settings) {
   let spoken = null;
   let resumed = false;
+  let timerId = 0;
+  const timers = new Map();
   const voiceSelect = {
     value: "",
     options: [],
@@ -53,7 +55,7 @@ function runSpeechTest(voices, settings) {
     document,
     SpeechSynthesisUtterance: Utterance,
     speechSynthesis: {
-      getVoices: () => voices,
+      getVoices: () => typeof voices === "function" ? voices() : voices,
       cancel() {},
       resume() { resumed = true; },
       speak(utterance) { spoken = utterance; },
@@ -65,8 +67,8 @@ function runSpeechTest(voices, settings) {
     },
     SiteI18n: { t: (key) => key },
     addEventListener() {},
-    setTimeout(callback) { callback(); return 1; },
-    clearTimeout() {}
+    setTimeout(callback) { timers.set(++timerId, callback); return timerId; },
+    clearTimeout(id) { timers.delete(id); }
   };
   vm.runInNewContext(source, {
     window,
@@ -84,8 +86,9 @@ function runSpeechTest(voices, settings) {
     status: control(),
     stopButton: control()
   });
+  for (const callback of timers.values()) callback();
   window.SpeechController.speak("coding", "en-US");
-  return { spoken, resumed };
+  return { spoken, resumed, renderedVoices: voiceSelect.options, settings: state.settings };
 }
 
 {
@@ -115,6 +118,22 @@ function runSpeechTest(voices, settings) {
   ], { accent: "en-US", voiceURI: "samantha" });
   assert.equal(result.spoken.voice.voiceURI, "samantha");
   assert.equal(result.spoken.lang, "en-US");
+}
+
+{
+  const voices = Array.from({ length: 44 }, (_item, index) => ({
+    name: `English voice ${index + 1}`,
+    lang: "en-US",
+    voiceURI: `english-${index + 1}`,
+    default: index === 0
+  }));
+  let reads = 0;
+  const result = runSpeechTest(() => ++reads < 3 ? voices.slice(0, 25) : voices, {
+    accent: "en-US", voiceURI: "english-44"
+  });
+  assert.equal(result.renderedVoices.length, 44);
+  assert.equal(result.settings.voiceURI, "english-44");
+  assert.equal(result.spoken.voice.voiceURI, "english-44");
 }
 
 console.log("Speech accent selection tests passed.");
