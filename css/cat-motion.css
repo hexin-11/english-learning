@@ -1,0 +1,229 @@
+.agent-launcher {
+  --cat-direction: -1;
+  --cat-stride: 420ms;
+}
+
+.agent-launcher[data-cat-facing="right"] {
+  --cat-direction: 1;
+}
+
+.agent-launcher .agent-cat-character {
+  z-index: 1;
+}
+
+.agent-cat-pose,
+.agent-cat-eyes,
+.agent-cat-eyes::before,
+.agent-cat-eyes::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.agent-cat-pose {
+  transform-origin: 50% 84%;
+}
+
+.agent-launcher[data-cat-facing="right"][data-cat-motion]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-pose {
+  transform: scaleX(-1);
+}
+
+.agent-cat-eyes {
+  opacity: 0;
+}
+
+/* Both eye patches come from the existing smile drawing and only cover the open eyes. */
+.agent-cat-eyes::before,
+.agent-cat-eyes::after {
+  content: "";
+  background: url("../assets/xiaohe-handdrawn-smile.png?v=20260723c") center / contain no-repeat;
+}
+
+.agent-cat-eyes::before {
+  clip-path: inset(40.35% 45.2% 51.2% 45.4%);
+}
+
+.agent-cat-eyes::after {
+  clip-path: inset(31.7% 31.75% 60% 60.65%);
+}
+
+.agent-launcher:where(:not([data-cat-motion], .is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-eyes {
+  animation: xiaohe-blink 8.4s steps(1, end) infinite;
+}
+
+.agent-cat-shadow {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 58%;
+  height: 5px;
+  border-radius: 50%;
+  background: #202020;
+  filter: blur(1.5px);
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.82);
+  pointer-events: none;
+}
+
+html[data-theme="dark"] .agent-cat-shadow {
+  background: #bbb;
+}
+
+.agent-launcher[data-cat-motion="ready"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-character {
+  animation: xiaohe-ready 260ms ease-out both;
+}
+
+.agent-launcher[data-cat-motion="running"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-character {
+  animation: xiaohe-stride var(--cat-stride) ease-in-out infinite;
+}
+
+.agent-launcher[data-cat-motion="settling"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-character {
+  animation: xiaohe-settle 400ms ease-out both;
+}
+
+.agent-launcher[data-cat-motion="looking"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-character {
+  animation: xiaohe-look 1.35s ease-in-out both;
+}
+
+.agent-launcher[data-cat-motion="looking"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-eyes {
+  animation: xiaohe-glance-blink 1.35s steps(1, end) both;
+}
+
+.agent-launcher[data-cat-motion="ready"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-shadow {
+  animation: xiaohe-shadow-ready 260ms ease-out both;
+}
+
+.agent-launcher[data-cat-motion="running"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-shadow {
+  animation: xiaohe-shadow-stride var(--cat-stride) ease-in-out infinite;
+}
+
+.agent-launcher[data-cat-motion="settling"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-cat-shadow {
+  animation: xiaohe-shadow-settle 400ms ease-out both;
+}
+
+.agent-launcher[data-cat-motion="running"]:where(:not(.is-dragging, .is-poked, .is-happy, :focus-visible)) .agent-launcher-label {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+@keyframes xiaohe-ready {
+  0% {
+    transform: translateY(8px);
+  }
+  40% {
+    transform: translateY(9px) rotate(calc(var(--cat-direction) * -3deg)) scale(1.02, 0.98);
+  }
+  100% {
+    transform: translateY(11px) rotate(calc(var(--cat-direction) * 3deg)) scale(1.06, 0.92);
+  }
+}
+
+@keyframes xiaohe-stride {
+  0%, 100% {
+    transform: translateY(10px) rotate(calc(var(--cat-direction) * 4deg)) scale(1.055, 0.94);
+  }
+  22% {
+    transform: translateY(1px) rotate(calc(var(--cat-direction) * 8deg)) scale(0.98, 1.035);
+  }
+  46% {
+    transform: translateY(8px) rotate(calc(var(--cat-direction) * 5deg)) scale(1.035, 0.98);
+  }
+  63% {
+    transform: translateY(10px) rotate(calc(var(--cat-direction) * 3deg)) scale(1.05, 0.94);
+  }
+  83% {
+    transform: translateY(3px) rotate(calc(var(--cat-direction) * 6deg)) scale(0.99, 1.025);
+  }
+}
+
+@keyframes xiaohe-settle {
+  0% {
+    transform: translateY(11px) rotate(calc(var(--cat-direction) * 4deg)) scale(1.07, 0.91);
+  }
+  40% {
+    transform: translateY(5px) rotate(calc(var(--cat-direction) * -3deg)) scale(0.985, 1.035);
+  }
+  75% {
+    transform: translateY(9px) rotate(calc(var(--cat-direction) * 1deg)) scale(1.015, 0.98);
+  }
+  100% {
+    transform: translateY(8px);
+  }
+}
+
+@keyframes xiaohe-look {
+  0%, 100% {
+    transform: translateY(8px);
+  }
+  22%, 39% {
+    transform: translateY(6px) rotate(calc(var(--cat-direction) * -6deg)) scale(1.015, 1.01);
+  }
+  57% {
+    transform: translateY(9px) rotate(calc(var(--cat-direction) * 4deg)) scale(1.025, 0.97);
+  }
+  78% {
+    transform: translateY(6px) rotate(calc(var(--cat-direction) * 1deg)) scale(1, 1.025);
+  }
+}
+
+@keyframes xiaohe-blink {
+  0%, 46%, 100% {
+    opacity: 0;
+  }
+  44% {
+    opacity: 1;
+  }
+}
+
+@keyframes xiaohe-glance-blink {
+  0%, 55%, 100% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes xiaohe-shadow-ready {
+  from { opacity: 0; }
+  to { opacity: 0.23; transform: translateX(-50%) scaleX(0.98); }
+}
+
+@keyframes xiaohe-shadow-stride {
+  0%, 63%, 100% { opacity: 0.23; transform: translateX(-50%) scaleX(0.98); }
+  22% { opacity: 0.10; transform: translateX(-50%) scaleX(0.69); }
+  46% { opacity: 0.20; transform: translateX(-50%) scaleX(0.91); }
+  83% { opacity: 0.13; transform: translateX(-50%) scaleX(0.77); }
+}
+
+@keyframes xiaohe-shadow-settle {
+  0% { opacity: 0.25; transform: translateX(-50%) scaleX(1.03); }
+  42% { opacity: 0.14; transform: translateX(-50%) scaleX(0.8); }
+  100% { opacity: 0; transform: translateX(-50%) scaleX(0.85); }
+}
+
+@media (max-width: 760px) {
+  .agent-cat-shadow {
+    height: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-launcher[data-cat-motion] .agent-cat-character {
+    animation: none;
+  }
+
+  .agent-launcher[data-cat-motion][data-cat-facing] .agent-cat-pose {
+    transform: none;
+  }
+
+  .agent-launcher .agent-cat-eyes,
+  .agent-launcher .agent-cat-shadow {
+    display: none;
+  }
+
+  .agent-widget:not(.is-open) .agent-launcher[data-cat-motion="running"] .agent-launcher-label {
+    opacity: 1;
+    transform: none;
+  }
+}

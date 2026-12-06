@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
   <link rel="stylesheet" href="css/style.css?v=20261206voices">
+  <link rel="stylesheet" href="css/cat-motion.css?v=20261206cat">
   <script src="data/lessons.js?v=20260722b" defer></script>
   <script src="js/course-privacy.js?v=20260722a" defer></script>
   <script src="js/public-content.js?v=20260722b" defer></script>
@@ -29,6 +30,7 @@
   <script src="js/agent-memory.js?v=20260723a" defer></script>
   <script src="js/agent-tools.js?v=20261206resumable" defer></script>
   <script src="js/agent.js?v=20261206resumable" defer></script>
+  <script src="js/agent-cat-motion.js?v=20261206cat" defer></script>
   <script src="js/lesson-editor.js?v=20260723b" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
   <script src="js/spelling.js?v=20260731ui" defer></script>
@@ -720,9 +722,13 @@
 
     <button class="agent-launcher" id="agent-launcher" type="button" aria-expanded="false" aria-controls="agent-panel" aria-label="找小何聊聊">
       <span class="agent-launcher-label" id="agent-launcher-label">找小何聊聊</span>
+      <span class="agent-cat-shadow" aria-hidden="true"></span>
       <span class="agent-cat-character" aria-hidden="true">
-        <img class="agent-cat-frame agent-cat-frame-idle" src="assets/xiaohe-handdrawn.png?v=20260723c" alt="" width="54" height="54" loading="eager" decoding="async" draggable="false">
-        <img class="agent-cat-frame agent-cat-frame-smile" src="assets/xiaohe-handdrawn-smile.png?v=20260723c" alt="" width="54" height="54" loading="eager" decoding="async" draggable="false">
+        <span class="agent-cat-pose">
+          <img class="agent-cat-frame agent-cat-frame-idle" src="assets/xiaohe-handdrawn.png?v=20260723c" alt="" width="54" height="54" loading="eager" decoding="async" draggable="false">
+          <img class="agent-cat-frame agent-cat-frame-smile" src="assets/xiaohe-handdrawn-smile.png?v=20260723c" alt="" width="54" height="54" loading="eager" decoding="async" draggable="false">
+          <span class="agent-cat-eyes"></span>
+        </span>
       </span>
       <span class="agent-notification" aria-hidden="true"></span>
     </button>
