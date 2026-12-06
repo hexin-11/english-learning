@@ -1,4 +1,4 @@
-const VENDORS = [
+const DIRECT_VENDORS = [
   {
     id: "doubao",
     endpoint: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
@@ -14,11 +14,25 @@ const VENDORS = [
   }
 ];
 
+const FREE_DEEPSEEK = {
+  id: "deepseek",
+  endpoint: "https://api.apinex.bond/v1/chat/completions",
+  keyVar: "APINEX_API_KEY",
+  defaultModel: "free/deepseek-v4.1-flash"
+};
+
 function readSetting(env, name) {
   return typeof env?.[name] === "string" ? env[name].trim() : "";
 }
 
+function selectedVendors(env) {
+  const mode = readSetting(env, "CHAT_VENDOR_MODE");
+  if (mode === "free") return [FREE_DEEPSEEK];
+  return !mode || mode === "direct" ? DIRECT_VENDORS : [];
+}
+
 function vendorKey(env, vendor) {
+  if (vendor === FREE_DEEPSEEK) return readSetting(env, vendor.keyVar);
   const ark = readSetting(env, "ARK_API_KEY");
   const deepseek = readSetting(env, "DEEPSEEK_API_KEY");
   const arkLooksLikeDeepSeek = /^sk-[A-Za-z0-9]{20,}$/.test(ark);
@@ -30,11 +44,11 @@ function vendorKey(env, vendor) {
 }
 
 function vendorModel(env, vendor) {
-  return readSetting(env, vendor.modelVar) || vendor.defaultModel || "";
+  return (vendor.modelVar && readSetting(env, vendor.modelVar)) || vendor.defaultModel || "";
 }
 
 export function configuredChatVendors(env) {
-  return VENDORS.flatMap((vendor) => {
+  return selectedVendors(env).flatMap((vendor) => {
     const model = vendorModel(env, vendor);
     return vendorKey(env, vendor) && model ? [{ id: vendor.id, model }] : [];
   });
@@ -96,7 +110,7 @@ function parseToolCalls(calls, tools, status) {
 }
 
 export async function requestVendorChat(env, provider, { messages, tools = [], maxTokens, signal, fetchImpl = (...args) => fetch(...args) }) {
-  const vendor = VENDORS.find(({ id }) => id === provider);
+  const vendor = selectedVendors(env).find(({ id }) => id === provider);
   const key = vendor && vendorKey(env, vendor);
   const model = vendor && vendorModel(env, vendor);
   if (!key || !model) throw vendorError("AGENT_NOT_CONFIGURED", 503);

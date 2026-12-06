@@ -69,6 +69,35 @@ const deepseekResult = await requestVendorChat({ ...env, DEEPSEEK_MODEL: "deepse
 });
 assert.deepEqual(deepseekResult, { reply: "示例课程", toolCalls: [], requestId: "deepseek-request-1" });
 
+const freeMode = { ...env, CHAT_VENDOR_MODE: "free", DEEPSEEK_MODEL: "deepseek-v4-pro" };
+assert.deepEqual(configuredChatVendors(freeMode), []);
+await assert.rejects(requestVendorChat(freeMode, "deepseek", { messages, fetchImpl: assert.fail }), {
+  message: "AGENT_NOT_CONFIGURED"
+});
+
+const freeEnv = { ...freeMode, APINEX_API_KEY: "apinex-test-key" };
+assert.deepEqual(configuredChatVendors(freeEnv), [{ id: "deepseek", model: "free/deepseek-v4.1-flash" }]);
+await assert.rejects(requestVendorChat(freeEnv, "doubao", { messages, fetchImpl: assert.fail }), {
+  message: "AGENT_NOT_CONFIGURED"
+});
+const freeToolResult = await requestVendorChat(freeEnv, "deepseek", {
+  messages,
+  tools: exampleTools,
+  fetchImpl: async (url, options) => {
+    assert.equal(url, "https://api.apinex.bond/v1/chat/completions");
+    assert.equal(options.headers.Authorization, "Bearer apinex-test-key");
+    assert.deepEqual(JSON.parse(options.body), {
+      model: "free/deepseek-v4.1-flash", messages, thinking: { type: "disabled" },
+      tools: exampleTools, tool_choice: "auto"
+    });
+    return Response.json({ choices: [{ finish_reason: "tool_calls", message: { tool_calls: [mockTool] } }] });
+  }
+});
+assert.deepEqual(freeToolResult.toolCalls, [{ id: "tool-call-1", name: "get_lesson_detail", args: { lessonId: "1" } }]);
+await assert.rejects(requestVendorChat(freeEnv, "deepseek", {
+  messages: resumedMessages, fetchImpl: async () => new Response(null, { status: 429 })
+}), { message: "RATE_LIMITED" });
+
 const sampleArkKey = "ark-00000000-0000-4000-8000-000000000000-example";
 const sampleDeepSeekKey = "sk-" + "0".repeat(32);
 const reversed = { ...env, ARK_API_KEY: sampleDeepSeekKey, DEEPSEEK_API_KEY: sampleArkKey };

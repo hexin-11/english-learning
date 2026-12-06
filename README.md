@@ -133,15 +133,14 @@ npm run worker:secret
 npm run worker:deploy
 ```
 
-新的文字任务按 Gemini、已配置的豆包、已配置的 DeepSeek、Cloudflare Workers AI 和已配置的 Groq 的顺序选择模型。正在执行的任务优先沿用上一次成功的模型。模型限流或额度不足时，后端会暂时跳过该模型，并带上已完成的工具结果切到其他可用模型。聊天图片识别和课程 OCR 使用 Gemini。
+新的文字任务按 Gemini、已配置的 DeepSeek 免费版、Cloudflare Workers AI 和已配置的 Groq 的顺序选择模型。正在执行的任务优先沿用上一次成功的模型。模型限流或额度不足时，后端会暂时跳过该模型，并带上已完成的工具结果切到其他可用模型。聊天图片识别和课程 OCR 使用 Gemini。
 
-豆包默认使用 `doubao-seed-2-0-mini-260428`。可在 `worker/wrangler.jsonc` 的 `ARK_MODEL` 指定其他已开通的模型 ID 或接入点 ID。DeepSeek 默认使用 `deepseek-flash`，可用 `DEEPSEEK_MODEL` 指定其他有工具调用能力的模型。[火山方舟接口文档](https://docs.volcengine.com/docs/ark/chat-api?lang=zh) [DeepSeek 接口文档](https://api-docs.deepseek.com/api/create-chat-completion/)
+公开 Worker 的 `CHAT_VENDOR_MODE` 为 `free`。这个设置只允许使用 APInex 提供的 `free/deepseek-v4.1-flash`，豆包和 DeepSeek 官方直连暂停。要启用免费版，请在 Cloudflare Worker 的生产环境添加名为 `APINEX_API_KEY` 的 Secret。小何切换到这个模型时，文字请求会发给 APInex。免费额度用完时自动切到下一个可用模型。[APInex 免费模型与额度说明](https://apinex.bond/guides/free-llm-api-keys-for-developers-complete-list)
 
-按需执行对应的密钥命令，在 Wrangler 的提示里输入密钥，然后部署 Worker。通过 `?agent=local` 调试时，在 `.env.local` 中填写同名变量。
+按需执行对应的密钥命令，在 Wrangler 的提示里输入密钥，然后部署 Worker。
 
 ```bash
-npm run worker:secret:doubao
-npm run worker:secret:deepseek
+npx wrangler secret put APINEX_API_KEY --config worker/wrangler.jsonc
 npm run worker:secret:groq
 npm run worker:deploy
 ```
