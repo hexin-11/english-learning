@@ -8,6 +8,7 @@ const AGENT_PROMPT = require("./prompt");
 
 const ROOT = path.resolve(__dirname, "..");
 const agentToolsPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "tools.mjs")).href);
+const webSearchPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "web-search.mjs")).href);
 loadLocalEnv(path.join(ROOT, ".env.local"));
 
 const PORT = numberInRange(process.env.PORT, 8787, 1, 65535);
@@ -572,20 +573,21 @@ async function handle(req, res) {
       provider: "gemini",
       model: MODEL,
       configured: Boolean(API_KEY),
-      capabilities: { text: true, vision: true, lessonVision: true, lessonStructure: true, tools: true, planning: true, approvals: true }
+      capabilities: { text: true, vision: true, lessonVision: true, lessonStructure: true, tools: true, planning: true, approvals: true, webSearch: true }
     });
     return;
   }
 
   const isChatRequest = req.method === "POST" && url.pathname === "/api/chat";
+  const isWebSearchRequest = req.method === "POST" && url.pathname === "/api/web-search";
   const isLessonVisionRequest = req.method === "POST" && url.pathname === "/api/lesson-vision";
   const isLessonStructureRequest = req.method === "POST" && url.pathname === "/api/lesson-structure";
-  if (!isChatRequest && !isLessonVisionRequest && !isLessonStructureRequest) {
+  if (!isChatRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) {
     sendJson(res, 404, { error: "NOT_FOUND" });
     return;
   }
 
-  if (!API_KEY) {
+  if (!isWebSearchRequest && !API_KEY) {
     sendJson(res, 503, { error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" });
     return;
   }
@@ -598,6 +600,15 @@ async function handle(req, res) {
 
   try {
     const body = await readJson(req);
+    if (isWebSearchRequest) {
+      const { searchPublicWeb } = await webSearchPromise;
+      const result = await searchPublicWeb(body?.query, {
+        provider: body?.provider,
+        baiduApiKey: process.env.BAIDU_QIANFAN_API_KEY
+      });
+      sendJson(res, 200, result);
+      return;
+    }
     const image = cleanImage(body.image);
     if (isLessonVisionRequest) {
       if (!image) {
@@ -648,6 +659,10 @@ async function handle(req, res) {
     });
   } catch (error) {
     if (res.destroyed) return;
+    if (isWebSearchRequest && error?.status && error?.code) {
+      sendJson(res, error.status, { error: error.code, message: error.message });
+      return;
+    }
     if (error?.name === "AbortError") {
       sendJson(res, 504, { error: "TIMEOUT", message: "小何这次思考太久了，请重试。" });
       return;

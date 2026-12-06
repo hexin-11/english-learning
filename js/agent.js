@@ -5,7 +5,7 @@
   const POSITION_STORAGE_KEY = "hexin-xiaohe-position:v1";
   const MAX_STORED_MESSAGES = 20;
   const MAX_SENT_HISTORY = 12;
-  const MAX_TOOL_ROUNDS = 4;
+  const MAX_TOOL_ROUNDS = 8;
   const REQUEST_TIMEOUT_MS = 65000;
   const DRAG_THRESHOLD = 5;
   const VIEWPORT_MARGIN = 8;
@@ -13,6 +13,7 @@
   const MAX_IMAGE_BYTES = 1400 * 1024;
   const MAX_IMAGE_DIMENSION = 2048;
   const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+  const WEB_LINK_LINE = /(^https?:\/\/\S+$)/gim;
 
   const copy = {
     zh: {
@@ -61,6 +62,11 @@
       noBackend: "小何的后端还没有连接。你可以先在本地启动后端，或为线上网站配置 HTTPS 后端地址。",
       failed: "小何暂时没有听清，请稍后重试。",
       timeout: "小何想得有点久，请再试一次。",
+      searching: "小何正在联网搜索",
+      searchResults: "{provider} 搜索结果",
+      searchEmpty: "{provider} 没有找到相关网页。试试换个关键词。",
+      searchQueryRequired: "请在搜索指令后加上关键词。",
+      searchFailed: "暂时无法完成联网搜索，请稍后重试。",
       localHistory: "登录后对话与学习记忆会自动同步"
       ,copyMessage: "复制回答"
       ,copied: "已复制"
@@ -113,6 +119,11 @@
       noBackend: "Xiao He's backend is not connected. Start it locally or configure an HTTPS backend for the live site.",
       failed: "Xiao He could not answer just now. Please try again.",
       timeout: "Xiao He took too long to think. Please try again.",
+      searching: "Xiao He is searching the web",
+      searchResults: "Results from {provider}",
+      searchEmpty: "{provider} found no matching pages. Try different keywords.",
+      searchQueryRequired: "Add keywords after the search command.",
+      searchFailed: "Web search is temporarily unavailable. Please try again.",
       localHistory: "Sign in to sync chats and learning memory"
       ,copyMessage: "Copy response"
       ,copied: "Copied"
@@ -165,6 +176,11 @@
       noBackend: "샤오허 백엔드가 연결되지 않았습니다. 로컬 백엔드를 시작하거나 온라인용 HTTPS 주소를 설정하세요.",
       failed: "지금은 답변할 수 없습니다. 잠시 후 다시 시도해 주세요.",
       timeout: "생각하는 시간이 길어졌어요. 다시 시도해 주세요.",
+      searching: "샤오허가 웹을 검색하고 있어요",
+      searchResults: "{provider} 검색 결과",
+      searchEmpty: "{provider}에서 관련 페이지를 찾지 못했어요. 다른 검색어로 시도해 보세요.",
+      searchQueryRequired: "검색 명령 뒤에 검색어를 입력해 주세요.",
+      searchFailed: "지금은 웹을 검색할 수 없어요. 잠시 후 다시 시도해 주세요.",
       localHistory: "로그인하면 대화와 학습 기억이 동기화됩니다"
       ,copyMessage: "답변 복사"
       ,copied: "복사됨"
@@ -217,6 +233,11 @@
       noBackend: "バックエンドに接続できません。ローカルで起動するか、公開サイト用のHTTPS URLを設定してください。",
       failed: "今は回答できませんでした。もう一度お試しください。",
       timeout: "考えるのに時間がかかりました。もう一度お試しください。",
+      searching: "ウェブを検索しています",
+      searchResults: "{provider} の検索結果",
+      searchEmpty: "{provider} で関連ページが見つかりませんでした。別のキーワードでお試しください。",
+      searchQueryRequired: "検索コマンドの後にキーワードを入力してください。",
+      searchFailed: "ウェブ検索を利用できません。しばらくしてからお試しください。",
       localHistory: "ログインすると会話と学習記憶が同期されます"
       ,copyMessage: "回答をコピー"
       ,copied: "コピーしました"
@@ -265,6 +286,15 @@
   function cleanAssistantText(value) {
     return String(value || "")
       .replace(/\r\n?/g, "\n")
+      .split(WEB_LINK_LINE)
+      .map((part, index) => index % 2 ? part : cleanAssistantProse(part))
+      .join("")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function cleanAssistantProse(value) {
+    return value
       .replace(/^\s{0,3}#{1,6}\s*/gm, "")
       .replace(/^\s*[-*+]\s+/gm, "• ")
       .replace(/\*\*([^*\n]+)\*\*/g, "$1")
@@ -274,9 +304,25 @@
       .replace(/_([^_\n]+)_/g, "$1")
       .replace(/\*{2,}|_{2,}|#{2,}/g, "")
       .replace(/[ \t]+([，。！？；：,.!?;:])/g, "$1")
-      .replace(/[ \t]{2,}/g, " ")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+      .replace(/[ \t]{2,}/g, " ");
+  }
+
+  function renderAssistantContent(body, content) {
+    const parts = content.split(WEB_LINK_LINE);
+    body.replaceChildren();
+    parts.forEach((part, index) => {
+      if (!part) return;
+      if (index % 2 === 0) {
+        body.append(part);
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = part;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = part;
+      body.append(link);
+    });
   }
 
   function loadHistory() {
@@ -525,7 +571,8 @@
     label.textContent = role === "assistant" ? text("title") : text("you");
 
     const body = document.createElement("p");
-    body.textContent = role === "assistant" ? cleanAssistantText(content) : content;
+    if (role === "assistant") renderAssistantContent(body, cleanAssistantText(content));
+    else body.textContent = content;
 
     let image = null;
     if (role === "user" && imagePreview) {
@@ -789,7 +836,41 @@
     }
   }
 
-  async function requestReply(message, history, attachment, trace, finalOnly = false, onDelta = null) {
+  function parseWebSearch(message) {
+    const match = /^(联网搜索|百度搜索|web search|baidu search)(?:\s*[:：]\s*|\s+|$)([\s\S]*)$/i.exec(message);
+    if (!match) return null;
+    const provider = /^(?:百度|baidu)/i.test(match[1]) ? "baidu" : "mwmbl";
+    return { provider, query: match[2].trim() };
+  }
+
+  async function requestWebSearch(search) {
+    if (!search.query) throw new Error(text("searchQueryRequired"));
+    if (!apiBase()) throw new Error("NO_BACKEND");
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${apiBase()}/api/web-search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(search),
+        signal: controller.signal
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(payload.results)) throw new Error(payload.message || text("searchFailed"));
+      const provider = search.provider === "baidu" ? "百度" : "Mwmbl";
+      if (!payload.results.length) return text("searchEmpty").replace("{provider}", provider);
+      const heading = text("searchResults").replace("{provider}", provider);
+      const results = payload.results.map(({ title, snippet, url }) => [title, snippet, url].filter(Boolean).join("\n"));
+      return [heading, ...results].join("\n\n");
+    } catch (error) {
+      if (error instanceof TypeError || error.name === "AbortError") throw new Error(text("searchFailed"));
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  async function requestReply(message, history, attachment, trace, finalOnly = false, onDelta = null, continuationProvider = "") {
     if (!apiBase()) throw new Error("NO_BACKEND");
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -803,6 +884,7 @@
           image: attachment ? { mimeType: attachment.mimeType, data: attachment.data } : null,
           context: window.XiaoHeTools?.context?.(message) || {},
           trace: Array.isArray(trace) ? trace : [],
+          continuationProvider: trace.length ? continuationProvider : undefined,
           finalOnly
         }),
         signal: controller.signal
@@ -842,7 +924,7 @@
       }) : [];
       const reply = typeof payload.reply === "string" ? payload.reply.trim() : "";
       if (!reply && !toolCalls.length) throw new Error("EMPTY_REPLY");
-      return { reply, toolCalls };
+      return { reply, toolCalls, provider: payload.provider || "" };
     } catch (error) {
       if (error?.name === "AbortError") {
         const timeoutError = new Error("TIMEOUT");
@@ -989,8 +1071,9 @@
     const message = typedMessage || (attachment ? text("imagePrompt") : "");
     if (!message || state.busy || state.processingImage) return;
 
+    const search = attachment ? null : parseWebSearch(message);
     const previous = completedConversationHistory(state.messages);
-    window.XiaoHeMemory?.observeUserMessage?.(message);
+    if (!search) window.XiaoHeMemory?.observeUserMessage?.(message);
     state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "", timestamp: Date.now() });
     saveHistory();
     renderHistory();
@@ -1001,13 +1084,14 @@
     resetTaskProgress();
 
     const list = $("#agent-messages");
-    list.append(messageElement("assistant", text("typing"), true));
+    list.append(messageElement("assistant", text(search ? "searching" : "typing"), true));
     scrollToLatest();
 
     try {
       const trace = [];
       const completedMutations = new Map();
       const completedReads = new Map();
+      let continuationProvider = "";
       let reply = "";
       let streamedReply = "";
       let streamItem = null;
@@ -1032,8 +1116,10 @@
         if (body) body.textContent = cleanAssistantText(streamedReply);
         scrollToLatest();
       };
-      const directCalls = attachment ? [] : (window.XiaoHeTools?.matchDirectCommand?.(message) || []);
-      if (directCalls.length) {
+      const directCalls = search || attachment ? [] : (window.XiaoHeTools?.matchDirectCommand?.(message) || []);
+      if (search) {
+        reply = await requestWebSearch(search);
+      } else if (directCalls.length) {
         updateTypingStatus(`${text("working")} · ${directCalls.map((call) => call.name).join("、")}`);
         addTaskSteps(directCalls.length);
         const results = await executeToolCalls(directCalls, completedMutations, completedReads);
@@ -1041,7 +1127,7 @@
         reply = window.XiaoHeTools?.summarizeTrace?.(trace) || "";
       } else {
         for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-          const response = await requestReply(message, previous, attachment, trace, false, showDelta);
+          const response = await requestReply(message, previous, attachment, trace, false, showDelta, continuationProvider);
           if (!response.toolCalls.length) {
             reply = cleanAssistantText(response.reply);
             break;
@@ -1052,11 +1138,12 @@
           addTaskSteps(response.toolCalls.length);
           const results = await executeToolCalls(response.toolCalls, completedMutations, completedReads);
           trace.push({ calls: response.toolCalls, results });
+          continuationProvider = response.provider;
         }
         if (!reply && trace.length) {
           renderTaskProgress(text("taskFinalizing"), "");
           updateTypingStatus(text("verifying"));
-          const finalResponse = await requestReply(message, previous, attachment, trace, true, showDelta);
+          const finalResponse = await requestReply(message, previous, attachment, trace, true, showDelta, continuationProvider);
           reply = cleanAssistantText(finalResponse.reply);
         }
       }
@@ -1074,7 +1161,7 @@
       saveHistory();
       if (streamItem) {
         const body = streamItem.querySelector("p");
-        if (body) body.textContent = reply;
+        if (body) renderAssistantContent(body, reply);
         delete streamItem.dataset.agentStreaming;
         const time = streamItem.querySelector(".agent-message-time");
         if (time) {
@@ -1101,7 +1188,7 @@
       const notConfigured = error?.code === "AGENT_NOT_CONFIGURED";
       const content = noBackend ? text("noBackend") : error?.code === "TIMEOUT" ? text("timeout") : (error?.message && error.message !== "REQUEST_FAILED" ? error.message : text("failed"));
       list.append(messageElement("assistant", content, false));
-      setStatus(noBackend || notConfigured ? "unconfigured" : "offline");
+      if (!search || noBackend) setStatus(noBackend || notConfigured ? "unconfigured" : "offline");
     } finally {
       setBusy(false);
       scrollToLatest();

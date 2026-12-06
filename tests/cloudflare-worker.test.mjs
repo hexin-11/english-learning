@@ -28,6 +28,7 @@ assert.equal(health.capabilities.lessonVision, true);
 assert.equal(health.capabilities.lessonStructure, true);
 assert.equal(health.capabilities.tools, true);
 assert.equal(health.capabilities.approvals, true);
+assert.equal(health.capabilities.webSearch, true);
 
 const localFileResponse = await worker.fetch(new Request("https://worker.test/health", {
   headers: { Origin: "null" }
@@ -241,6 +242,13 @@ try {
   assert.equal(toolPayload.toolCalls[0].args.lesson, "第三课");
 
   let continuationBody;
+  const trace = Array.from({ length: 9 }, (_, index) => {
+    const id = `call-${index + 1}`;
+    return {
+      calls: [{ ...toolPayload.toolCalls[0], id }],
+      results: [{ id, name: "get_lesson_detail", result: { ok: true, lesson: { wordCount: 12 } } }]
+    };
+  });
   globalThis.fetch = async (_url, options) => {
     continuationBody = JSON.parse(options.body);
     return new Response(JSON.stringify({
@@ -254,17 +262,41 @@ try {
       message: "总结第三课",
       history: [],
       finalOnly: true,
-      trace: [{
-        calls: toolPayload.toolCalls,
-        results: [{ id: "call-1", name: "get_lesson_detail", result: { ok: true, lesson: { wordCount: 12 } } }]
-      }]
+      trace
     })
   }), env);
   const continuation = await continuationResponse.json();
   assert.equal(continuation.reply, "第三课共有 12 个单词。");
-  assert.equal(continuationBody.contents.at(-1).parts[0].functionResponse.name, "get_lesson_detail");
+  const toolResponses = continuationBody.contents.flatMap((entry) => entry.parts)
+    .map((part) => part.functionResponse)
+    .filter(Boolean);
+  assert.deepEqual(toolResponses.map((response) => response.id), trace.slice(0, 8).map((round) => round.results[0].id));
+  assert.equal(toolResponses.at(-1).name, "get_lesson_detail");
   assert.equal(continuationBody.tools, undefined);
   assert.equal(continuationBody.toolConfig, undefined);
+
+  globalThis.fetch = async (url) => {
+    const searchUrl = new URL(url);
+    assert.equal(searchUrl.hostname, "api.mwmbl.org");
+    assert.equal(searchUrl.searchParams.get("q"), "BBC Learning English");
+    return Response.json({
+      results: [{ title: "BBC Learning English", content: "Free lessons", url: "https://www.bbc.co.uk/learningenglish/" }]
+    });
+  };
+  const searchRequest = (provider) => new Request("https://worker.test/api/web-search", {
+    method: "POST",
+    headers: { ...allowedHeaders, "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.72" },
+    body: JSON.stringify({ query: "BBC Learning English", provider })
+  });
+  const searchResponse = await worker.fetch(searchRequest(), { ALLOWED_ORIGINS: env.ALLOWED_ORIGINS });
+  assert.equal(searchResponse.status, 200);
+  assert.deepEqual(await searchResponse.json(), {
+    provider: "mwmbl",
+    results: [{ title: "BBC Learning English", snippet: "Free lessons", url: "https://www.bbc.co.uk/learningenglish/" }]
+  });
+  const baiduResponse = await worker.fetch(searchRequest("baidu"), { ALLOWED_ORIGINS: env.ALLOWED_ORIGINS });
+  assert.equal(baiduResponse.status, 503);
+  assert.match((await baiduResponse.json()).message, /百度/);
 } finally {
   globalThis.fetch = originalFetch;
 }

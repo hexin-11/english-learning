@@ -4302,6 +4302,10 @@ body.lesson-is-dragging {
   color: var(--inverse-ink);
 }
 
+.agent-message-assistant p a {
+  text-decoration: underline;
+}
+
 .agent-message-image {
   display: block;
   width: min(210px, 100%);

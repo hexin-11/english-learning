@@ -105,7 +105,7 @@ npm start
 
 ### 小何 Agent 的执行范围
 
-小何后端使用 Gemini function calling 选择工具，浏览器负责执行工具并把真实结果返回模型；一次任务最多连续执行四轮工具调用。读取概况、列出课程、读取课程详情和课程搜索会自动执行；创建、修改、删除、学习状态更新、文件导出和 PPT 下载必须先经过浏览器确认。被拒绝的操作不会写入数据。修改工具完成后会重新读取本地状态核验结果，核验失败时不会宣称成功。
+小何后端使用 Gemini function calling 选择工具，浏览器负责执行工具并把真实结果返回模型。一次任务最多连续执行八轮工具调用。读取概况、列出课程、读取课程详情和课程搜索会自动执行；创建、修改、删除、学习状态更新、文件导出和 PPT 下载必须先经过浏览器确认。被拒绝的操作不会写入数据。修改工具完成后会重新读取本地状态核验结果，核验失败时不会宣称成功。
 
 用户明确说“记住”或表达英语学习目标、发音与讲解偏好时，小何会写入账号隔离的长期学习记忆；登录后该记忆和聊天记录一起进入 Supabase 快照并在设备间同步，退出账号后会从当前页面清除。每次提问还会在浏览器中计算课程相关性，只把匹配的单词与句子片段放入上下文；信息不足时再调用课程详情或搜索工具，避免根据课程标题猜测。
 
@@ -131,7 +131,24 @@ npm run worker:secret
 npm run worker:deploy
 ```
 
+文字聊天和工具任务优先使用 Gemini。遇到限额或服务暂时不可用时，Cloudflare Workers AI 会接着处理，并带上当前任务已经完成的工具结果。若启用了 Groq，它也可以作为备用。聊天图片识别和课程 OCR 继续使用 Gemini。可选在 Wrangler 的提示中配置 `GROQ_API_KEY`，然后部署 Worker。
+
+```bash
+npm run worker:secret:groq
+npm run worker:deploy
+```
+
 执行 `npm run worker:secret` 时在终端安全输入 `GEMINI_API_KEY`，不要把密钥写进 `worker/wrangler.jsonc`、`js/config.js` 或提交到 GitHub。当前公开地址为 `https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev`；访问 `/health` 可以检查 `configured`、`runtime` 和 `capabilities.vision`。`render.yaml` 暂时保留为回滚方案，但网页不再连接 Render。
+
+### 联网搜索公开网页
+
+在小何的聊天框输入 `联网搜索：BBC Learning English`。默认使用免密钥的 [Mwmbl](https://developer.mwmbl.org/)，返回公开网页的摘要和原文链接。搜索服务只会收到输入的关键词。
+
+将 `BAIDU_QIANFAN_API_KEY` 配置为 Worker Secret 后，也可以输入 `百度搜索：雅思口语练习`，使用[百度千帆的网页搜索](https://cloud.baidu.com/doc/qianfan-api/s/wmwbk70bv)。本地 Node 后端可在 `.env.local` 中配置同名环境变量。
+
+```bash
+npm run worker:secret:baidu
+```
 
 ### 配置账号与云数据库
 

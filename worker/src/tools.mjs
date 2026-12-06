@@ -212,7 +212,7 @@ export function cleanAgentContext(value) {
 
 export function cleanToolTrace(value) {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 4).flatMap((round) => {
+  return value.slice(0, 8).flatMap((round) => {
     const calls = (Array.isArray(round?.calls) ? round.calls : []).slice(0, 6).flatMap((call) => {
       const name = cleanString(call?.name, 80);
       if (!TOOL_NAMES.has(name)) return [];

@@ -8,8 +8,13 @@
   "observability": {
     "enabled": true
   },
+  "ai": {
+    "binding": "AI"
+  },
   "vars": {
     "GEMINI_MODEL": "gemini-flash-latest",
+    "GROQ_MODEL": "qwen/qwen3.6-27b",
+    "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "ALLOWED_ORIGINS": "https://hexin-11.github.io,http://127.0.0.1:4173,http://localhost:4173"
   }
 }

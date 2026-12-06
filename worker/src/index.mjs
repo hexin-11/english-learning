@@ -1,5 +1,7 @@
 import { AGENT_PROMPT } from "./prompt.mjs";
+import { searchPublicWeb } from "./web-search.mjs";
 import {
+  AGENT_FUNCTION_DECLARATIONS,
   agentContextPart,
   agentToolConfig,
   appendToolTrace,
@@ -17,7 +19,12 @@ const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX = 30;
 const REQUEST_TIMEOUT_MS = 60 * 1000;
+const GEMINI_FALLBACK_TIMEOUT_MS = 35 * 1000;
+const WORKERS_AI_TIMEOUT_MS = 20 * 1000;
 const RETRY_DELAYS_MS = [600, 1400];
+const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
+const DEFAULT_GROQ_MODEL = "qwen/qwen3.6-27b";
+const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const DEFAULT_ORIGINS = [
   "http://127.0.0.1:4173",
   "http://localhost:4173",
@@ -229,6 +236,158 @@ function outputText(payload) {
   return cleanAssistantText(text);
 }
 
+function lowerCaseSchema(value) {
+  if (Array.isArray(value)) return value.map(lowerCaseSchema);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+    key,
+    key === "type" && typeof item === "string" ? item.toLowerCase() : lowerCaseSchema(item)
+  ]));
+}
+
+function groqTools(enabled) {
+  if (!enabled) return {};
+  return {
+    tools: AGENT_FUNCTION_DECLARATIONS.map((declaration) => ({
+      type: "function",
+      function: {
+        name: declaration.name,
+        description: declaration.description,
+        parameters: lowerCaseSchema(declaration.parameters)
+      }
+    })),
+    tool_choice: "auto"
+  };
+}
+
+function groqMessages(history, message, context = {}, trace = []) {
+  const messages = [
+    { role: "system", content: AGENT_PROMPT },
+    ...history,
+    { role: "user", content: `${message}${agentContextPart(context)}` }
+  ];
+  trace.forEach((round, roundIndex) => {
+    messages.push({
+      role: "assistant",
+      content: null,
+      tool_calls: round.calls.map((call, index) => ({
+        id: call.id || `call_${roundIndex + 1}_${index + 1}`,
+        type: "function",
+        function: { name: call.name, arguments: JSON.stringify(call.args) }
+      }))
+    });
+    round.results.forEach((item, index) => messages.push({
+      role: "tool",
+      tool_call_id: item.id || round.calls[index]?.id || `call_${roundIndex + 1}_${index + 1}`,
+      content: JSON.stringify(item.result)
+    }));
+  });
+  return messages;
+}
+
+function groqToolCalls(value) {
+  return (Array.isArray(value) ? value : []).flatMap((call, index) => {
+    const name = String(call?.function?.name || "").trim();
+    if (!name) return [];
+    let args = {};
+    try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
+    return [{ id: String(call.id || `call_${index + 1}`), name, args }];
+  });
+}
+
+function workersAIMessages(history, message, context, trace) {
+  const messages = [
+    { role: "system", content: AGENT_PROMPT },
+    ...history,
+    { role: "user", content: `${message}${agentContextPart(context)}` }
+  ];
+  for (const round of trace) {
+    for (const [index, result] of round.results.entries()) {
+      const call = round.calls.find((entry) => result.id && entry.id === result.id) || round.calls[index];
+      messages.push({ role: "assistant", content: JSON.stringify({ name: call.name, arguments: call.args }) });
+      messages.push({ role: "tool", content: JSON.stringify(result.result) });
+    }
+  }
+  return messages;
+}
+
+function workersAIResult(value, trace) {
+  const source = value && typeof value === "object" ? value : {};
+  const response = source.response ?? source.result?.response ?? source;
+  const reply = cleanAssistantText(
+    typeof response === "string"
+      ? response
+      : response?.content || source.content || source.result?.content || ""
+  );
+  const calls = source.tool_calls || source.toolCalls || response?.tool_calls || response?.toolCalls || source.result?.tool_calls;
+  const toolCalls = (Array.isArray(calls) ? calls : []).flatMap((call, index) => {
+    const name = String(call?.name || call?.function?.name || "").trim();
+    if (!AGENT_FUNCTION_DECLARATIONS.some((tool) => tool.name === name)) return [];
+    let args = call.arguments ?? call.function?.arguments;
+    if (typeof args === "string") {
+      try { args = JSON.parse(args); } catch { args = {}; }
+    }
+    if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
+    return [{ id: String(call.id || `workers_call_${trace.length + 1}_${index + 1}`), name, args }];
+  });
+  return { reply, toolCalls };
+}
+
+async function createWorkersAIReply(env, message, history, context, trace, finalOnly, timeout) {
+  const model = String(env.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL).trim();
+  const profile = classifyAgentTask(message, null, trace);
+  let timer;
+  try {
+    const payload = await Promise.race([
+      env.AI.run(model, {
+        messages: workersAIMessages(history, message, context, trace),
+        ...(finalOnly ? {} : { tools: AGENT_FUNCTION_DECLARATIONS.map(lowerCaseSchema) }),
+        temperature: profile.mode === "deep" ? 0.4 : 0.55,
+        max_tokens: profile.mode === "deep" ? 1400 : 850
+      }),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(publicError("TIMEOUT", 504)), timeout); })
+    ]);
+    const result = workersAIResult(payload, trace);
+    if (finalOnly) result.toolCalls = [];
+    if (!result.reply && !result.toolCalls.length) throw publicError("EMPTY_RESPONSE", 502);
+    return {
+      ...result,
+      requestId: "cloudflare-workers-ai",
+      model,
+      provider: "cloudflare-workers-ai",
+      reasoningMode: profile.mode
+    };
+  } catch (error) {
+    const messageCode = String(error?.message || "");
+    if (/limit|quota|exceed|too many/i.test(messageCode)) throw publicError("RATE_LIMITED", 429);
+    if (error?.statusCode) throw error;
+    throw publicError("UPSTREAM_UNAVAILABLE", 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function streamResult(result) {
+  return {
+    type: "done",
+    reply: result.reply || "",
+    toolCalls: result.toolCalls || [],
+    provider: result.provider,
+    model: result.model,
+    reasoningMode: result.reasoningMode
+  };
+}
+
+function replyAsStream(result) {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(streamLine(streamResult(result))));
+      controller.close();
+    }
+  });
+}
+
 function candidateText(payload) {
   return (payload?.candidates?.[0]?.content?.parts || [])
     .map((part) => typeof part?.text === "string" ? part.text : "")
@@ -361,14 +520,14 @@ export function agentGenerationConfig(message, image, trace, model) {
   return { mode: task.mode, config };
 }
 
-async function createAgentReply(env, message, history, image, context, trace, finalOnly = false) {
+async function createAgentReply(env, message, history, image, context, trace, finalOnly, timeout, retryDelays) {
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
   const profile = agentGenerationConfig(message, image, trace, model);
   let useThinking = Boolean(profile.config.thinkingConfig);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const response = await fetch(endpoint, {
         method: "POST",
@@ -405,8 +564,8 @@ async function createAgentReply(env, message, history, image, context, trace, fi
       }
       const retryable = response.status === 429 || response.status >= 500 || upstreamCode === "RESOURCE_EXHAUSTED";
       console.error("Gemini request failed", { status: response.status, requestId, code: upstreamCode, attempt: attempt + 1 });
-      if (retryable && attempt < RETRY_DELAYS_MS.length) {
-        await sleep(RETRY_DELAYS_MS[attempt]);
+      if (retryable && attempt < retryDelays.length) {
+        await sleep(retryDelays[attempt]);
         continue;
       }
       if (response.status === 429 || upstreamCode === "RESOURCE_EXHAUSTED") {
@@ -418,6 +577,47 @@ async function createAgentReply(env, message, history, image, context, trace, fi
       throw publicError("UPSTREAM_UNAVAILABLE", 502, response.status);
     }
     throw publicError("UPSTREAM_UNAVAILABLE", 502);
+  } catch (error) {
+    if (error?.name === "AbortError") throw publicError("TIMEOUT", 504);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function createGroqReply(env, message, history, context, trace, finalOnly, timeout) {
+  const model = String(env.GROQ_MODEL || DEFAULT_GROQ_MODEL).trim();
+  const profile = classifyAgentTask(message, null, trace);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(GROQ_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${env.GROQ_API_KEY}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: groqMessages(history, message, context, trace),
+        ...groqTools(!finalOnly),
+        temperature: profile.mode === "deep" ? 0.45 : 0.6,
+        max_completion_tokens: profile.mode === "deep" ? 1500 : 900
+      }),
+      signal: controller.signal
+    });
+    const requestId = response.headers.get("x-request-id") || "unavailable";
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 429) throw publicError("RATE_LIMITED", 429, response.status);
+      if ([400, 401, 403].includes(response.status)) throw publicError("AGENT_NOT_CONFIGURED", 503, response.status);
+      throw publicError("UPSTREAM_UNAVAILABLE", 502, response.status);
+    }
+    const output = payload?.choices?.[0]?.message || {};
+    const toolCalls = groqToolCalls(output.tool_calls);
+    const reply = cleanAssistantText(output.content || "");
+    if (!reply && !toolCalls.length) throw publicError("EMPTY_RESPONSE", 502);
+    return { reply, toolCalls, requestId, model, provider: "groq", reasoningMode: profile.mode };
   } catch (error) {
     if (error?.name === "AbortError") throw publicError("TIMEOUT", 504);
     throw error;
@@ -457,12 +657,12 @@ function geminiStreamEvents(body, onEvent) {
   }(body.getReader());
 }
 
-async function createAgentStream(env, message, history, image, context, trace, finalOnly = false) {
+async function createAgentStream(env, message, history, image, context, trace, finalOnly, timeout, recover) {
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
   const profile = agentGenerationConfig(message, image, trace, model);
   let useThinking = Boolean(profile.config.thinkingConfig);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeout);
   let upstream;
   try {
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -509,6 +709,12 @@ async function createAgentStream(env, message, history, image, context, trace, f
       let rawReply = "";
       try {
         await geminiStreamEvents(upstream.body, (payload) => {
+          if (payload.error) {
+            if (payload.error.code === 429 || payload.error.status === "RESOURCE_EXHAUSTED") {
+              throw publicError("RATE_LIMITED", 429);
+            }
+            throw publicError("UPSTREAM_UNAVAILABLE", 502);
+          }
           const eventParts = payload?.candidates?.[0]?.content?.parts || [];
           eventParts.forEach((part) => {
             parts.push(part);
@@ -530,8 +736,15 @@ async function createAgentStream(env, message, history, image, context, trace, f
           reasoningMode: profile.mode
         })));
       } catch (error) {
-        const code = error?.name === "AbortError" ? "TIMEOUT" : (error?.message || "UPSTREAM_UNAVAILABLE");
-        streamController.enqueue(encoder.encode(streamLine({ type: "error", error: code })));
+        controller.abort();
+        try {
+          if (!recover) throw error;
+          const result = await recover();
+          streamController.enqueue(encoder.encode(streamLine(streamResult(result))));
+        } catch (failure) {
+          const code = failure?.name === "AbortError" ? "TIMEOUT" : (failure?.statusCode ? failure.message : "UPSTREAM_UNAVAILABLE");
+          streamController.enqueue(encoder.encode(streamLine({ type: "error", error: code })));
+        }
       } finally {
         clearTimeout(timer);
         streamController.close();
@@ -539,6 +752,142 @@ async function createAgentStream(env, message, history, image, context, trace, f
     }
   });
   return output;
+}
+
+async function createGroqStream(env, message, history, context, trace, finalOnly, timeout) {
+  const model = String(env.GROQ_MODEL || DEFAULT_GROQ_MODEL).trim();
+  const profile = classifyAgentTask(message, null, trace);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  let upstream;
+  try {
+    upstream = await fetch(GROQ_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${env.GROQ_API_KEY}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: groqMessages(history, message, context, trace),
+        ...groqTools(!finalOnly),
+        temperature: profile.mode === "deep" ? 0.45 : 0.6,
+        max_completion_tokens: profile.mode === "deep" ? 1500 : 900,
+        stream: true
+      }),
+      signal: controller.signal
+    });
+    if (!upstream.ok || !upstream.body) {
+      if (upstream.status === 429) throw publicError("RATE_LIMITED", 429, upstream.status);
+      if ([400, 401, 403].includes(upstream.status)) throw publicError("AGENT_NOT_CONFIGURED", 503, upstream.status);
+      throw publicError("UPSTREAM_UNAVAILABLE", 502, upstream.status);
+    }
+  } catch (error) {
+    clearTimeout(timer);
+    if (error?.name === "AbortError") throw publicError("TIMEOUT", 504);
+    throw error;
+  }
+
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    async start(streamController) {
+      const decoder = new TextDecoder();
+      const reader = upstream.body.getReader();
+      const pendingCalls = new Map();
+      let buffer = "";
+      let rawReply = "";
+      const consumeLine = (line) => {
+        const data = line.trim().replace(/^data:\s*/, "");
+        if (!data || data === "[DONE]") return;
+        const payload = JSON.parse(data);
+        const delta = payload?.choices?.[0]?.delta || {};
+        if (typeof delta.content === "string") {
+          rawReply += delta.content;
+          streamController.enqueue(encoder.encode(streamLine({ type: "delta", text: delta.content })));
+        }
+        (delta.tool_calls || []).forEach((call) => {
+          const index = Number(call.index || 0);
+          const current = pendingCalls.get(index) || { id: "", function: { name: "", arguments: "" } };
+          if (call.id) current.id = call.id;
+          if (call.function?.name) current.function.name += call.function.name;
+          if (call.function?.arguments) current.function.arguments += call.function.arguments;
+          pendingCalls.set(index, current);
+        });
+      };
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          buffer += decoder.decode(value || new Uint8Array(), { stream: !done }).replace(/\r\n/g, "\n");
+          const lines = buffer.split("\n");
+          buffer = done ? "" : lines.pop() || "";
+          lines.forEach(consumeLine);
+          if (done) {
+            if (buffer.trim()) consumeLine(buffer);
+            break;
+          }
+        }
+        const toolCalls = groqToolCalls([...pendingCalls.values()]);
+        const reply = cleanAssistantText(rawReply);
+        if (!reply && !toolCalls.length) throw publicError("EMPTY_RESPONSE", 502);
+        streamController.enqueue(encoder.encode(streamLine({
+          type: "done", reply, toolCalls, provider: "groq", model, reasoningMode: profile.mode
+        })));
+      } catch (error) {
+        streamController.enqueue(encoder.encode(streamLine({ type: "error", error: error?.message || "UPSTREAM_UNAVAILABLE" })));
+      } finally {
+        clearTimeout(timer);
+        streamController.close();
+      }
+    }
+  });
+}
+
+function chatProviders(env) {
+  return [
+    ["gemini", String(env.GEMINI_API_KEY || "").trim()],
+    ["cloudflare-workers-ai", typeof env.AI?.run === "function"],
+    ["groq", String(env.GROQ_API_KEY || "").trim()]
+  ].filter(([, configured]) => configured).map(([provider]) => provider);
+}
+
+async function createHybridChat(env, message, history, image, context, trace, finalOnly, stream, continuationProvider) {
+  const configured = chatProviders(env);
+  const preferred = trace.length && ["cloudflare-workers-ai", "groq"].includes(continuationProvider)
+    ? continuationProvider
+    : null;
+  let providers = image ? configured.filter((provider) => provider === "gemini") : configured;
+  if (!image && providers.includes(preferred)) providers = [preferred, ...providers.filter((provider) => provider !== preferred)];
+  if (!providers.length) throw publicError("AGENT_NOT_CONFIGURED", 503);
+
+  const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+  async function execute(index, streaming) {
+    const provider = providers[index];
+    const hasBackup = index + 1 < providers.length;
+    const remaining = Math.max(1, deadline - Date.now());
+    try {
+      if (provider === "gemini") {
+        const timeout = hasBackup ? Math.min(GEMINI_FALLBACK_TIMEOUT_MS, remaining) : remaining;
+        if (streaming) {
+          const recover = hasBackup ? () => execute(index + 1, false) : null;
+          return await createAgentStream(env, message, history, image, context, trace, finalOnly, timeout, recover);
+        }
+        const result = await createAgentReply(env, message, history, image, context, trace, finalOnly, timeout, hasBackup ? [] : RETRY_DELAYS_MS);
+        return { ...result, provider };
+      }
+      if (provider === "cloudflare-workers-ai") {
+        const timeout = Math.min(WORKERS_AI_TIMEOUT_MS, remaining);
+        const result = await createWorkersAIReply(env, message, history, context, trace, finalOnly, timeout);
+        return streaming ? replyAsStream(result) : result;
+      }
+      return streaming
+        ? await createGroqStream(env, message, history, context, trace, finalOnly, remaining)
+        : await createGroqReply(env, message, history, context, trace, finalOnly, remaining);
+    } catch (error) {
+      if (!hasBackup) throw error;
+      return execute(index + 1, streaming);
+    }
+  }
+  return execute(0, stream);
 }
 
 async function createLessonVision(env, image) {
@@ -680,23 +1029,35 @@ export async function handleRequest(request, env) {
 
   const url = new URL(request.url);
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
+  const providers = chatProviders(env);
+  const hasGemini = providers.includes("gemini");
+  const hasWorkersAI = providers.includes("cloudflare-workers-ai");
+  const configured = providers.length > 0;
   if (request.method === "GET" && url.pathname === "/health") {
+    const textModels = {
+      gemini: model,
+      "cloudflare-workers-ai": String(env.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL).trim(),
+      groq: String(env.GROQ_MODEL || DEFAULT_GROQ_MODEL).trim()
+    };
     return json({
       ok: true,
       service: "xiaohe-agent",
       runtime: "cloudflare-worker",
-      provider: "gemini",
+      provider: providers.join("+") || "gemini",
       model,
-      configured: Boolean(String(env.GEMINI_API_KEY || "").trim()),
-      capabilities: { text: true, streaming: true, vision: true, lessonVision: true, lessonStructure: true, tools: true, planning: true, approvals: true }
+      textModel: textModels[providers[0]] || model,
+      configured,
+      providers: { groq: providers.includes("groq"), cloudflareWorkersAI: hasWorkersAI, gemini: hasGemini },
+      capabilities: { text: configured, streaming: true, vision: hasGemini, lessonVision: hasGemini, lessonStructure: hasGemini, tools: true, planning: true, approvals: true, webSearch: true }
     }, 200, { ...cors, "Cache-Control": "public, max-age=60, stale-while-revalidate=300" });
   }
   const isChatRequest = request.method === "POST" && url.pathname === "/api/chat";
   const isChatStreamRequest = request.method === "POST" && url.pathname === "/api/chat/stream";
+  const isWebSearchRequest = request.method === "POST" && url.pathname === "/api/web-search";
   const isLessonVisionRequest = request.method === "POST" && url.pathname === "/api/lesson-vision";
   const isLessonStructureRequest = request.method === "POST" && url.pathname === "/api/lesson-structure";
-  if (!isChatRequest && !isChatStreamRequest && !isLessonVisionRequest && !isLessonStructureRequest) return json({ error: "NOT_FOUND" }, 404, cors);
-  if (!String(env.GEMINI_API_KEY || "").trim()) {
+  if (!isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) return json({ error: "NOT_FOUND" }, 404, cors);
+  if (!isWebSearchRequest && !configured) {
     return json({ error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" }, 503, cors);
   }
   if (!rateAllowed(clientIp(request))) {
@@ -705,8 +1066,16 @@ export async function handleRequest(request, env) {
 
   try {
     const body = await readJson(request);
+    if (isWebSearchRequest) {
+      const result = await searchPublicWeb(body?.query, {
+        provider: body?.provider,
+        baiduApiKey: env.BAIDU_QIANFAN_API_KEY
+      });
+      return json(result, 200, cors);
+    }
     const image = cleanImage(body.image);
     if (isLessonVisionRequest) {
+      if (!hasGemini) return json({ error: "VISION_NOT_CONFIGURED", message: "课程图片识别需要配置 Gemini。" }, 503, cors);
       if (!image) return json({ error: "INVALID_IMAGE", message: "请选择需要识别的课程图片。" }, 400, cors);
       const result = await createLessonVision(env, image);
       return json({
@@ -717,6 +1086,7 @@ export async function handleRequest(request, env) {
       }, 200, cors);
     }
     if (isLessonStructureRequest) {
+      if (!hasGemini) return json({ error: "VISION_NOT_CONFIGURED", message: "课程智能整理需要配置 Gemini。" }, 503, cors);
       const input = cleanLessonStructureInput(body);
       if (!input) return json({ error: "INVALID_LESSON", message: "没有可整理的课程文字。" }, 400, cors);
       const result = await createLessonStructure(env, input);
@@ -733,9 +1103,10 @@ export async function handleRequest(request, env) {
     const trace = cleanToolTrace(body.trace);
     if (!message) return json({ error: "EMPTY_MESSAGE", message: "请输入想对小何说的话。" }, 400, cors);
     const finalOnly = body.finalOnly === true && trace.length > 0;
+    if (image && !hasGemini) return json({ error: "VISION_NOT_CONFIGURED", message: "图片识别需要配置 Gemini。" }, 503, cors);
+    const result = await createHybridChat(env, message, history, image, context, trace, finalOnly, isChatStreamRequest, body.continuationProvider);
     if (isChatStreamRequest) {
-      const stream = await createAgentStream(env, message, history, image, context, trace, finalOnly);
-      return new Response(stream, {
+      return new Response(result, {
         status: 200,
         headers: {
           "Content-Type": "application/x-ndjson; charset=utf-8",
@@ -745,16 +1116,18 @@ export async function handleRequest(request, env) {
         }
       });
     }
-    const result = await createAgentReply(env, message, history, image, context, trace, finalOnly);
     return json({
       reply: result.reply || "",
       toolCalls: result.toolCalls || [],
-      provider: "gemini",
+      provider: result.provider,
       model: result.model,
       reasoningMode: result.reasoningMode,
       requestId: result.requestId
     }, 200, cors);
   } catch (error) {
+    if (isWebSearchRequest && error?.status && error?.code) {
+      return json({ error: error.code, message: error.message }, error.status, cors);
+    }
     console.error("Worker request failed", { code: error?.message || "SERVER_ERROR", status: error?.statusCode || 500 });
     return errorResponse(error, cors);
   }
