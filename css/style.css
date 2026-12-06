@@ -4049,8 +4049,12 @@ body.lesson-is-dragging {
   bottom: 126px;
   display: flex;
   width: min(390px, calc(100vw - 32px));
+  height: min(590px, calc(100vh - 142px));
   height: min(590px, calc(100dvh - 142px));
-  min-height: 430px;
+  min-height: min(430px, calc(100vh - 16px));
+  min-height: min(430px, calc(100dvh - 16px));
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 18px;
@@ -5402,8 +5406,10 @@ html[data-theme="dark"] .agent-launcher img {
     bottom: calc(64px + env(safe-area-inset-bottom));
     left: 12px;
     width: auto;
+    height: min(70vh, 580px);
     height: min(70dvh, 580px);
-    min-height: 390px;
+    min-height: min(390px, calc(100vh - 16px));
+    min-height: min(390px, calc(100dvh - 16px));
     border-radius: 16px;
     transform-origin: right bottom;
   }
@@ -5904,6 +5910,7 @@ html[data-theme="dark"] .agent-launcher img {
     right: 8px;
     bottom: calc(90px + env(safe-area-inset-bottom));
     left: 8px;
+    height: min(72vh, 560px);
     height: min(72dvh, 560px);
   }
 
