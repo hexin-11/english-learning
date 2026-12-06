@@ -69,11 +69,29 @@ const deepseekResult = await requestVendorChat({ ...env, DEEPSEEK_MODEL: "deepse
 });
 assert.deepEqual(deepseekResult, { reply: "示例课程", toolCalls: [], requestId: "deepseek-request-1" });
 
+const sampleArkKey = "ark-00000000-0000-4000-8000-000000000000-example";
+const sampleDeepSeekKey = "sk-" + "0".repeat(32);
+const reversed = { ...env, ARK_API_KEY: sampleDeepSeekKey, DEEPSEEK_API_KEY: sampleArkKey };
+for (const [vendor, expected] of [["doubao", sampleArkKey], ["deepseek", sampleDeepSeekKey]]) {
+  await requestVendorChat(reversed, vendor, {
+    messages,
+    fetchImpl: async (_url, options) => {
+      assert.equal(options.headers.Authorization, `Bearer ${expected}`);
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: "OK" } }] });
+    }
+  });
+}
+await assert.rejects(requestVendorChat({ ...env, ARK_API_KEY: sampleDeepSeekKey }, "doubao", {
+  messages,
+  fetchImpl: assert.fail
+}), { message: "AGENT_NOT_CONFIGURED" });
+
 const vendorFailures = [
   ["doubao", 429, "ModelAccountRpmRateLimitExceeded", "RATE_LIMITED"],
   ["doubao", 429, "QuotaExceeded.AgentPlanQuotaExceeded", "QUOTA_EXHAUSTED"],
   ["doubao", 429, "SetLimitExceeded", "QUOTA_EXHAUSTED"],
   ["doubao", 403, "OperationDenied.ServiceOverdue", "QUOTA_EXHAUSTED"],
+  ["doubao", 404, "ModelNotOpen", "MODEL_NOT_ENABLED"],
   ["deepseek", 429, "rate_limit_error", "RATE_LIMITED"],
   ["deepseek", 402, "insufficient_balance", "QUOTA_EXHAUSTED"],
   ["deepseek", 401, "invalid_api_key", "AGENT_NOT_CONFIGURED"],
@@ -84,7 +102,7 @@ for (const [provider, status, vendorCode, expected] of vendorFailures) {
     messages,
     fetchImpl: async () => Response.json({ error: { code: vendorCode } }, { status, headers: { "retry-after": "7" } })
   }), (error) => error.message === expected && error.upstreamStatus === status
-    && (expected === "AGENT_NOT_CONFIGURED" || error.retryAfterMs === 7000));
+    && (error.statusCode === 503 || error.retryAfterMs === 7000));
 }
 
 const badChoices = [

@@ -979,6 +979,11 @@ async function createVendorReply(env, provider, message, history, context, trace
     return { ...result, reply, toolCalls, provider: provider.id, model: provider.model, reasoningMode: profile.mode };
   } catch (error) {
     if (controller.signal.aborted) throw publicError("TIMEOUT", 504);
+    console.warn("Chat vendor fallback", {
+      provider: provider.id,
+      code: error?.statusCode ? error.message : "UPSTREAM_UNAVAILABLE",
+      upstreamStatus: error?.upstreamStatus || 0
+    });
     throw error;
   } finally {
     clearTimeout(timer);

@@ -18,6 +18,17 @@ function readSetting(env, name) {
   return typeof env?.[name] === "string" ? env[name].trim() : "";
 }
 
+function vendorKey(env, vendor) {
+  const ark = readSetting(env, "ARK_API_KEY");
+  const deepseek = readSetting(env, "DEEPSEEK_API_KEY");
+  const arkLooksLikeDeepSeek = /^sk-[A-Za-z0-9]{20,}$/.test(ark);
+  // Ark documents both a legacy UUID and a newer ark-UUID-suffix format.
+  const deepSeekLooksLikeArk = /^(?:ark-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:-[A-Za-z0-9]+)?$/i.test(deepseek);
+  if (arkLooksLikeDeepSeek && deepSeekLooksLikeArk) return vendor.id === "doubao" ? deepseek : ark;
+  if ((vendor.id === "doubao" && arkLooksLikeDeepSeek) || (vendor.id === "deepseek" && deepSeekLooksLikeArk)) return "";
+  return readSetting(env, vendor.keyVar);
+}
+
 function vendorModel(env, vendor) {
   return readSetting(env, vendor.modelVar) || vendor.defaultModel || "";
 }
@@ -25,7 +36,7 @@ function vendorModel(env, vendor) {
 export function configuredChatVendors(env) {
   return VENDORS.flatMap((vendor) => {
     const model = vendorModel(env, vendor);
-    return readSetting(env, vendor.keyVar) && model ? [{ id: vendor.id, model }] : [];
+    return vendorKey(env, vendor) && model ? [{ id: vendor.id, model }] : [];
   });
 }
 
@@ -56,6 +67,9 @@ function classifyHttpError(response, payload, provider) {
     return vendorError("QUOTA_EXHAUSTED", 429, status, cooldown);
   }
   if (status === 429) return vendorError("RATE_LIMITED", 429, status, cooldown);
+  if (provider === "doubao" && ["ModelNotOpen", "InvalidEndpointOrModel.ModelIDAccessDisabled"].includes(code)) {
+    return vendorError("MODEL_NOT_ENABLED", 503, status);
+  }
   if ([401, 403, 404].includes(status)) return vendorError("AGENT_NOT_CONFIGURED", 503, status);
   return vendorError("UPSTREAM_UNAVAILABLE", 502, status, cooldown);
 }
@@ -83,7 +97,7 @@ function parseToolCalls(calls, tools, status) {
 
 export async function requestVendorChat(env, provider, { messages, tools = [], maxTokens, signal, fetchImpl = (...args) => fetch(...args) }) {
   const vendor = VENDORS.find(({ id }) => id === provider);
-  const key = vendor && readSetting(env, vendor.keyVar);
+  const key = vendor && vendorKey(env, vendor);
   const model = vendor && vendorModel(env, vendor);
   if (!key || !model) throw vendorError("AGENT_NOT_CONFIGURED", 503);
 
