@@ -54,7 +54,7 @@ export async function searchPublicWeb(query, { provider = "mwmbl", baiduApiKey, 
   }
 
   const endpoint = new URL(isBaidu ? BAIDU_ENDPOINT : MWMBL_ENDPOINT);
-  const options = { headers: { Accept: "application/json" }, redirect: "error" };
+  const options = { headers: { Accept: "application/json" }, redirect: "manual" };
   if (isBaidu) {
     options.method = "POST";
     options.headers.Authorization = `Bearer ${apiKey}`;
