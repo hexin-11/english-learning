@@ -2,10 +2,15 @@
   "use strict";
 
   const STORAGE_KEY = "hexin-xiaohe-chat:v1";
+  const TASK_STORAGE_KEY = "hexin-xiaohe-task:v1";
   const POSITION_STORAGE_KEY = "hexin-xiaohe-position:v1";
   const MAX_STORED_MESSAGES = 20;
   const MAX_SENT_HISTORY = 12;
-  const MAX_TOOL_ROUNDS = 8;
+  const TASK_BUDGET_MS = 120000;
+  const NO_PROGRESS_ROUNDS = 3;
+  const MAX_SENT_TOOL_ROUNDS = 8;
+  const MAX_SENT_TRACE_CHARS = 500000;
+  const MAX_EARLIER_STEPS = 8000;
   const REQUEST_TIMEOUT_MS = 65000;
   const DRAG_THRESHOLD = 5;
   const VIEWPORT_MARGIN = 8;
@@ -53,8 +58,19 @@
       working: "小何正在执行任务",
       verifying: "小何正在核验结果",
       taskRunning: "正在处理任务",
-      taskFinalizing: "正在整理结果",
       taskDone: "任务已完成",
+      taskPaused: "任务已暂停",
+      taskBudget: "本次运行时间已用完。",
+      taskStalled: "连续三轮没有获得新结果。",
+      taskUnavailable: "模型或网络暂时不可用。",
+      taskInterrupted: "上次运行已中断。",
+      taskUnverified: "有一步的结果待确认，请查看学习记录。",
+      taskImageNeeded: "重新添加原来的图片后可以继续。",
+      taskNotSaved: "任务进度暂时只能保留在这个页面。",
+      taskOtherTab: "这个任务正在另一个标签页运行。",
+      taskResume: "继续任务",
+      taskEnd: "结束任务",
+      taskEnded: "任务已结束。",
       approval: "小何计划执行以下操作：",
       approvalQuestion: "\n\n是否允许执行？",
       denied: "你没有授权这项操作，我没有修改任何数据。",
@@ -110,8 +126,19 @@
       working: "Xiao He is running the task",
       verifying: "Xiao He is verifying the result",
       taskRunning: "Running task",
-      taskFinalizing: "Preparing result",
       taskDone: "Task complete",
+      taskPaused: "Task paused",
+      taskBudget: "This run reached its time budget.",
+      taskStalled: "Three rounds brought no new results.",
+      taskUnavailable: "The model or network is temporarily unavailable.",
+      taskInterrupted: "The last run was interrupted.",
+      taskUnverified: "One action needs checking in your learning records.",
+      taskImageNeeded: "Attach the original image again to resume.",
+      taskNotSaved: "Task progress is currently available only on this page.",
+      taskOtherTab: "This task is running in another tab.",
+      taskResume: "Resume task",
+      taskEnd: "End task",
+      taskEnded: "Task ended.",
       approval: "Xiao He plans to perform these actions:",
       approvalQuestion: "\n\nAllow these actions?",
       denied: "You did not approve the action, so no data was changed.",
@@ -167,8 +194,19 @@
       working: "샤오허가 작업을 실행 중",
       verifying: "샤오허가 결과를 확인 중",
       taskRunning: "작업 처리 중",
-      taskFinalizing: "결과 정리 중",
       taskDone: "작업 완료",
+      taskPaused: "작업 일시 중지",
+      taskBudget: "이번 실행의 제한 시간이 지났어요.",
+      taskStalled: "세 번 연속 새 결과가 없었어요.",
+      taskUnavailable: "모델 또는 네트워크에 일시적으로 연결할 수 없어요.",
+      taskInterrupted: "이전 실행이 중단되었어요.",
+      taskUnverified: "확인이 필요한 작업이 있어요. 학습 기록을 확인해 주세요.",
+      taskImageNeeded: "원래 이미지를 다시 첨부하면 계속할 수 있어요.",
+      taskNotSaved: "작업 진행 상황은 현재 페이지에서만 유지돼요.",
+      taskOtherTab: "다른 탭에서 이 작업을 실행 중이에요.",
+      taskResume: "작업 계속",
+      taskEnd: "작업 끝내기",
+      taskEnded: "작업을 끝냈어요.",
       approval: "샤오허가 다음 작업을 실행하려고 합니다:",
       approvalQuestion: "\n\n실행을 허용할까요?",
       denied: "작업이 승인되지 않아 데이터를 변경하지 않았습니다.",
@@ -224,8 +262,19 @@
       working: "タスクを実行しています",
       verifying: "結果を確認しています",
       taskRunning: "タスクを実行中",
-      taskFinalizing: "結果を整理中",
       taskDone: "完了しました",
+      taskPaused: "タスクを一時停止しました",
+      taskBudget: "今回の実行時間の上限に達しました。",
+      taskStalled: "3 回続けて新しい結果がありませんでした。",
+      taskUnavailable: "モデルまたはネットワークが一時的に利用できません。",
+      taskInterrupted: "前回の実行が中断されました。",
+      taskUnverified: "確認が必要な操作があります。学習記録をご確認ください。",
+      taskImageNeeded: "元の画像を再度添付すると再開できます。",
+      taskNotSaved: "タスクの進捗はこのページでのみ保持されます。",
+      taskOtherTab: "別のタブでこのタスクを実行しています。",
+      taskResume: "タスクを再開",
+      taskEnd: "タスクを終了",
+      taskEnded: "タスクを終了しました。",
       approval: "次の操作を実行します:",
       approvalQuestion: "\n\n実行を許可しますか？",
       denied: "許可されなかったため、データは変更していません。",
@@ -248,6 +297,11 @@
 
   const state = {
     messages: loadHistory(),
+    pendingTask: loadPendingTask(),
+    taskStored: true,
+    taskImage: null,
+    taskController: null,
+    runningOwner: null,
     busy: false,
     checked: false,
     checkPromise: null,
@@ -281,6 +335,59 @@
 
   function apiBase() {
     return String(window.APP_CONFIG?.agentApiBase || "").replace(/\/$/, "");
+  }
+
+  function taskOwner() {
+    return window.AccountWorkspace?.currentOwner?.() || "guest";
+  }
+
+  function loadPendingTask() {
+    try {
+      const task = JSON.parse(window.localStorage.getItem(TASK_STORAGE_KEY) || "null");
+      if (task?.owner !== taskOwner() || typeof task.id !== "string" || typeof task.message !== "string"
+        || !Array.isArray(task.history) || !Array.isArray(task.trace)) return null;
+      const valid = task.trace.every((round) => Array.isArray(round?.calls) && Array.isArray(round?.results)
+        && round.calls.every((call) => typeof call?.name === "string")
+        && round.results.every((entry) => entry === null || (entry?.result && typeof entry.result === "object")));
+      return valid ? task : null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  function checkpointTask(task) {
+    assertTaskOwner(task);
+    try {
+      window.localStorage.setItem(TASK_STORAGE_KEY, JSON.stringify(task));
+      state.taskStored = true;
+    } catch (_error) {
+      state.taskStored = false;
+      // An older checkpoint must not cause a write to be replayed after refresh.
+      removeStoredTask(task);
+    }
+  }
+
+  function removeStoredTask(task) {
+    try {
+      if (task && task.id === loadPendingTask()?.id) window.localStorage.removeItem(TASK_STORAGE_KEY);
+    } catch (_error) { /* The current page can still keep track of the task. */ }
+  }
+
+  function assertTaskOwner(task) {
+    if (task.owner !== taskOwner()) throw new Error("TASK_OWNER_CHANGED");
+  }
+
+  function newToolTask(message, history, attachment) {
+    return {
+      id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+      owner: taskOwner(),
+      message,
+      history: history.map(({ role, content }) => ({ role, content })),
+      needsImage: Boolean(attachment),
+      trace: [],
+      continuationProvider: "",
+      pauseReason: "taskInterrupted"
+    };
   }
 
   function cleanAssistantText(value) {
@@ -636,10 +743,13 @@
     launcher.setAttribute("aria-expanded", String(open));
     $("#agent-widget").classList.toggle("is-open", open);
     if (open) {
-      renderHistory();
+      if (!state.busy) renderHistory();
       checkBackend();
       window.requestAnimationFrame(placePanel);
-      window.setTimeout(() => $("#agent-input").focus(), 120);
+      window.setTimeout(() => {
+        const target = state.pendingTask ? $("#agent-task-resume") : $("#agent-input");
+        if (!target.disabled) target.focus();
+      }, 120);
     } else {
       launcher.focus();
     }
@@ -678,12 +788,22 @@
 
   function setBusy(busy) {
     state.busy = busy;
-    $("#agent-send").disabled = busy;
-    $("#agent-input").disabled = busy;
-    $("#agent-image-input").disabled = busy;
-    $("#agent-attachment-remove").disabled = busy;
+    updateTaskControls();
     $("#agent-form").classList.toggle("is-busy", busy);
-    document.querySelectorAll(".agent-quick-action").forEach((button) => { button.disabled = busy; });
+  }
+
+  function updateTaskControls() {
+    const task = state.pendingTask;
+    const blocked = state.busy || Boolean(task);
+    const needsImage = task?.needsImage && !state.taskImage;
+    $("#agent-send").disabled = blocked;
+    $("#agent-input").disabled = blocked;
+    $("#agent-image-input").disabled = state.busy || Boolean(task && !needsImage);
+    $("#agent-attachment-remove").disabled = state.busy;
+    $("#agent-clear").disabled = state.busy;
+    $("#agent-task-resume").disabled = state.busy || state.processingImage || Boolean(needsImage && !state.attachment);
+    $("#agent-task-end").disabled = state.busy || state.processingImage;
+    document.querySelectorAll(".agent-quick-actions button").forEach((button) => { button.disabled = blocked; });
   }
 
   function formatBytes(bytes) {
@@ -711,6 +831,8 @@
     $("#agent-attachment-preview").hidden = true;
     delete $("#agent-attachment-meta").dataset.kind;
     placePanel();
+    updateTaskControls();
+    renderPausedTask();
   }
 
   function loadImage(file) {
@@ -807,13 +929,17 @@
   }
 
   async function handleImageFile(file) {
-    if (!file || state.busy || state.processingImage) return;
+    if (!file || $("#agent-image-input").disabled || state.processingImage) return;
+    const owner = taskOwner();
     state.processingImage = true;
+    updateTaskControls();
     $("#agent-attach").classList.add("is-busy");
     showAttachmentState(file.name, text("imageOptimizing"), "working", "");
     placePanel();
     try {
-      state.attachment = await prepareImage(file);
+      const image = await prepareImage(file);
+      if (owner !== taskOwner()) return;
+      state.attachment = image;
       showAttachmentState(
         state.attachment.name,
         text("imageReady").replace("{size}", formatBytes(state.attachment.bytes)),
@@ -821,6 +947,7 @@
         state.attachment.preview
       );
     } catch (error) {
+      if (owner !== taskOwner()) return;
       state.attachment = null;
       showAttachmentState(
         file.name,
@@ -833,6 +960,8 @@
       $("#agent-attach").classList.remove("is-busy");
       $("#agent-image-input").value = "";
       placePanel();
+      updateTaskControls();
+      renderPausedTask();
     }
   }
 
@@ -870,10 +999,45 @@
     }
   }
 
-  async function requestReply(message, history, attachment, trace, finalOnly = false, onDelta = null, continuationProvider = "") {
+  function modelTaskHistory(trace, stalled) {
+    let start = trace.length;
+    let chars = 0;
+    while (start > 0 && trace.length - start < MAX_SENT_TOOL_ROUNDS) {
+      const size = JSON.stringify(trace[start - 1]).length;
+      if (chars + size > MAX_SENT_TRACE_CHARS) break;
+      chars += size;
+      start -= 1;
+    }
+    const prior = [];
+    let used = 0;
+    const compact = (value, length) => JSON.stringify(value ?? {}).slice(0, length);
+    for (let roundIndex = start - 1; roundIndex >= 0 && used < MAX_EARLIER_STEPS - 300; roundIndex -= 1) {
+      const round = trace[roundIndex];
+      for (let index = round.calls.length - 1; index >= 0; index -= 1) {
+        const call = round.calls[index];
+        const result = round.results[index]?.result;
+        if (result?.repeatedCallSkipped) continue;
+        const line = `${call.name} ${compact(call.args, 180)}: ${compact(result, 360)}\n`;
+        if (used + line.length > MAX_EARLIER_STEPS - 300) break;
+        prior.push(line);
+        used += line.length;
+      }
+    }
+    const notes = [];
+    if (stalled) notes.push("Resumed after repeated tool results. Try a different action if needed, or answer using the completed results. Do not repeat completed actions.\n");
+    if (start) notes.push(`Completed earlier tool rounds: ${start}. Selected results:\n`, ...prior.reverse());
+    return { trace: trace.slice(start), earlierSteps: notes.join("").slice(0, MAX_EARLIER_STEPS) };
+  }
+
+  async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false }) {
     if (!apiBase()) throw new Error("NO_BACKEND");
+    const { message, history, continuationProvider } = task;
+    const { trace, earlierSteps } = modelTaskHistory(task.trace, stalled);
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+    const timer = window.setTimeout(abort, Math.min(REQUEST_TIMEOUT_MS, remaining));
     try {
       const response = await fetch(`${apiBase()}/api/chat/stream`, {
         method: "POST",
@@ -883,9 +1047,11 @@
           history: history.slice(-MAX_SENT_HISTORY).map((item) => ({ role: item.role, content: item.content })),
           image: attachment ? { mimeType: attachment.mimeType, data: attachment.data } : null,
           context: window.XiaoHeTools?.context?.(message) || {},
-          trace: Array.isArray(trace) ? trace : [],
+          trace,
+          earlierSteps: earlierSteps || undefined,
           continuationProvider: trace.length ? continuationProvider : undefined,
-          finalOnly
+          requestBudgetMs: Math.max(1, Math.min(60000, remaining - 1000)),
+          finalOnly: false
         }),
         signal: controller.signal
       });
@@ -934,6 +1100,7 @@
       throw error;
     } finally {
       window.clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
     }
   }
 
@@ -941,6 +1108,7 @@
     state.taskProgress = { completed: 0, total: 0 };
     const panel = $("#agent-task-progress");
     if (panel) panel.hidden = true;
+    $("#agent-task-actions").hidden = true;
   }
 
   function addTaskSteps(count) {
@@ -963,6 +1131,7 @@
     $("#agent-task-progress-bar").max = total;
     $("#agent-task-progress-bar").value = state.taskProgress.completed;
     $("#agent-task-progress-detail").textContent = detail || "";
+    panel.classList.toggle("is-paused", !$("#agent-task-actions").hidden);
     placePanel();
   }
 
@@ -970,27 +1139,59 @@
     if (!state.taskProgress.total) return;
     state.taskProgress.completed = state.taskProgress.total;
     renderTaskProgress(text("taskDone"), "");
-    window.setTimeout(resetTaskProgress, 1600);
+    window.setTimeout(() => {
+      if (!state.busy && !state.pendingTask) resetTaskProgress();
+    }, 1600);
   }
 
   function toolExecutionKey(call) {
-    try {
-      return `${call?.name || ""}:${JSON.stringify(call?.args || {})}`;
-    } catch (_error) {
-      return `${call?.name || ""}:unserializable`;
-    }
+    const canonical = JSON.stringify(call.args || {}, (_key, value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+      return Object.fromEntries(Object.keys(value).sort().map((name) => [name, value[name]]));
+    });
+    return `${call.name}:${canonical}`;
   }
 
-  async function executeToolCalls(calls, completedMutations, completedReads) {
-    if (!window.XiaoHeTools?.execute) {
-      return calls.map((call) => {
-        completeTaskStep(call.name);
-        return { id: call.id || "", name: call.name, result: { ok: false, error: "TOOLS_UNAVAILABLE" } };
+  function isMutation(call) {
+    return window.XiaoHeTools?.isMutation?.(call) ?? window.XiaoHeTools?.requiresConfirmation?.(call) ?? false;
+  }
+
+  function toolCaches(trace) {
+    const completedMutations = new Map();
+    const completedReads = new Map();
+    for (const round of trace) {
+      let changed = false;
+      round.results.forEach((entry, index) => {
+        if (!entry) return;
+        const call = round.calls[index];
+        const key = toolExecutionKey(call);
+        if (isMutation(call)) {
+          completedMutations.set(key, entry.result);
+          changed ||= !entry.result.repeatedCallSkipped && (entry.result.ok || entry.result.actionMayHaveRun);
+        } else if (entry.result.ok) {
+          completedReads.set(key, entry.result);
+        }
       });
+      if (changed) completedReads.clear();
+    }
+    return { completedMutations, completedReads };
+  }
+
+  async function executeToolCalls(calls, { completedMutations, completedReads }, {
+    results = new Array(calls.length), checkpoint = () => {}, checkActive = () => {}, canContinue = () => true
+  } = {}) {
+    if (!window.XiaoHeTools?.execute) {
+      calls.forEach((call, index) => {
+        if (results[index]) return;
+        results[index] = { id: call.id || "", name: call.name, result: { ok: false, error: "TOOLS_UNAVAILABLE" } };
+        completeTaskStep(call.name);
+      });
+      checkpoint();
+      return results;
     }
     const confirmationKeys = new Set();
-    const guarded = calls.filter((call) => {
-      if (!window.XiaoHeTools.requiresConfirmation(call)) return false;
+    const guarded = calls.filter((call, index) => {
+      if (results[index] || !window.XiaoHeTools.requiresConfirmation(call)) return false;
       const key = toolExecutionKey(call);
       if (completedMutations?.has(key) || confirmationKeys.has(key)) return false;
       confirmationKeys.add(key);
@@ -998,39 +1199,54 @@
     });
     let approved = true;
     if (guarded.length) {
+      checkActive();
+      if (!canContinue()) return results;
       const plan = guarded.map((call, index) => `${index + 1}. ${window.XiaoHeTools.describe(call)}`).join("\n");
       approved = window.confirm(`${text("approval")}\n\n${plan}${text("approvalQuestion")}`);
     }
-    const results = new Array(calls.length);
     const executeOne = async (call, index) => {
+      checkActive();
+      if (!canContinue()) return false;
       const needsApproval = window.XiaoHeTools.requiresConfirmation(call);
-      const isMutation = window.XiaoHeTools.isMutation?.(call) ?? needsApproval;
+      const mutating = isMutation(call);
       const key = toolExecutionKey(call);
       let result;
-      if (isMutation && completedMutations?.has(key)) {
+      if (mutating && completedMutations.has(key)) {
         result = { ...completedMutations.get(key), repeatedCallSkipped: true };
-      } else if (!isMutation && completedReads?.has(key)) {
+      } else if (!mutating && completedReads.has(key)) {
         result = { ...completedReads.get(key), repeatedCallSkipped: true };
       } else {
-        result = needsApproval && !approved
-          ? { ok: false, error: "USER_DENIED", message: text("denied") }
-          : await window.XiaoHeTools.execute(call);
-        if (isMutation && result?.ok && window.XiaoHeTools?.verify) {
+        if (needsApproval && !approved) {
+          result = { ok: false, error: "USER_DENIED", message: text("denied") };
+        } else {
+          // Journal writes before invoking them. A refreshed page never replays an uncertain write.
+          if (mutating) {
+            results[index] = { id: call.id || "", name: call.name, result: { ok: false, error: "ACTION_STATUS_UNKNOWN", actionMayHaveRun: true } };
+            checkpoint();
+          }
+          result = await window.XiaoHeTools.execute(call, { checkActive }) || { ok: false, error: "TOOL_FAILED" };
+          checkActive();
+        }
+        if (mutating && result.ok && window.XiaoHeTools?.verify) {
           updateTypingStatus(`${text("verifying")} · ${window.XiaoHeTools.describe(call)}`);
           const verification = await window.XiaoHeTools.verify(call, result);
+          checkActive();
           result = { ...result, verification };
-          if (!verification?.verified) result = { ...result, ok: false, error: "ACTION_NOT_VERIFIED" };
+          if (!verification?.verified) result = { ...result, ok: false, error: "ACTION_NOT_VERIFIED", actionMayHaveRun: true };
         }
-        if (isMutation && result?.ok) completedMutations?.set(key, result);
-        if (!isMutation && result?.ok) completedReads?.set(key, result);
+        if (mutating) {
+          completedMutations.set(key, result);
+          if (result.ok || result.actionMayHaveRun) completedReads.clear();
+        } else if (result.ok) completedReads.set(key, result);
       }
       results[index] = { id: call.id || "", name: call.name, result };
+      checkpoint();
       completeTaskStep(window.XiaoHeTools.describe(call));
+      return true;
     };
-    const readCalls = calls.map((call, index) => ({ call, index }))
-      .filter(({ call }) => !(window.XiaoHeTools.isMutation?.(call) ?? window.XiaoHeTools.requiresConfirmation(call)));
-    const writeCalls = calls.map((call, index) => ({ call, index }))
-      .filter(({ call }) => window.XiaoHeTools.isMutation?.(call) ?? window.XiaoHeTools.requiresConfirmation(call));
+    const pending = calls.map((call, index) => ({ call, index })).filter(({ index }) => !results[index]);
+    const readCalls = pending.filter(({ call }) => !isMutation(call));
+    const writeCalls = pending.filter(({ call }) => isMutation(call));
     const readGroups = new Map();
     readCalls.forEach((item) => {
       const key = toolExecutionKey(item.call);
@@ -1039,17 +1255,20 @@
     });
     await Promise.all([...readGroups.values()].map(async (group) => {
       const [first, ...duplicates] = group;
-      await executeOne(first.call, first.index);
+      if (!await executeOne(first.call, first.index)) return;
       duplicates.forEach(({ call, index }) => {
         results[index] = {
           ...results[first.index],
           id: call.id || "",
           result: { ...results[first.index].result, repeatedCallSkipped: true }
         };
+        checkpoint();
         completeTaskStep(window.XiaoHeTools.describe(call));
       });
     }));
-    for (const { call, index } of writeCalls) await executeOne(call, index);
+    for (const { call, index } of writeCalls) {
+      if (!await executeOne(call, index)) break;
+    }
     return results;
   }
 
@@ -1065,134 +1284,282 @@
     scrollToLatest();
   }
 
+  function taskCounts(trace) {
+    return trace.reduce((counts, round) => ({
+      completed: counts.completed + round.results.filter(Boolean).length,
+      total: counts.total + round.calls.length
+    }), { completed: 0, total: 0 });
+  }
+
+  function renderPausedTask(reason) {
+    const task = state.pendingTask;
+    if (!task || state.busy) return;
+    state.taskProgress = taskCounts(task.trace);
+    const detail = [text(reason || task.pauseReason || "taskInterrupted")];
+    if (task.trace.some((round) => round.results.some((entry) => entry?.result?.actionMayHaveRun))) detail.push(text("taskUnverified"));
+    if (task.needsImage && !state.taskImage && !state.attachment) detail.push(text("taskImageNeeded"));
+    if (!state.taskStored) detail.push(text("taskNotSaved"));
+    $("#agent-task-actions").hidden = false;
+    renderTaskProgress(text("taskPaused"), detail.join(" "));
+  }
+
+  function clearPendingTask(task) {
+    if (state.pendingTask?.id !== task.id) return;
+    removeStoredTask(task);
+    state.pendingTask = null;
+    state.taskImage = null;
+    state.taskStored = true;
+    $("#agent-task-actions").hidden = true;
+  }
+
+  function adoptStoredTask() {
+    if (state.busy || (state.pendingTask?.owner === taskOwner() && !state.taskStored)) return;
+    const saved = loadPendingTask();
+    if (saved?.id !== state.pendingTask?.id) {
+      state.taskImage = null;
+      clearAttachment();
+    }
+    state.pendingTask = saved;
+    state.taskStored = true;
+    updateTaskControls();
+    if (saved) renderPausedTask();
+    else resetTaskProgress();
+  }
+
+  async function withTaskLock(owner, action) {
+    const locks = window.navigator?.locks;
+    if (!locks) return action();
+    return locks.request(`${TASK_STORAGE_KEY}:${owner}`, { ifAvailable: true }, (lock) => {
+      if (lock) return action();
+      adoptStoredTask();
+      renderPausedTask("taskOtherTab");
+    });
+  }
+
+  async function runToolTask(task, attachment, { onDelta, onTools, signal }) {
+    const deadline = Date.now() + TASK_BUDGET_MS;
+    const caches = toolCaches(task.trace);
+    const lastRound = task.trace.at(-1);
+    let round = lastRound?.calls.some((_call, index) => !lastRound.results[index]) ? lastRound : null;
+    let stalled = task.pauseReason === "taskStalled";
+    let noProgress = 0;
+    const checkActive = () => assertTaskOwner(task);
+    const checkpoint = () => checkpointTask(task);
+    const canContinue = () => Date.now() < deadline;
+    task.pauseReason = "taskInterrupted";
+    checkpoint();
+
+    while (canContinue()) {
+      checkActive();
+      if (!round) {
+        let response;
+        try {
+          response = await requestReply(task, attachment, { onDelta, remaining: deadline - Date.now(), signal, stalled });
+        } catch (error) {
+          if (!canContinue() && error?.code === "TIMEOUT") return { paused: "taskBudget" };
+          throw error;
+        }
+        checkActive();
+        if (!response.toolCalls.length) return { reply: cleanAssistantText(response.reply) };
+        round = { calls: response.toolCalls, provider: response.provider, results: new Array(response.toolCalls.length).fill(null) };
+        task.trace.push(round);
+        task.continuationProvider = response.provider;
+        addTaskSteps(round.calls.length);
+        checkpoint();
+        stalled = false;
+      }
+      const pending = round.calls.filter((_call, index) => !round.results[index]);
+      onTools(pending);
+      await executeToolCalls(round.calls, caches, { results: round.results, checkpoint, checkActive, canContinue });
+      if (round.calls.some((_call, index) => !round.results[index])) break;
+      const progress = round.results.some(({ result }) => result.ok && !result.repeatedCallSkipped);
+      noProgress = progress ? 0 : noProgress + 1;
+      if (noProgress >= NO_PROGRESS_ROUNDS) return { paused: "taskStalled" };
+      round = null;
+    }
+    return { paused: "taskBudget" };
+  }
+
   async function sendMessage(rawMessage) {
     const attachment = state.attachment;
     const typedMessage = String(rawMessage || "").trim().slice(0, 2000);
     const message = typedMessage || (attachment ? text("imagePrompt") : "");
-    if (!message || state.busy || state.processingImage) return;
+    if (!message || state.busy || state.pendingTask || state.processingImage) return;
 
-    const search = attachment ? null : parseWebSearch(message);
-    const previous = completedConversationHistory(state.messages);
-    if (!search) window.XiaoHeMemory?.observeUserMessage?.(message);
-    state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "", timestamp: Date.now() });
+    const owner = taskOwner();
+    return withTaskLock(owner, async () => {
+      if (owner !== taskOwner() || state.busy || state.pendingTask) return;
+      if (loadPendingTask()) {
+        adoptStoredTask();
+        return;
+      }
+      const search = attachment ? null : parseWebSearch(message);
+      const previous = completedConversationHistory(state.messages);
+      const directCalls = search || attachment ? [] : (window.XiaoHeTools?.matchDirectCommand?.(message) || []);
+      const task = newToolTask(message, previous, attachment);
+      if (!search) window.XiaoHeMemory?.observeUserMessage?.(message);
+      state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "", timestamp: Date.now() });
+      saveHistory();
+      renderHistory();
+      $("#agent-input").value = "";
+      clearAttachment();
+      resizeInput();
+      await runConversation(task, attachment, { search, directCalls });
+    });
+  }
+
+  async function resumePendingTask() {
+    const task = state.pendingTask;
+    if (!task || state.busy || state.processingImage || task.owner !== taskOwner()) return;
+    return withTaskLock(task.owner, async () => {
+      if (state.pendingTask?.id !== task.id || state.busy || task.owner !== taskOwner()) return;
+      const saved = state.taskStored ? loadPendingTask() : task;
+      if (saved?.id !== task.id) {
+        adoptStoredTask();
+        return;
+      }
+      const image = state.taskImage || state.attachment;
+      if (saved.needsImage && !image) return;
+      clearAttachment();
+      await runConversation(saved, image);
+    });
+  }
+
+  async function endPendingTask() {
+    const task = state.pendingTask;
+    if (!task || state.busy || state.processingImage || task.owner !== taskOwner()) return;
+    return withTaskLock(task.owner, () => {
+      if (state.taskStored && loadPendingTask()?.id !== task.id) {
+        adoptStoredTask();
+        return;
+      }
+      clearPendingTask(task);
+      clearAttachment();
+      const summary = task.trace.length ? window.XiaoHeTools?.summarizeTrace?.(task.trace) : "";
+      state.messages.push({ role: "assistant", content: [text("taskEnded"), summary].filter(Boolean).join("\n"), timestamp: Date.now() });
+      saveHistory();
+      renderHistory();
+      resetTaskProgress();
+      updateTaskControls();
+      $("#agent-input").focus();
+      refreshAfterTools();
+    });
+  }
+
+  function refreshAfterTools() {
+    if (!window.XiaoHeTools?.takeReloadRequest?.()) return;
+    const timestamp = Date.now();
+    state.messages.push({ role: "assistant", content: text("refreshing"), timestamp });
     saveHistory();
-    renderHistory();
-    $("#agent-input").value = "";
-    clearAttachment();
-    resizeInput();
+    $("#agent-messages").append(messageElement("assistant", text("refreshing"), false, "", timestamp));
+    window.setTimeout(() => window.location.reload(), 1400);
+  }
+
+  async function runConversation(task, attachment, { search = null, directCalls = [] } = {}) {
+    const managed = !search && !directCalls.length;
+    if (managed) {
+      state.pendingTask = task;
+      state.taskImage = attachment;
+    }
+    const controller = new AbortController();
+    state.taskController = controller;
+    state.runningOwner = task.owner;
     setBusy(true);
     resetTaskProgress();
+    if (task.trace.length) {
+      state.taskProgress = taskCounts(task.trace);
+      renderTaskProgress(text("taskRunning"), "");
+    }
 
     const list = $("#agent-messages");
     list.append(messageElement("assistant", text(search ? "searching" : "typing"), true));
     scrollToLatest();
 
+    let streamedReply = "";
+    let streamItem = null;
+    const showDelta = (delta) => {
+      if (!delta || task.owner !== taskOwner()) return;
+      streamedReply += delta;
+      list.querySelector("[data-agent-typing]")?.remove();
+      if (!streamItem) {
+        streamItem = messageElement("assistant", "", false, "", Date.now());
+        streamItem.dataset.agentStreaming = "true";
+        list.append(streamItem);
+      }
+      const body = streamItem.querySelector("p");
+      if (body) body.textContent = cleanAssistantText(streamedReply);
+      scrollToLatest();
+    };
+    const onTools = (calls) => {
+      streamItem?.remove();
+      streamItem = null;
+      streamedReply = "";
+      if (!list.querySelector("[data-agent-typing]")) list.append(messageElement("assistant", text("typing"), true));
+      updateTypingStatus(`${text("working")} · ${calls.map((call) => call.name).join("、")}`);
+    };
+
+    let paused = "";
     try {
-      const trace = [];
-      const completedMutations = new Map();
-      const completedReads = new Map();
-      let continuationProvider = "";
-      let reply = "";
-      let streamedReply = "";
-      let streamItem = null;
-      const ensureTyping = () => {
-        if (!list.querySelector("[data-agent-typing]")) list.append(messageElement("assistant", text("typing"), true));
-      };
-      const discardStream = () => {
-        streamItem?.remove();
-        streamItem = null;
-        streamedReply = "";
-      };
-      const showDelta = (delta) => {
-        if (!delta) return;
-        streamedReply += delta;
-        list.querySelector("[data-agent-typing]")?.remove();
-        if (!streamItem) {
-          streamItem = messageElement("assistant", "", false, "", Date.now());
-          streamItem.dataset.agentStreaming = "true";
-          list.append(streamItem);
-        }
-        const body = streamItem.querySelector("p");
-        if (body) body.textContent = cleanAssistantText(streamedReply);
-        scrollToLatest();
-      };
-      const directCalls = search || attachment ? [] : (window.XiaoHeTools?.matchDirectCommand?.(message) || []);
+      let reply;
       if (search) {
         reply = await requestWebSearch(search);
       } else if (directCalls.length) {
-        updateTypingStatus(`${text("working")} · ${directCalls.map((call) => call.name).join("、")}`);
+        onTools(directCalls);
         addTaskSteps(directCalls.length);
-        const results = await executeToolCalls(directCalls, completedMutations, completedReads);
-        trace.push({ calls: directCalls, results });
-        reply = window.XiaoHeTools?.summarizeTrace?.(trace) || "";
+        const results = await executeToolCalls(directCalls, toolCaches([]), { checkActive: () => assertTaskOwner(task) });
+        task.trace.push({ calls: directCalls, results });
       } else {
-        for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-          const response = await requestReply(message, previous, attachment, trace, false, showDelta, continuationProvider);
-          if (!response.toolCalls.length) {
-            reply = cleanAssistantText(response.reply);
-            break;
-          }
-          discardStream();
-          ensureTyping();
-          updateTypingStatus(`${text("working")} · ${response.toolCalls.map((call) => call.name).join("、")}`);
-          addTaskSteps(response.toolCalls.length);
-          const results = await executeToolCalls(response.toolCalls, completedMutations, completedReads);
-          trace.push({ calls: response.toolCalls, results });
-          continuationProvider = response.provider;
-        }
-        if (!reply && trace.length) {
-          renderTaskProgress(text("taskFinalizing"), "");
-          updateTypingStatus(text("verifying"));
-          const finalResponse = await requestReply(message, previous, attachment, trace, true, showDelta, continuationProvider);
-          reply = cleanAssistantText(finalResponse.reply);
-        }
+        ({ reply, paused } = await runToolTask(task, attachment, { onDelta: showDelta, onTools, signal: controller.signal }));
+        if (paused) return;
       }
+      assertTaskOwner(task);
       if (!reply) {
+        const trace = task.trace;
         reply = window.XiaoHeTools?.summarizeTrace?.(trace)
           || "我没有完成这次操作，请再说一次你要修改的课程和内容。";
       }
-      list.querySelector("[data-agent-typing]")?.remove();
-      const replyTimestamp = Date.now();
-      state.messages.push({ role: "assistant", content: reply, timestamp: replyTimestamp });
-      if (trace.length) {
-        const traceSucceeded = trace.every((round) => (round.results || []).every((entry) => entry.result?.ok !== false));
-        window.XiaoHeMemory?.recordTask?.(message, reply, traceSucceeded);
+      const timestamp = Date.now();
+      state.messages.push({ role: "assistant", content: reply, timestamp });
+      if (task.trace.length) {
+        const traceSucceeded = task.trace.every((round) => round.results.every((entry) => entry?.result?.ok === true));
+        window.XiaoHeMemory?.recordTask?.(task.message, reply, traceSucceeded);
       }
       saveHistory();
-      if (streamItem) {
-        const body = streamItem.querySelector("p");
-        if (body) renderAssistantContent(body, reply);
-        delete streamItem.dataset.agentStreaming;
-        const time = streamItem.querySelector(".agent-message-time");
-        if (time) {
-          time.dateTime = new Date(replyTimestamp).toISOString();
-          time.textContent = formatMessageTime(replyTimestamp);
-        }
-      } else {
-        list.append(messageElement("assistant", reply, false, "", replyTimestamp));
-      }
+      if (managed) clearPendingTask(task);
+      renderHistory();
       finishTaskProgress();
       setStatus("online");
-      if (window.XiaoHeTools?.takeReloadRequest?.()) {
-        const refreshTimestamp = Date.now();
-        state.messages.push({ role: "assistant", content: text("refreshing"), timestamp: refreshTimestamp });
-        saveHistory();
-        list.append(messageElement("assistant", text("refreshing"), false, "", refreshTimestamp));
-        window.setTimeout(() => window.location.reload(), 1400);
-      }
+      refreshAfterTools();
     } catch (error) {
-      resetTaskProgress();
-      list.querySelector("[data-agent-typing]")?.remove();
-      list.querySelector("[data-agent-streaming]")?.remove();
+      if (task.owner !== taskOwner()) return;
       const noBackend = error?.message === "NO_BACKEND";
       const notConfigured = error?.code === "AGENT_NOT_CONFIGURED";
-      const content = noBackend ? text("noBackend") : error?.code === "TIMEOUT" ? text("timeout") : (error?.message && error.message !== "REQUEST_FAILED" ? error.message : text("failed"));
-      list.append(messageElement("assistant", content, false));
+      if (managed) paused = "taskUnavailable";
+      else {
+        resetTaskProgress();
+        const content = noBackend ? text("noBackend") : error?.code === "TIMEOUT" ? text("timeout") : (error?.message && error.message !== "REQUEST_FAILED" ? error.message : text("failed"));
+        list.append(messageElement("assistant", content, false));
+      }
       if (!search || noBackend) setStatus(noBackend || notConfigured ? "unconfigured" : "offline");
     } finally {
+      list.querySelector("[data-agent-typing]")?.remove();
+      list.querySelector("[data-agent-streaming]")?.remove();
+      state.taskController = null;
+      state.runningOwner = null;
+      if (task.owner !== taskOwner()) {
+        clearPendingTask(task);
+        state.messages = loadHistory();
+        renderHistory();
+      } else if (paused) {
+        task.pauseReason = paused;
+        checkpointTask(task);
+      }
       setBusy(false);
+      if (paused && state.pendingTask?.id === task.id) {
+        renderPausedTask();
+        if (!$("#agent-task-resume").disabled) $("#agent-task-resume").focus();
+      } else $("#agent-input").focus();
       scrollToLatest();
-      $("#agent-input").focus();
     }
   }
 
@@ -1201,6 +1568,8 @@
     if (!widget) return;
     applyCopy();
     renderHistory();
+    updateTaskControls();
+    renderPausedTask();
 
     const launcher = $("#agent-launcher");
     launcher.addEventListener("pointerdown", startLauncherDrag);
@@ -1216,7 +1585,18 @@
       setOpen($("#agent-panel").hidden);
     });
     $("#agent-close").addEventListener("click", () => setOpen(false));
-    $("#agent-clear").addEventListener("click", () => {
+    $("#agent-task-resume").addEventListener("click", resumePendingTask);
+    $("#agent-task-end").addEventListener("click", endPendingTask);
+    window.addEventListener("storage", (event) => {
+      if (event.key === TASK_STORAGE_KEY) adoptStoredTask();
+    });
+    window.addEventListener("hexin:auth-changed", () => {
+      const owner = taskOwner();
+      if (state.runningOwner && state.runningOwner !== owner) state.taskController?.abort();
+      if (state.pendingTask && state.pendingTask.owner !== owner) adoptStoredTask();
+    });
+    $("#agent-clear").addEventListener("click", async () => {
+      if (state.busy) return;
       const button = $("#agent-clear");
       if (button.dataset.confirm !== "true") {
         button.dataset.confirm = "true";
@@ -1229,10 +1609,17 @@
       }
       delete button.dataset.confirm;
       button.setAttribute("aria-label", text("clear"));
-      state.messages = [];
-      clearAttachment();
-      saveHistory();
-      renderHistory();
+      const owner = taskOwner();
+      await withTaskLock(owner, () => {
+        if (owner !== taskOwner() || state.busy) return;
+        if (state.pendingTask) clearPendingTask(state.pendingTask);
+        else removeStoredTask(loadPendingTask());
+        resetTaskProgress();
+        state.messages = [];
+        clearAttachment();
+        saveHistory();
+        renderHistory();
+      });
     });
     const form = $("#agent-form");
     const input = $("#agent-input");

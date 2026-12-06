@@ -153,10 +153,10 @@ vm.runInNewContext(source, { window, console, Date, Math }, { filename: "agent-t
   assert.match(agentSource, /XiaoHeTools\?\.summarizeTrace\?\.\(trace\)/);
   assert.match(agentSource, /completedMutations\.get\(key\)/);
   assert.match(agentSource, /completedReads\.get\(key\)/);
-  assert.match(agentSource, /requestReply\(message, previous, attachment, trace, true, showDelta, continuationProvider\)/);
+  assert.match(agentSource, /runToolTask\(task, attachment, \{ onDelta: showDelta, onTools, signal/);
   assert.match(agentSource, /Promise\.all\(\[\.\.\.readGroups\.values\(\)\]\.map/);
   assert.match(agentSource, /repeatedCallSkipped: true/);
-  assert.match(agentSource, /for \(const \{ call, index \} of writeCalls\) await executeOne/);
+  assert.match(agentSource, /for \(const \{ call, index \} of writeCalls\) \{\s+if \(!await executeOne/);
   assert.match(agentSource, /agent-task-progress/);
   assert.match(agentSource, /matchDirectCommand/);
   assert.match(agentSource, /XiaoHeTools\.verify\(call, result\)/);

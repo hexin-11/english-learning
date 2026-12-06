@@ -3,12 +3,15 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const { Readable } = require("node:stream");
 const { URL, pathToFileURL } = require("node:url");
 const AGENT_PROMPT = require("./prompt");
 
 const ROOT = path.resolve(__dirname, "..");
 const agentToolsPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "tools.mjs")).href);
 const webSearchPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "web-search.mjs")).href);
+const workerChatPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "index.mjs")).href);
+const chatVendorsPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "chat-vendors.mjs")).href);
 loadLocalEnv(path.join(ROOT, ".env.local"));
 
 const PORT = numberInRange(process.env.PORT, 8787, 1, 65535);
@@ -410,6 +413,7 @@ async function createAgentReply(message, history, image, context, trace, finalOn
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const agentTools = await agentToolsPromise;
+    const { native, notes } = agentTools.geminiToolHistory(trace);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
     const response = await fetch(endpoint, {
       method: "POST",
@@ -420,8 +424,8 @@ async function createAgentReply(message, history, image, context, trace, finalOn
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: AGENT_PROMPT }] },
         contents: agentTools.appendToolTrace(
-          geminiContents(history, message, image, agentTools.agentContextPart(context)),
-          trace
+          geminiContents(history, message, image, `${agentTools.agentContextPart(context)}${notes}`),
+          native
         ),
         ...agentTools.agentToolConfig(!finalOnly),
         generationConfig: localAgentGenerationConfig(message, image, trace)
@@ -553,6 +557,24 @@ async function createLessonStructure(input) {
   }
 }
 
+async function streamBrowserChat(req, res, body) {
+  const { handleRequest } = await workerChatPromise;
+  const response = await handleRequest(new Request("http://127.0.0.1/api/chat/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": clientIp(req) },
+    body: JSON.stringify(body)
+  }), { ...process.env, GEMINI_MODEL: MODEL });
+  if (res.destroyed) return;
+  setCommonHeaders(res);
+  res.statusCode = response.status;
+  res.setHeader("Content-Type", response.headers.get("Content-Type") || "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", response.headers.get("Cache-Control") || "no-store");
+  const stream = Readable.fromWeb(response.body);
+  res.once("close", () => stream.destroy());
+  stream.once("error", () => res.destroy());
+  stream.pipe(res);
+}
+
 async function handle(req, res) {
   if (!applyCors(req, res)) {
     sendJson(res, 403, { error: "ORIGIN_NOT_ALLOWED", message: "此网页来源未获准访问小何。" });
@@ -567,27 +589,30 @@ async function handle(req, res) {
 
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
   if (req.method === "GET" && url.pathname === "/health") {
+    const { configuredChatVendors } = await chatVendorsPromise;
+    const configured = Boolean(API_KEY || process.env.GROQ_API_KEY?.trim() || configuredChatVendors(process.env).length);
     sendJson(res, 200, {
       ok: true,
       service: "xiaohe-agent",
       provider: "gemini",
       model: MODEL,
-      configured: Boolean(API_KEY),
-      capabilities: { text: true, vision: true, lessonVision: true, lessonStructure: true, tools: true, planning: true, approvals: true, webSearch: true }
+      configured,
+      capabilities: { text: configured, streaming: true, vision: Boolean(API_KEY), lessonVision: Boolean(API_KEY), lessonStructure: Boolean(API_KEY), tools: true, planning: true, approvals: true, webSearch: true }
     });
     return;
   }
 
   const isChatRequest = req.method === "POST" && url.pathname === "/api/chat";
+  const isChatStreamRequest = req.method === "POST" && url.pathname === "/api/chat/stream";
   const isWebSearchRequest = req.method === "POST" && url.pathname === "/api/web-search";
   const isLessonVisionRequest = req.method === "POST" && url.pathname === "/api/lesson-vision";
   const isLessonStructureRequest = req.method === "POST" && url.pathname === "/api/lesson-structure";
-  if (!isChatRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) {
+  if (!isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) {
     sendJson(res, 404, { error: "NOT_FOUND" });
     return;
   }
 
-  if (!isWebSearchRequest && !API_KEY) {
+  if (!isChatStreamRequest && !isWebSearchRequest && !API_KEY) {
     sendJson(res, 503, { error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" });
     return;
   }
@@ -600,6 +625,10 @@ async function handle(req, res) {
 
   try {
     const body = await readJson(req);
+    if (isChatStreamRequest) {
+      await streamBrowserChat(req, res, body);
+      return;
+    }
     if (isWebSearchRequest) {
       const { searchPublicWeb } = await webSearchPromise;
       const result = await searchPublicWeb(body?.query, {
@@ -649,7 +678,8 @@ async function handle(req, res) {
       return;
     }
     const finalOnly = body.finalOnly === true && trace.length > 0;
-    const result = await createAgentReply(message, history, image, context, trace, finalOnly);
+    const taskMessage = `${message}${agentTools.taskProgressPart(body.earlierSteps)}`;
+    const result = await createAgentReply(taskMessage, history, image, context, trace, finalOnly);
     sendJson(res, 200, {
       reply: result.reply || "",
       toolCalls: result.toolCalls || [],

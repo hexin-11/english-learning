@@ -13,6 +13,8 @@
   },
   "vars": {
     "GEMINI_MODEL": "gemini-flash-latest",
+    "ARK_MODEL": "doubao-seed-2-0-mini-260428",
+    "DEEPSEEK_MODEL": "deepseek-flash",
     "GROQ_MODEL": "qwen/qwen3.6-27b",
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "ALLOWED_ORIGINS": "https://hexin-11.github.io,http://127.0.0.1:4173,http://localhost:4173"

@@ -432,7 +432,7 @@
     return { ok: true, deleted: lessonSummary(lesson) };
   }
 
-  async function updateWordState(args) {
+  async function updateWordState(args, checkActive) {
     const query = normalizeEnglish(args.word);
     const word = allWords().find((item) => String(item.english || "").toLocaleLowerCase() === query);
     const action = cleanText(args.action, 40);
@@ -454,6 +454,7 @@
       if (saved) return { ok: true, ...saved, word: saved.english, wordId: saved.id, action, source: "online_dictionary", alreadySaved: true };
       const lookup = await lookupDictionaryWord({ word: query });
       if (!lookup.ok) return lookup;
+      checkActive();
       const favorite = { english: lookup.word || query, ipa: lookup.ipa, chinese: lookup.chinese };
       window.LearningStorage?.toggleDictionaryFavorite?.(favorite);
       const storedId = window.LearningStorage?.dictionaryFavoriteId?.(favorite.english) || favoriteId;
@@ -582,10 +583,11 @@
     })).filter((slide) => slide.bullets.length);
   }
 
-  async function createPresentation(args) {
+  async function createPresentation(args, checkActive) {
     const slides = presentationSlides(args);
     if (!slides.length) return { ok: false, error: "EMPTY_PRESENTATION" };
     const PptxGenJS = await loadPptxGen();
+    checkActive();
     const pptx = new PptxGenJS();
     const title = cleanText(args.title, 120) || "小何英语学习";
     const subtitle = cleanText(args.subtitle, 220);
@@ -676,6 +678,7 @@
       WORD_NOT_SAVED: "这个在线词典单词还没有收藏，请先收藏后再标记学习状态。",
       DICTIONARY_UNAVAILABLE: "在线词典暂时不可用，请刷新页面后重试。",
       DICTIONARY_LOOKUP_FAILED: "在线词典没有找到这个单词，请检查拼写后重试。",
+      ACTION_STATUS_UNKNOWN: "任务中断前可能已经执行这一步。请先在学习记录中核对结果。",
       ACTION_NOT_VERIFIED: "操作已经尝试执行，但核验没有通过，我没有把它当作成功。请刷新数据后重试。",
       IMPORTER_UNAVAILABLE: "课程保存功能暂时不可用，请刷新页面后重试。",
       TOOLS_UNAVAILABLE: "网页工具暂时不可用，请刷新页面后重试。"
@@ -746,7 +749,7 @@
     return "我没有完成这次操作，请再说一次你要修改的课程和内容。";
   }
 
-  async function execute(call) {
+  async function execute(call, { checkActive = () => {} } = {}) {
     const args = call?.args && typeof call.args === "object" ? call.args : {};
     const handlers = {
       get_learning_overview: () => ({ ok: true, ...learningOverview() }),
@@ -758,13 +761,14 @@
       create_lesson: () => createLesson(args),
       edit_lesson: () => editLesson(args),
       delete_lesson: () => deleteLesson(args),
-      update_word_state: () => updateWordState(args),
+      update_word_state: () => updateWordState(args, checkActive),
       navigate_to_page: () => navigate(args),
       export_lesson: () => exportLesson(args),
-      create_presentation: () => createPresentation(args)
+      create_presentation: () => createPresentation(args, checkActive)
     };
     if (!handlers[call?.name]) return { ok: false, error: "UNKNOWN_TOOL" };
     try {
+      checkActive();
       return await handlers[call.name]();
     } catch (error) {
       return { ok: false, error: cleanText(error?.code || error?.message || "TOOL_FAILED", 300) };

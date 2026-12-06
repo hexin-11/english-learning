@@ -105,7 +105,9 @@ npm start
 
 ### 小何 Agent 的执行范围
 
-小何后端使用 Gemini function calling 选择工具，浏览器负责执行工具并把真实结果返回模型。一次任务最多连续执行八轮工具调用。读取概况、列出课程、读取课程详情和课程搜索会自动执行；创建、修改、删除、学习状态更新、文件导出和 PPT 下载必须先经过浏览器确认。被拒绝的操作不会写入数据。修改工具完成后会重新读取本地状态核验结果，核验失败时不会宣称成功。
+模型选择工具，浏览器执行工具并返回实际结果。每次开始或继续任务时，小何有 120 秒的执行预算。连续三轮没有新进展、用完时间或模型暂时不可用时，任务会暂停。点「继续任务」可以带着已完成的结果接着做。进度保存在当前浏览器和账号下。刷新后要继续图片任务时，请重新附上原图。
+
+读取概况、列出课程、读取课程详情和课程搜索会自动执行。创建、修改、删除、学习状态更新、文件导出和 PPT 下载要先确认。修改工具执行后会重新读取状态核验结果。
 
 用户明确说“记住”或表达英语学习目标、发音与讲解偏好时，小何会写入账号隔离的长期学习记忆；登录后该记忆和聊天记录一起进入 Supabase 快照并在设备间同步，退出账号后会从当前页面清除。每次提问还会在浏览器中计算课程相关性，只把匹配的单词与句子片段放入上下文；信息不足时再调用课程详情或搜索工具，避免根据课程标题猜测。
 
@@ -131,9 +133,15 @@ npm run worker:secret
 npm run worker:deploy
 ```
 
-文字聊天和工具任务优先使用 Gemini。遇到限额或服务暂时不可用时，Cloudflare Workers AI 会接着处理，并带上当前任务已经完成的工具结果。若启用了 Groq，它也可以作为备用。聊天图片识别和课程 OCR 继续使用 Gemini。可选在 Wrangler 的提示中配置 `GROQ_API_KEY`，然后部署 Worker。
+新的文字任务按 Gemini、已配置的豆包、已配置的 DeepSeek、Cloudflare Workers AI 和已配置的 Groq 的顺序选择模型。正在执行的任务优先沿用上一次成功的模型。模型限流或额度不足时，后端会暂时跳过该模型，并带上已完成的工具结果切到其他可用模型。聊天图片识别和课程 OCR 使用 Gemini。
+
+豆包默认使用 `doubao-seed-2-0-mini-260428`。可在 `worker/wrangler.jsonc` 的 `ARK_MODEL` 指定其他已开通的模型 ID 或接入点 ID。DeepSeek 默认使用 `deepseek-flash`，可用 `DEEPSEEK_MODEL` 指定其他有工具调用能力的模型。[火山方舟接口文档](https://docs.volcengine.com/docs/ark/chat-api?lang=zh) [DeepSeek 接口文档](https://api-docs.deepseek.com/api/create-chat-completion/)
+
+按需执行对应的密钥命令，在 Wrangler 的提示里输入密钥，然后部署 Worker。通过 `?agent=local` 调试时，在 `.env.local` 中填写同名变量。
 
 ```bash
+npm run worker:secret:doubao
+npm run worker:secret:deepseek
 npm run worker:secret:groq
 npm run worker:deploy
 ```

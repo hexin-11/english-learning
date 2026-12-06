@@ -4208,6 +4208,16 @@ body.lesson-is-dragging {
   white-space: nowrap;
 }
 
+.agent-task-progress.is-paused small {
+  white-space: normal;
+}
+
+.agent-task-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 @keyframes agent-pulse {
   50% { opacity: 0.25; }
 }

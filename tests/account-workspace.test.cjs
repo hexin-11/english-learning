@@ -23,12 +23,14 @@ function createWorkspace(initialEntries = {}) {
     "hexin-active-workspace:v1": "user-a",
     "hexin-profile:v1": JSON.stringify({ name: "User A" }),
     "hexin-xiaohe-chat:v1": "private chat",
+    "hexin-xiaohe-task:v1": "private paused task",
     "hexin-cloud-sync-meta:v1": JSON.stringify({ userId: "user-a" })
   });
   assert.equal(workspace.activateGuest(), true);
   assert.equal(values.get("hexin-active-workspace:v1"), "guest");
   assert.equal(values.has("hexin-profile:v1"), false);
   assert.equal(values.has("hexin-xiaohe-chat:v1"), false);
+  assert.equal(values.has("hexin-xiaohe-task:v1"), false);
   assert.equal(values.has("hexin-cloud-sync-meta:v1"), false);
 }
 

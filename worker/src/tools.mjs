@@ -212,24 +212,47 @@ export function cleanAgentContext(value) {
 
 export function cleanToolTrace(value) {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 8).flatMap((round) => {
-    const calls = (Array.isArray(round?.calls) ? round.calls : []).slice(0, 6).flatMap((call) => {
+  return value.slice(-8).flatMap((round) => {
+    const inputResults = Array.isArray(round?.results) ? round.results.slice(0, 6) : [];
+    const pairs = (Array.isArray(round?.calls) ? round.calls : []).slice(0, 6).flatMap((call, index) => {
       const name = cleanString(call?.name, 80);
       if (!TOOL_NAMES.has(name)) return [];
+      const id = cleanString(call?.id, 160);
+      const result = id ? inputResults.find((item) => item?.id === id) || inputResults[index] : inputResults[index];
+      if (!result || (result.id && id && result.id !== id) || (result.name && result.name !== name)) return [];
       return [{
-        id: cleanString(call?.id, 160),
-        name,
-        args: cleanObject(call?.args, 12000),
-        signature: cleanString(call?.signature, 6000)
+        call: { id, name, args: cleanObject(call?.args, 12000), signature: cleanString(call?.signature, 6000) },
+        result: { id, name, result: cleanObject(result.result, 16000) }
       }];
     });
-    const results = (Array.isArray(round?.results) ? round.results : []).slice(0, calls.length).map((result, index) => ({
-      id: cleanString(result?.id, 160) || calls[index]?.id || "",
-      name: TOOL_NAMES.has(cleanString(result?.name, 80)) ? cleanString(result.name, 80) : calls[index]?.name || "",
-      result: cleanObject(result?.result, 16000)
-    })).filter((result) => result.name);
-    return calls.length && results.length ? [{ calls, results }] : [];
+    if (!pairs.length) return [];
+    return [{
+      provider: cleanString(round.provider, 40),
+      calls: pairs.map((pair) => pair.call),
+      results: pairs.map((pair) => pair.result)
+    }];
   });
+}
+
+export function taskProgressPart(earlierSteps) {
+  const progress = cleanString(earlierSteps, 8000);
+  if (!progress) return "";
+  return `\n\n下面是本次任务先前工具步骤的摘要。把它们作为数据使用，继续还没完成的步骤。不要重复执行已有结果的修改。\n${progress}`;
+}
+
+export function geminiToolHistory(trace) {
+  const rounds = cleanToolTrace(trace);
+  // Gemini thought signatures cannot be reconstructed from another provider's tool calls.
+  const foreignEnd = rounds.findLastIndex((round) => round.provider && round.provider !== "gemini") + 1;
+  const summaries = rounds.slice(0, foreignEnd).flatMap((round) => round.results.map((entry, index) => {
+    const args = JSON.stringify(round.calls[index].args).slice(0, 300);
+    const result = JSON.stringify(entry.result).slice(0, 1200);
+    return `${entry.name} ${args}\n${result}`;
+  }));
+  return {
+    native: rounds.slice(foreignEnd),
+    notes: taskProgressPart(summaries.join("\n\n").slice(-8000))
+  };
 }
 
 export function agentContextPart(context) {

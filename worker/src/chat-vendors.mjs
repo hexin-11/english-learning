@@ -1,0 +1,129 @@
+const VENDORS = [
+  {
+    id: "doubao",
+    endpoint: "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+    keyVar: "ARK_API_KEY",
+    modelVar: "ARK_MODEL"
+  },
+  {
+    id: "deepseek",
+    endpoint: "https://api.deepseek.com/chat/completions",
+    keyVar: "DEEPSEEK_API_KEY",
+    modelVar: "DEEPSEEK_MODEL",
+    defaultModel: "deepseek-flash"
+  }
+];
+
+function readSetting(env, name) {
+  return typeof env?.[name] === "string" ? env[name].trim() : "";
+}
+
+function vendorModel(env, vendor) {
+  return readSetting(env, vendor.modelVar) || vendor.defaultModel || "";
+}
+
+export function configuredChatVendors(env) {
+  return VENDORS.flatMap((vendor) => {
+    const model = vendorModel(env, vendor);
+    return readSetting(env, vendor.keyVar) && model ? [{ id: vendor.id, model }] : [];
+  });
+}
+
+function vendorError(code, statusCode, upstreamStatus = 0, retryAfterMs) {
+  const error = new Error(code);
+  error.statusCode = statusCode;
+  error.upstreamStatus = upstreamStatus;
+  if (retryAfterMs !== undefined) error.retryAfterMs = retryAfterMs;
+  return error;
+}
+
+function retryDelay(value) {
+  if (!value) return undefined;
+  if (/^\d+$/.test(value)) {
+    const milliseconds = Number(value) * 1000;
+    return Number.isSafeInteger(milliseconds) ? milliseconds : undefined;
+  }
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? Math.max(0, time - Date.now()) : undefined;
+}
+
+function classifyHttpError(response, payload, provider) {
+  const status = response.status;
+  const code = String(payload?.error?.code || "");
+  const cooldown = retryDelay(response.headers.get("retry-after"));
+  const arkQuota = /^(?:QuotaExceeded(?:\.|$)|AccountQuotaExceeded$|SetLimitExceeded$|ModelAccountTpdRateLimitExceeded$|AccountOverdueError$|OperationDenied\.ServiceOverdue$)/i;
+  if (status === 402 || (provider === "doubao" && arkQuota.test(code))) {
+    return vendorError("QUOTA_EXHAUSTED", 429, status, cooldown);
+  }
+  if (status === 429) return vendorError("RATE_LIMITED", 429, status, cooldown);
+  if ([401, 403, 404].includes(status)) return vendorError("AGENT_NOT_CONFIGURED", 503, status);
+  return vendorError("UPSTREAM_UNAVAILABLE", 502, status, cooldown);
+}
+
+function parseToolCalls(calls, tools, status) {
+  if (!tools.length || !Array.isArray(calls)) return [];
+  const allowedNames = new Set(tools.map((tool) => tool?.function?.name));
+  const seenIds = new Set();
+  return calls.map((call) => {
+    const id = typeof call?.id === "string" ? call.id.trim() : "";
+    const name = call?.function?.name;
+    let args;
+    try {
+      args = JSON.parse(call?.function?.arguments);
+    } catch {
+      throw vendorError("EMPTY_RESPONSE", 502, status);
+    }
+    if (!id || seenIds.has(id) || !name || !allowedNames.has(name) || !args || typeof args !== "object" || Array.isArray(args)) {
+      throw vendorError("EMPTY_RESPONSE", 502, status);
+    }
+    seenIds.add(id);
+    return { id, name, args };
+  });
+}
+
+export async function requestVendorChat(env, provider, { messages, tools = [], maxTokens, signal, fetchImpl = (...args) => fetch(...args) }) {
+  const vendor = VENDORS.find(({ id }) => id === provider);
+  const key = vendor && readSetting(env, vendor.keyVar);
+  const model = vendor && vendorModel(env, vendor);
+  if (!key || !model) throw vendorError("AGENT_NOT_CONFIGURED", 503);
+
+  let response;
+  let payload;
+  try {
+    response = await fetchImpl(vendor.endpoint, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${key}`
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        thinking: { type: "disabled" },
+        ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { max_tokens: maxTokens } : {}),
+        ...(tools.length ? { tools, tool_choice: "auto" } : {})
+      }),
+      signal
+    });
+    payload = await response.json();
+  } catch (error) {
+    if (signal?.aborted || error?.name === "AbortError") throw error;
+    if (!response || response.ok) throw vendorError("UPSTREAM_UNAVAILABLE", 502, response?.status);
+  }
+  if (!response.ok) throw classifyHttpError(response, payload, provider);
+
+  const choice = payload?.choices?.[0];
+  const finishReason = choice?.finish_reason;
+  if (finishReason && finishReason !== "stop" && finishReason !== "tool_calls") {
+    throw vendorError("EMPTY_RESPONSE", 502, response.status);
+  }
+  const message = choice?.message;
+  const toolCalls = parseToolCalls(message?.tool_calls, tools, response.status);
+  const reply = typeof message?.content === "string" ? message.content.trim() : "";
+  if (finishReason === "tool_calls" && !toolCalls.length) throw vendorError("EMPTY_RESPONSE", 502, response.status);
+  if (!reply && !toolCalls.length) throw vendorError("EMPTY_RESPONSE", 502, response.status);
+  const requestId = response.headers.get("x-request-id") || response.headers.get("x-tt-logid")
+    || (typeof payload?.id === "string" ? payload.id : "unavailable");
+  return { reply, toolCalls, requestId };
+}

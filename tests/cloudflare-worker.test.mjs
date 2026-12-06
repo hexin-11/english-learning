@@ -104,7 +104,7 @@ try {
     upstreamRequest = { url: String(url), options };
     const sse = [
       `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: "Hello" }] } }] })}\n\n`,
-      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: " there!" }] } }] })}\n\n`
+      `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: " there!" }] }, finishReason: "STOP" }] })}\n\n`
     ];
     return new Response(new ReadableStream({
       start(controller) {
@@ -270,7 +270,7 @@ try {
   const toolResponses = continuationBody.contents.flatMap((entry) => entry.parts)
     .map((part) => part.functionResponse)
     .filter(Boolean);
-  assert.deepEqual(toolResponses.map((response) => response.id), trace.slice(0, 8).map((round) => round.results[0].id));
+  assert.deepEqual(toolResponses.map((response) => response.id), trace.slice(-8).map((round) => round.results[0].id));
   assert.equal(toolResponses.at(-1).name, "get_lesson_detail");
   assert.equal(continuationBody.tools, undefined);
   assert.equal(continuationBody.toolConfig, undefined);

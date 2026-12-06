@@ -42,7 +42,7 @@ function geminiText(text) {
 
 const health = await (await worker.fetch(new Request("https://worker.test/health", { headers }), env)).json();
 assert.equal(health.provider, "gemini+cloudflare-workers-ai+groq");
-assert.deepEqual(health.providers, { groq: true, cloudflareWorkersAI: true, gemini: true });
+assert.deepEqual(health.providers, { groq: true, cloudflareWorkersAI: true, gemini: true, doubao: false, deepseek: false });
 assert.equal(health.textModel, "gemini-test");
 
 const trace = Array.from({ length: 8 }, (_, index) => {
@@ -102,17 +102,24 @@ try {
   });
 
   globalThis.fetch = async () => Response.json({ error: { status: "UNAVAILABLE" } }, { status: 503 });
-  const unavailable = await streamEvents(await chat({ message: "继续复习", trace, finalOnly: true }, env, "/api/chat/stream"));
+  const streamEnv = { ...env, GEMINI_MODEL: "gemini-stream-test" };
+  const unavailable = await streamEvents(await chat({ message: "继续复习", trace, finalOnly: true }, streamEnv, "/api/chat/stream"));
   assert.equal(unavailable.at(-1).provider, "cloudflare-workers-ai");
 
   globalThis.fetch = async () => new Response([
     { candidates: [{ content: { parts: [{ text: "临时文字" }] } }] },
     { error: { code: 503, status: "UNAVAILABLE" } }
   ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""), { headers: { "Content-Type": "text/event-stream" } });
-  const recovered = await streamEvents(await chat({ message: "继续复习", trace, finalOnly: true }, env, "/api/chat/stream"));
+  const recovered = await streamEvents(await chat({ message: "继续复习", trace, finalOnly: true }, streamEnv, "/api/chat/stream"));
   assert.deepEqual(recovered.filter((event) => event.type === "delta").map((event) => event.text), ["临时文字"]);
   assert.equal(recovered.at(-1).reply, "已根据课程和错词完成总结。");
   assert.equal(recovered.at(-1).provider, "cloudflare-workers-ai");
+
+  globalThis.fetch = async () => new Response(`data: ${JSON.stringify({
+    candidates: [{ content: { parts: [{ text: "未完成的回答" }] } }]
+  })}\n\n`, { headers: { "Content-Type": "text/event-stream" } });
+  const interrupted = await streamEvents(await chat({ message: "继续复习", trace, finalOnly: true }, streamEnv, "/api/chat/stream"));
+  assert.equal(interrupted.at(-1).provider, "cloudflare-workers-ai");
 
   const image = { mimeType: "image/jpeg", data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64") };
   const callsBeforeImage = workersCalls.length;
@@ -136,6 +143,68 @@ try {
   };
   const lastFallback = await chat({ message: "Hi" }, { ...env, AI: { run() { throw new Error("unavailable"); } } });
   assert.equal((await lastFallback.json()).provider, "groq");
+
+  const vendorEnv = {
+    GEMINI_API_KEY: "mock-gemini",
+    GEMINI_MODEL: "gemini-vendor-test",
+    ARK_API_KEY: "mock-doubao",
+    ARK_MODEL: "test-endpoint",
+    DEEPSEEK_API_KEY: "mock-deepseek",
+    DEEPSEEK_MODEL: "deepseek-vendor-test",
+    ALLOWED_ORIGINS: env.ALLOWED_ORIGINS
+  };
+  const vendorsUsed = [];
+  let deepseekBody;
+  let exhausted = false;
+  globalThis.fetch = async (url, options) => {
+    const host = new URL(url).host;
+    vendorsUsed.push(host);
+    if (host === "generativelanguage.googleapis.com") {
+      return Response.json({ error: { status: "RESOURCE_EXHAUSTED" } }, { status: 429, headers: { "Retry-After": "60" } });
+    }
+    if (host === "ark.cn-beijing.volces.com") {
+      return Response.json({ error: { code: "AccountQuotaExceeded" } }, { status: 429 });
+    }
+    assert.equal(host, "api.deepseek.com");
+    deepseekBody = JSON.parse(options.body);
+    if (exhausted) return Response.json({ error: { message: "Insufficient Balance" } }, { status: 402 });
+    return Response.json({ choices: [{ finish_reason: "stop", message: { content: "复习任务完成。" } }] });
+  };
+  const vendorRequest = { message: "继续复习", trace: trace.slice(-1), earlierSteps: "已经读过第一课和第一组错词" };
+  const vendorAnswer = await streamEvents(await chat(vendorRequest, vendorEnv, "/api/chat/stream"));
+  assert.equal(vendorAnswer.at(-1).provider, "deepseek");
+  assert.deepEqual(vendorsUsed, ["generativelanguage.googleapis.com", "ark.cn-beijing.volces.com", "api.deepseek.com"]);
+  assert.match(deepseekBody.messages.find((message) => message.role === "user").content, /已经读过第一课和第一组错词/);
+  const replay = deepseekBody.messages.slice(-2);
+  assert.equal(replay[0].tool_calls[0].id, replay[1].tool_call_id);
+  assert.deepEqual(JSON.parse(replay[1].content), trace.at(-1).results[0].result);
+
+  vendorsUsed.length = 0;
+  exhausted = true;
+  const unavailableModels = await chat(vendorRequest, vendorEnv);
+  assert.equal(unavailableModels.status, 429);
+  const capacity = await unavailableModels.json();
+  assert.equal(capacity.error, "MODEL_CAPACITY_UNAVAILABLE");
+  assert.ok(capacity.retryAfterMs > 0);
+  assert.deepEqual(vendorsUsed, ["api.deepseek.com"]);
+  const waitResponse = await chat(vendorRequest, vendorEnv);
+  assert.equal(waitResponse.status, 429);
+  assert.deepEqual(vendorsUsed, ["api.deepseek.com"]);
+
+  let geminiResumeBody;
+  globalThis.fetch = async (_url, options) => {
+    geminiResumeBody = JSON.parse(options.body);
+    return geminiText("继续处理。");
+  };
+  const mixedTrace = [
+    { ...trace[0], provider: "deepseek" },
+    { ...trace[1], provider: "gemini", calls: [{ ...trace[1].calls[0], signature: "example-thought-signature" }] }
+  ];
+  assert.equal((await chat({ message: "继续处理", trace: mixedTrace }, { ...env, GEMINI_MODEL: "gemini-handoff-test" })).status, 200);
+  const geminiParts = geminiResumeBody.contents.flatMap((entry) => entry.parts);
+  assert.ok(geminiParts.some((part) => part.text?.includes("Lesson 1")));
+  assert.deepEqual(geminiParts.filter((part) => part.functionCall).map((part) => part.functionCall.id), [trace[1].calls[0].id]);
+  assert.equal(geminiParts.find((part) => part.functionCall).thoughtSignature, "example-thought-signature");
 } finally {
   globalThis.fetch = originalFetch;
 }
