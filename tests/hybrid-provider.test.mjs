@@ -101,6 +101,40 @@ try {
     name: "get_review_material", arguments: { limit: 3 }
   });
 
+  const interviewFormat = "白鹭面试课用逐题反馈，先给英文回答，再给一句中文反馈。";
+  const interviewExample = "I led a volunteer team of seven at the Wisteria Library.";
+  const interviewHistory = [
+    { role: "user", content: interviewFormat },
+    { role: "assistant", content: "我记下这个要求了。" },
+    ...Array.from({ length: 16 }, (_, index) => ({
+      role: index % 2 === 0 ? "user" : "assistant",
+      content: `旅行天气记录第${index + 1}条。${"北边下雨，山路很滑。".repeat(135)}`
+    }))
+  ];
+  const interviewTrace = Array.from({ length: 15 }, (_, index) => {
+    const id = `interview-call-${index + 1}`;
+    const name = "get_lesson_detail";
+    const title = index === 0 ? "白鹭面试课" : `不相关的旅行课程${index}`;
+    const lesson = index === 0
+      ? { title, sentences: [{ english: interviewExample, chinese: "我曾在紫藤图书馆带领一支七人的志愿者团队。" }] }
+      : { title, text: "海边风大，下午可能会下雨，行李里要带雨伞。".repeat(150) };
+    return { calls: [{ id, name, args: { lesson: title } }], results: [{ id, name, result: { ok: true, lesson } }] };
+  });
+  const interviewFallback = await chat({
+    message: "用白鹭面试课的内容继续练习，保持逐题反馈。",
+    history: interviewHistory,
+    trace: interviewTrace,
+    continuationProvider: "cloudflare-workers-ai"
+  });
+  assert.equal(interviewFallback.status, 200);
+  assert.equal((await interviewFallback.json()).provider, "cloudflare-workers-ai");
+  const interviewInput = workersCalls.at(-1).input;
+  assert.ok(interviewInput.tools.length > 0);
+  const interviewContext = interviewInput.messages.map(({ content }) => content).join("\n");
+  assert.ok(interviewContext.includes(interviewFormat), "fallback keeps the relevant early user constraint");
+  assert.ok(interviewContext.includes(interviewExample), "fallback keeps a relevant result from the earliest tool round");
+  assert.ok(Buffer.byteLength(JSON.stringify(interviewInput)) <= 28 * 1024, "bounded input includes the tool schemas");
+
   globalThis.fetch = async () => Response.json({ error: { status: "UNAVAILABLE" } }, { status: 503 });
   const streamEnv = { ...env, GEMINI_MODEL: "gemini-stream-test" };
   const unavailable = await streamEvents(await chat({ message: "继续复习", trace, finalOnly: true }, streamEnv, "/api/chat/stream"));

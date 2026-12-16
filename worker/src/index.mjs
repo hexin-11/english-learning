@@ -1,21 +1,24 @@
 import { AGENT_PROMPT } from "./prompt.mjs";
 import { configuredChatVendors, requestVendorChat } from "./chat-vendors.mjs";
 import { searchPublicWeb } from "./web-search.mjs";
+import XiaoHeContext from "../../js/agent-context.js";
+import XiaoHeToolContext from "../../js/agent-tool-context.js";
 import {
   AGENT_FUNCTION_DECLARATIONS,
   agentContextPart,
+  agentRequestContext,
   agentToolConfig,
   appendToolTrace,
   cleanAgentContext,
-  cleanToolTrace,
   extractToolCalls,
   geminiToolHistory,
   taskProgressPart
 } from "./tools.mjs";
 
+const { jsonBytes, selectHistory, selectWithinBudget, utf8Bytes } = XiaoHeContext;
+const { compactToolObject, toolStepPriority } = XiaoHeToolContext;
 const BODY_LIMIT = 4 * 1024 * 1024;
 const MESSAGE_LIMIT = 2000;
-const HISTORY_LIMIT = 12;
 const IMAGE_BYTE_LIMIT = 1536 * 1024;
 const IMAGE_BASE64_LIMIT = Math.ceil(IMAGE_BYTE_LIMIT * 4 / 3) + 8;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -167,15 +170,6 @@ function cleanMessage(value) {
   return typeof value === "string" ? value.trim().slice(0, MESSAGE_LIMIT) : "";
 }
 
-function cleanHistory(value) {
-  if (!Array.isArray(value)) return [];
-  return value.slice(-HISTORY_LIMIT).flatMap((item) => {
-    const role = item?.role === "assistant" ? "assistant" : item?.role === "user" ? "user" : "";
-    const content = cleanMessage(item?.content);
-    return role && content ? [{ role, content }] : [];
-  });
-}
-
 function decodeBase64(data) {
   try {
     const binary = atob(data);
@@ -304,46 +298,34 @@ function groqToolCalls(value) {
   });
 }
 
-function capUtf8(value, maxBytes) {
-  const bytes = new TextEncoder().encode(value);
-  if (bytes.byteLength <= maxBytes) return value;
-  return `${new TextDecoder().decode(bytes.subarray(0, maxBytes - 3)).replace(/\uFFFD$/, "")}…`;
-}
+function workersAIMessages(history, task, earlierSteps, context, trace, tools) {
+  const promptBudget = trace.length ? 7200 : 10000;
+  const lead = `${task}${taskProgressPart(earlierSteps, task, promptBudget - utf8Bytes(task))}`;
+  const system = { role: "system", content: AGENT_PROMPT };
+  const current = { role: "user", content: lead };
+  const contextBudget = promptBudget - utf8Bytes(lead) - 220;
+  if (contextBudget > 0) current.content += agentContextPart(cleanAgentContext(context, task, contextBudget));
 
-function jsonSize(value) {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
-}
-
-function recentWithin(items, budget) {
-  const selected = [];
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    budget -= jsonSize(items[index]) + 1;
-    if (budget < 0) break;
-    selected.unshift(items[index]);
-  }
-  return selected;
-}
-
-function workersAIMessages(history, message, context, trace, tools) {
-  const messages = [
-    { role: "system", content: AGENT_PROMPT },
-    ...recentWithin(history, 3600),
-    { role: "user", content: capUtf8(`${message}${agentContextPart(context)}`, trace.length ? 7200 : 10000) }
-  ];
-  const pairs = trace.flatMap((round) => round.results.map((result, index) => {
+  const steps = trace.flatMap((round) => round.results.map((entry, index) => {
     const call = round.calls[index];
-    const args = jsonSize(call.args) <= 1000 ? call.args : { truncated: true, preview: capUtf8(JSON.stringify(call.args), 900) };
-    const output = jsonSize(result.result) <= 2500 ? result.result : { truncated: true, preview: capUtf8(JSON.stringify(result.result), 2300) };
-    return [
-      { role: "assistant", content: JSON.stringify({ name: call.name, arguments: args }) },
-      { role: "tool", content: JSON.stringify(output) }
-    ];
+    const args = compactToolObject(call.args, task, 1000);
+    const output = compactToolObject(entry.result, `${task}\n${JSON.stringify(args)}`, 2500);
+    return {
+      score: toolStepPriority(call, entry.result, task),
+      pair: [
+        { role: "assistant", content: JSON.stringify({ name: call.name, arguments: args }) },
+        { role: "tool", content: JSON.stringify(output) }
+      ]
+    };
   }));
-  const recent = recentWithin(pairs, WORKERS_AI_INPUT_BYTES - jsonSize(messages) - jsonSize(tools || []) - 700);
-  if (recent.length < pairs.length) {
-    messages.at(-1).content += "\n工具记录因模型上下文容量而截短。根据保留下来的结果继续，不要把省略的内容当成已完成的细节。";
+  const available = WORKERS_AI_INPUT_BYTES - jsonBytes([system, current]) - jsonBytes(tools || []) - 700;
+  const traceReserve = Math.min(available * 0.7, jsonBytes(steps.map(({ pair }) => pair).flat()));
+  const selectedHistory = selectHistory(history, task, available - traceReserve);
+  const selectedSteps = selectWithinBudget(steps, available - jsonBytes(selectedHistory), (step) => step.score, (step) => jsonBytes(step.pair));
+  if (selectedSteps.length < steps.length) {
+    current.content += "\n工具记录已按当前任务筛选。请根据保留的结果继续，不要把省略的内容当成已完成的细节。";
   }
-  return [...messages, ...recent.flat()];
+  return [system, ...selectedHistory, current, ...selectedSteps.flatMap(({ pair }) => pair)];
 }
 
 function workersAIResult(value, trace) {
@@ -368,15 +350,15 @@ function workersAIResult(value, trace) {
   return { reply, toolCalls };
 }
 
-async function createWorkersAIReply(env, message, history, context, trace, finalOnly, timeout) {
+async function createWorkersAIReply(env, { history, earlierSteps, context, trace, finalOnly }, timeout, task) {
   const model = String(env.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL).trim();
-  const profile = classifyAgentTask(message, null, trace);
+  const profile = classifyAgentTask(task, null, trace);
   let timer;
   try {
     const tools = finalOnly ? undefined : AGENT_FUNCTION_DECLARATIONS.map(lowerCaseSchema);
     const payload = await Promise.race([
       env.AI.run(model, {
-        messages: workersAIMessages(history, message, context, trace, tools),
+        messages: workersAIMessages(history, task, earlierSteps, context, trace, tools),
         ...(tools ? { tools } : {}),
         temperature: profile.mode === "deep" ? 0.4 : 0.55,
         max_tokens: profile.mode === "deep" ? 1400 : 850
@@ -506,8 +488,8 @@ function parseLessonVision(payload) {
   return lesson;
 }
 
-export function geminiContents(history, message, image, context = {}, trace = []) {
-  const { native, notes } = geminiToolHistory(trace);
+export function geminiContents(history, message, image, context = {}, trace = [], task = message) {
+  const { native, notes } = geminiToolHistory(trace, task);
   const latestParts = [{ text: `${message}${agentContextPart(context)}${notes}` }];
   if (image) latestParts.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
   const contents = [
@@ -578,7 +560,7 @@ export function agentGenerationConfig(message, image, trace, model) {
   return { mode: task.mode, config };
 }
 
-async function createAgentReply(env, message, history, image, context, trace, finalOnly, timeout, retryDelays) {
+async function createAgentReply(env, message, history, image, context, trace, finalOnly, timeout, retryDelays, task) {
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
   const profile = agentGenerationConfig(message, image, trace, model);
   let useThinking = Boolean(profile.config.thinkingConfig);
@@ -595,7 +577,7 @@ async function createAgentReply(env, message, history, image, context, trace, fi
         },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: AGENT_PROMPT }] },
-          contents: geminiContents(history, message, image, context, trace),
+          contents: geminiContents(history, message, image, context, trace, task),
           ...agentToolConfig(!finalOnly),
           generationConfig: {
             ...profile.config,
@@ -718,7 +700,7 @@ function geminiStreamEvents(body, onEvent) {
   }(body.getReader());
 }
 
-async function createAgentStream(env, message, history, image, context, trace, finalOnly, timeout, recover) {
+async function createAgentStream(env, message, history, image, context, trace, finalOnly, timeout, recover, task) {
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
   const profile = agentGenerationConfig(message, image, trace, model);
   let useThinking = Boolean(profile.config.thinkingConfig);
@@ -736,7 +718,7 @@ async function createAgentStream(env, message, history, image, context, trace, f
         },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: AGENT_PROMPT }] },
-          contents: geminiContents(history, message, image, context, trace),
+          contents: geminiContents(history, message, image, context, trace, task),
           ...agentToolConfig(!finalOnly),
           generationConfig: {
             ...profile.config,
@@ -990,7 +972,8 @@ async function createVendorReply(env, provider, message, history, context, trace
   }
 }
 
-async function createHybridChat(env, message, history, image, context, trace, finalOnly, stream, continuationProvider, requestBudgetMs) {
+async function createHybridChat(env, promptContext, image, stream, continuationProvider, requestBudgetMs, task) {
+  const { message, history, context, trace, finalOnly } = promptContext;
   const configured = chatProviders(env).filter((provider) => !image || provider.id === "gemini");
   if (!configured.length) throw publicError("AGENT_NOT_CONFIGURED", 503);
 
@@ -1020,14 +1003,14 @@ async function createHybridChat(env, message, history, image, context, trace, fi
             if (!image) recordCapacityFailure(provider, error);
             throw (!image && allModelsCooling(configured)) || error;
           };
-          return await createAgentStream(env, message, history, image, context, trace, finalOnly, timeout, onStreamFailure);
+          return await createAgentStream(env, message, history, image, context, trace, finalOnly, timeout, onStreamFailure, task);
         }
-        const result = await createAgentReply(env, message, history, image, context, trace, finalOnly, timeout, hasBackup ? [] : RETRY_DELAYS_MS);
+        const result = await createAgentReply(env, message, history, image, context, trace, finalOnly, timeout, hasBackup ? [] : RETRY_DELAYS_MS, task);
         return { ...result, provider: provider.id };
       }
       if (provider.id === "cloudflare-workers-ai") {
         const timeout = Math.min(WORKERS_AI_TIMEOUT_MS, remaining);
-        const result = await createWorkersAIReply(env, message, history, context, trace, finalOnly, timeout);
+        const result = await createWorkersAIReply(env, promptContext, timeout, task);
         return streaming ? replyAsStream(result) : result;
       }
       if (provider.id === "groq") {
@@ -1259,14 +1242,10 @@ export async function handleRequest(request, env) {
       }, 200, cors);
     }
     const message = cleanMessage(body.message) || (image ? "请仔细识别这张图片，并结合英语学习给出准确、简洁的说明。" : "");
-    const history = cleanHistory(body.history);
-    const context = cleanAgentContext(body.context);
-    const trace = cleanToolTrace(body.trace);
     if (!message) return json({ error: "EMPTY_MESSAGE", message: "请输入想对小何说的话。" }, 400, cors);
-    const finalOnly = body.finalOnly === true && trace.length > 0;
     if (image && !hasGemini) return json({ error: "VISION_NOT_CONFIGURED", message: "图片识别需要配置 Gemini。" }, 503, cors);
-    const taskMessage = `${message}${taskProgressPart(body.earlierSteps)}`;
-    const result = await createHybridChat(env, taskMessage, history, image, context, trace, finalOnly, isChatStreamRequest, body.continuationProvider, body.requestBudgetMs);
+    const promptContext = agentRequestContext(body, message);
+    const result = await createHybridChat(env, promptContext, image, isChatStreamRequest, body.continuationProvider, body.requestBudgetMs, message);
     if (isChatStreamRequest) {
       return new Response(result, {
         status: 200,

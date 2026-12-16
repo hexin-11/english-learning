@@ -100,6 +100,29 @@ try {
   assert.match(upstreamBody.systemInstruction.parts[0].text, /verification\.verified/);
   assert.equal(upstreamBody.toolConfig.functionCallingConfig.mode, "AUTO");
 
+  const speakingRule = "紫藤计划的口语批改规则是每处错误都附原句、改写和一条理由。";
+  const unrelatedTurns = Array.from({ length: 18 }, (_, index) => ({
+    role: index % 2 === 0 ? "user" : "assistant",
+    content: `天气闲聊第${index + 1}条。${"今天云层很厚，下午可能会下雨。".repeat(140)}`
+  }));
+  const historyResponse = await worker.fetch(new Request("https://worker.test/api/chat", {
+    method: "POST",
+    headers: { ...allowedHeaders, "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.73" },
+    body: JSON.stringify({
+      message: "请继续紫藤计划，沿用约定的口语批改规则。",
+      history: [
+        { role: "user", content: `${"这次先聊周末的天气，之后再谈别的话题。".repeat(145)}\n${speakingRule}` },
+        { role: "assistant", content: "我记下来了。" },
+        ...unrelatedTurns
+      ]
+    })
+  }), env);
+  assert.equal(historyResponse.status, 200);
+  const historyContents = JSON.parse(upstreamRequest.options.body).contents;
+  const historyText = historyContents.flatMap(({ parts }) => parts).map(({ text }) => text).join("\n");
+  assert.ok(historyText.includes(speakingRule), "the complete relevant sentence survives despite its position and age");
+  assert.ok(unrelatedTurns.some(({ content }) => !historyText.includes(content)), "irrelevant large history is compressed to fit");
+
   globalThis.fetch = async (url, options) => {
     upstreamRequest = { url: String(url), options };
     const sse = [
@@ -242,9 +265,10 @@ try {
   assert.equal(toolPayload.toolCalls[0].args.lesson, "第三课");
 
   let continuationBody;
-  const trace = Array.from({ length: 9 }, (_, index) => {
+  const trace = Array.from({ length: 12 }, (_, index) => {
     const id = `call-${index + 1}`;
     return {
+      provider: "gemini",
       calls: [{ ...toolPayload.toolCalls[0], id }],
       results: [{ id, name: "get_lesson_detail", result: { ok: true, lesson: { wordCount: 12 } } }]
     };
@@ -270,7 +294,7 @@ try {
   const toolResponses = continuationBody.contents.flatMap((entry) => entry.parts)
     .map((part) => part.functionResponse)
     .filter(Boolean);
-  assert.deepEqual(toolResponses.map((response) => response.id), trace.slice(-8).map((round) => round.results[0].id));
+  assert.deepEqual(toolResponses.map((response) => response.id), trace.map((round) => round.results[0].id));
   assert.equal(toolResponses.at(-1).name, "get_lesson_detail");
   assert.equal(continuationBody.tools, undefined);
   assert.equal(continuationBody.toolConfig, undefined);

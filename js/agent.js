@@ -4,13 +4,8 @@
   const STORAGE_KEY = "hexin-xiaohe-chat:v1";
   const TASK_STORAGE_KEY = "hexin-xiaohe-task:v1";
   const POSITION_STORAGE_KEY = "hexin-xiaohe-position:v1";
-  const MAX_STORED_MESSAGES = 20;
-  const MAX_SENT_HISTORY = 12;
   const TASK_BUDGET_MS = 120000;
   const NO_PROGRESS_ROUNDS = 3;
-  const MAX_SENT_TOOL_ROUNDS = 8;
-  const MAX_SENT_TRACE_CHARS = 500000;
-  const MAX_EARLIER_STEPS = 8000;
   const REQUEST_TIMEOUT_MS = 65000;
   const DRAG_THRESHOLD = 5;
   const VIEWPORT_MARGIN = 8;
@@ -382,7 +377,7 @@
       id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
       owner: taskOwner(),
       message,
-      history: history.map(({ role, content }) => ({ role, content })),
+      history: window.XiaoHeContext.selectHistory(history, message),
       needsImage: Boolean(attachment),
       trace: [],
       continuationProvider: "",
@@ -436,9 +431,9 @@
     try {
       const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]");
       if (!Array.isArray(parsed)) return [];
-      return parsed.slice(-MAX_STORED_MESSAGES).flatMap((item) => {
+      return parsed.flatMap((item) => {
         const role = item?.role === "assistant" ? "assistant" : item?.role === "user" ? "user" : "";
-        const rawContent = typeof item?.content === "string" ? item.content.trim().slice(0, 4000) : "";
+        const rawContent = typeof item?.content === "string" ? item.content.trim() : "";
         const content = role === "assistant" ? cleanAssistantText(rawContent) : rawContent;
         const timestamp = Number(item?.timestamp);
         return role && content ? [{ role, content, timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0 }] : [];
@@ -449,18 +444,52 @@
   }
 
   function saveHistory() {
-    state.messages = state.messages.slice(-MAX_STORED_MESSAGES);
+    const storedMessages = state.messages.map((message) => ({
+      role: message.role,
+      content: message.content,
+      timestamp: Number(message.timestamp) || 0
+    }));
     try {
-      const storedMessages = state.messages.map((message) => ({
-        role: message.role,
-        content: message.content,
-        timestamp: Number(message.timestamp) || 0
-      }));
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(storedMessages));
+      const storage = window.localStorage;
+      try {
+        storage.setItem(STORAGE_KEY, JSON.stringify(storedMessages));
+      } catch (error) {
+        if (error?.name !== "QuotaExceededError" && error?.name !== "NS_ERROR_DOM_QUOTA_REACHED") throw error;
+        const previous = storage.getItem(STORAGE_KEY) || "[]";
+        storage.setItem(STORAGE_KEY, JSON.stringify(fitStoredHistory(storedMessages, previous)));
+      }
       window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key: STORAGE_KEY } }));
     } catch (_error) {
       // 对话仍可继续，只是不再持久保存。
     }
+  }
+
+  function fitStoredHistory(messages, previous) {
+    const { relevance, utf8Bytes } = window.XiaoHeContext;
+    const turns = [];
+    for (const message of messages) {
+      if (!turns.length || message.role === "user") turns.push([]);
+      turns.at(-1).push(message);
+    }
+    const latest = turns.pop() || [];
+    const task = latest.find(({ role }) => role === "user")?.content || "";
+    const latestJson = JSON.stringify(latest);
+    let chars = previous.length - latestJson.length;
+    let bytes = utf8Bytes(previous) - utf8Bytes(latestJson);
+    const ranked = turns.map((turn, index) => ({
+      turn, index, score: relevance(turn.map(({ content }) => content).join("\n"), task)
+    })).sort((left, right) => right.score - left.score || right.index - left.index);
+    const selected = [];
+    for (const entry of ranked) {
+      const json = JSON.stringify(entry.turn);
+      const charCost = json.length - 1;
+      const byteCost = utf8Bytes(json) - 1;
+      if (charCost > chars || byteCost > bytes) continue;
+      selected.push(entry);
+      chars -= charCost;
+      bytes -= byteCost;
+    }
+    return [...selected.sort((left, right) => left.index - right.index).flatMap(({ turn }) => turn), ...latest];
   }
 
   function clamp(value, min, max) {
@@ -544,7 +573,7 @@
   }
 
   function completedConversationHistory(messages) {
-    const history = Array.isArray(messages) ? messages.slice(-MAX_SENT_HISTORY) : [];
+    const history = Array.isArray(messages) ? [...messages] : [];
     while (history.length && history.at(-1)?.role === "user") history.pop();
     return history;
   }
@@ -999,40 +1028,23 @@
     }
   }
 
-  function modelTaskHistory(trace, stalled) {
-    let start = trace.length;
-    let chars = 0;
-    while (start > 0 && trace.length - start < MAX_SENT_TOOL_ROUNDS) {
-      const size = JSON.stringify(trace[start - 1]).length;
-      if (chars + size > MAX_SENT_TRACE_CHARS) break;
-      chars += size;
-      start -= 1;
-    }
-    const prior = [];
-    let used = 0;
-    const compact = (value, length) => JSON.stringify(value ?? {}).slice(0, length);
-    for (let roundIndex = start - 1; roundIndex >= 0 && used < MAX_EARLIER_STEPS - 300; roundIndex -= 1) {
-      const round = trace[roundIndex];
-      for (let index = round.calls.length - 1; index >= 0; index -= 1) {
-        const call = round.calls[index];
-        const result = round.results[index]?.result;
-        if (result?.repeatedCallSkipped) continue;
-        const line = `${call.name} ${compact(call.args, 180)}: ${compact(result, 360)}\n`;
-        if (used + line.length > MAX_EARLIER_STEPS - 300) break;
-        prior.push(line);
-        used += line.length;
-      }
-    }
-    const notes = [];
-    if (stalled) notes.push("Resumed after repeated tool results. Try a different action if needed, or answer using the completed results. Do not repeat completed actions.\n");
-    if (start) notes.push(`Completed earlier tool rounds: ${start}. Selected results:\n`, ...prior.reverse());
-    return { trace: trace.slice(start), earlierSteps: notes.join("").slice(0, MAX_EARLIER_STEPS) };
+  function modelTaskHistory(task, stalled) {
+    const { selectToolTrace, summarizeToolSteps, TOOL_SUMMARY_BUDGET_BYTES } = window.XiaoHeToolContext;
+    const { trace, omitted } = selectToolTrace(task.trace, task.message, { provider: task.continuationProvider });
+    const resumeNote = stalled
+      ? "Resumed after repeated tool results. Try a different action if needed, or answer using the completed results. Do not repeat completed actions.\n"
+      : "";
+    const header = "Earlier tool results selected for the current task:\n";
+    const budget = TOOL_SUMMARY_BUDGET_BYTES - window.XiaoHeContext.utf8Bytes(resumeNote + header);
+    const summary = omitted.length ? summarizeToolSteps(omitted, task.message, budget) : "";
+    const earlierSteps = summary ? `${resumeNote}${header}${summary}` : resumeNote.trim();
+    return { trace, earlierSteps };
   }
 
   async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false }) {
     if (!apiBase()) throw new Error("NO_BACKEND");
     const { message, history, continuationProvider } = task;
-    const { trace, earlierSteps } = modelTaskHistory(task.trace, stalled);
+    const { trace, earlierSteps } = modelTaskHistory(task, stalled);
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
@@ -1044,7 +1056,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message,
-          history: history.slice(-MAX_SENT_HISTORY).map((item) => ({ role: item.role, content: item.content })),
+          history,
           image: attachment ? { mimeType: attachment.mimeType, data: attachment.data } : null,
           context: window.XiaoHeTools?.context?.(message) || {},
           trace,

@@ -20,7 +20,6 @@ const MODEL = String(process.env.GEMINI_MODEL || "gemini-3.5-flash").trim();
 const API_KEY = String(process.env.GEMINI_API_KEY || "").trim();
 const BODY_LIMIT = 4 * 1024 * 1024;
 const MESSAGE_LIMIT = 2000;
-const HISTORY_LIMIT = 12;
 const IMAGE_BYTE_LIMIT = 1536 * 1024;
 const IMAGE_BASE64_LIMIT = Math.ceil(IMAGE_BYTE_LIMIT * 4 / 3) + 8;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -197,15 +196,6 @@ function readJson(req) {
 
 function cleanMessage(value) {
   return typeof value === "string" ? value.trim().slice(0, MESSAGE_LIMIT) : "";
-}
-
-function cleanHistory(value) {
-  if (!Array.isArray(value)) return [];
-  return value.slice(-HISTORY_LIMIT).flatMap((item) => {
-    const role = item?.role === "assistant" ? "assistant" : item?.role === "user" ? "user" : "";
-    const content = cleanMessage(item?.content);
-    return role && content ? [{ role, content }] : [];
-  });
 }
 
 function matchesImageSignature(bytes, mimeType) {
@@ -408,12 +398,12 @@ function localAgentGenerationConfig(message, image, trace) {
   };
 }
 
-async function createAgentReply(message, history, image, context, trace, finalOnly = false) {
+async function createAgentReply({ message, history, context, trace, finalOnly }, image, task) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     const agentTools = await agentToolsPromise;
-    const { native, notes } = agentTools.geminiToolHistory(trace);
+    const { native, notes } = agentTools.geminiToolHistory(trace, task);
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
     const response = await fetch(endpoint, {
       method: "POST",
@@ -669,17 +659,12 @@ async function handle(req, res) {
       return;
     }
     const message = cleanMessage(body.message) || (image ? "请仔细识别这张图片，并结合英语学习给出准确、简洁的说明。" : "");
-    const history = cleanHistory(body.history);
-    const agentTools = await agentToolsPromise;
-    const context = agentTools.cleanAgentContext(body.context);
-    const trace = agentTools.cleanToolTrace(body.trace);
     if (!message) {
       sendJson(res, 400, { error: "EMPTY_MESSAGE", message: "请输入想对小何说的话。" });
       return;
     }
-    const finalOnly = body.finalOnly === true && trace.length > 0;
-    const taskMessage = `${message}${agentTools.taskProgressPart(body.earlierSteps)}`;
-    const result = await createAgentReply(taskMessage, history, image, context, trace, finalOnly);
+    const agentTools = await agentToolsPromise;
+    const result = await createAgentReply(agentTools.agentRequestContext(body, message), image, message);
     sendJson(res, 200, {
       reply: result.reply || "",
       toolCalls: result.toolCalls || [],

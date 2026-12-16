@@ -2,10 +2,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const XiaoHeContext = require("../js/agent-context.js");
+const XiaoHeToolContext = require("../js/agent-tool-context.js");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "js", "agent.js"), "utf8");
 const instrumentedSource = source.replace(/\}\)\(\);\s*$/, `
-  Object.assign(window, { newToolTask, loadPendingTask, checkpointTask, runToolTask, TASK_BUDGET_MS });
+  Object.assign(window, { newToolTask, loadHistory, loadPendingTask, checkpointTask, runToolTask, modelTaskHistory, TASK_BUDGET_MS });
 })();`);
 const taskKey = "hexin-xiaohe-task:v1";
 const provider = "deepseek";
@@ -15,6 +17,8 @@ function page({ values = new Map(), clock = { now: 0 }, owner = { id: "user-a" }
   const actions = [];
   const confirmations = [];
   const window = {
+    XiaoHeContext,
+    XiaoHeToolContext,
     APP_CONFIG: { agentApiBase: "https://worker.test" },
     AccountWorkspace: { currentOwner: () => owner.id },
     localStorage: {
@@ -71,12 +75,54 @@ function makeCall(name, args, id = name) {
   assert.equal((await long.run(longTask)).reply, "Finished");
   assert.equal(longTask.trace.length, 12);
   assert.equal(long.actions.length, 12);
-  assert.equal(long.requests.at(-1).trace.length, 8);
+  assert.equal(long.requests.at(-1).trace.length, 12);
   assert.equal(long.requests.at(-1).trace[0].provider, provider);
   assert.equal(long.requests.at(-1).continuationProvider, provider);
-  assert.match(long.requests.at(-1).earlierSteps, /topic-0/);
+  assert.equal(long.requests.at(-1).trace[0].calls[0].args.query, "topic-0");
   assert.match(long.values.get(taskKey), /topic-0/);
   assert.equal(long.requests[0].requestBudgetMs, 60000);
+
+  const oldRule = "白鹭口语课的评分先给例句，再写一句中文解释。";
+  const history = [
+    { role: "user", content: `${"周末下雨，图书馆提早关门。\n".repeat(370)}${oldRule}` },
+    { role: "assistant", content: "已经记下。" },
+    ...Array.from({ length: 24 }, (_, index) => ({
+      role: index % 2 === 0 ? "user" : "assistant",
+      content: `旅行${index}。${"港口很热，旅客在排队。\n".repeat(120)}`
+    }))
+  ];
+  const stored = page({
+    values: new Map([["hexin-xiaohe-chat:v1", JSON.stringify(history)]]),
+    replies: [{ reply: "按原规则继续。" }]
+  });
+  const loaded = stored.window.loadHistory();
+  assert.equal(loaded.length, history.length);
+  assert.equal(loaded[0].content, history[0].content);
+  const reused = stored.window.newToolTask("用白鹭口语课的评分继续练习", loaded, null);
+  await stored.run(reused);
+  assert.ok(stored.requests[0].history.some(({ content }) => content.includes(oldRule)));
+  assert.ok(Buffer.byteLength(JSON.stringify(stored.requests[0].history)) <= XiaoHeContext.HISTORY_BUDGET_BYTES);
+
+  const target = "白鹭口语课";
+  const earlyExample = "I gave a short talk in the campus library.";
+  const task = stored.window.newToolTask(`继续${target}，找例句`, [], null);
+  task.continuationProvider = "gemini";
+  task.trace = Array.from({ length: 20 }, (_, index) => {
+    const name = index === 1 ? "edit_lesson" : "get_lesson_detail";
+    const id = `gemini-${index}`;
+    const lesson = index < 2 ? target : `旅游课${index}`;
+    const call = { ...makeCall(name, { lesson }, id), signature: `signature-${index}` };
+    const result = index === 0 ? { ok: true, lesson, sentences: [{ english: earlyExample }] }
+      : index === 1 ? { ok: true, lesson, operation: "rename", verification: { verified: true } }
+        : { ok: true, lesson, details: "旅行、付费和住宿。".repeat(800) };
+    return { provider: "gemini", calls: [call], results: [{ id, name, result }] };
+  });
+  const context = stored.window.modelTaskHistory(task, false);
+  assert.ok(Buffer.byteLength(JSON.stringify(context.trace)) <= XiaoHeToolContext.TRACE_BUDGET_BYTES);
+  assert.equal(context.trace.at(-1).calls[0].signature, "signature-19");
+  assert.ok(context.earlierSteps.includes(earlyExample));
+  assert.match(context.earlierSteps, /"tool":"edit_lesson".*"status":"completed"/);
+  assert.equal(task.trace.length, 20);
 
   const write = makeCall("edit_lesson", { lesson: "Lesson 1", operation: "rename" });
   const reorderedWrite = makeCall("edit_lesson", { operation: "rename", lesson: "Lesson 1" }, "new-id");
