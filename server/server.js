@@ -6,16 +6,22 @@ const path = require("node:path");
 const { Readable } = require("node:stream");
 const { URL, pathToFileURL } = require("node:url");
 const AGENT_PROMPT = require("./prompt");
+const { pythonService, eligible, tutorReply } = require("./local-tutor");
 
 const ROOT = path.resolve(__dirname, "..");
 const agentToolsPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "tools.mjs")).href);
 const webSearchPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "web-search.mjs")).href);
 const workerChatPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "index.mjs")).href);
+const embeddingsPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "embeddings.mjs")).href);
 const chatVendorsPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "chat-vendors.mjs")).href);
 loadLocalEnv(path.join(ROOT, ".env.local"));
 
 const PORT = numberInRange(process.env.PORT, 8787, 1, 65535);
-const HOST = String(process.env.HOST || "0.0.0.0").trim();
+const LOCAL = process.argv.includes("--local-tutor");
+const HOST = LOCAL ? "127.0.0.1" : String(process.env.HOST || "0.0.0.0").trim();
+const embeddings = pythonService(["server/embedding.py"]);
+const tutor = pythonService(["training/xiaohe_lora.py", "serve"]);
+const localTutor = LOCAL && fs.existsSync(path.join(ROOT, "training", "adapter", "adapter_model.safetensors"));
 const MODEL = String(process.env.GEMINI_MODEL || "gemini-3.5-flash").trim();
 const API_KEY = String(process.env.GEMINI_API_KEY || "").trim();
 const BODY_LIMIT = 4 * 1024 * 1024;
@@ -129,6 +135,11 @@ function setCommonHeaders(res) {
 
 function applyCors(req, res) {
   const origin = String(req.headers.origin || "").replace(/\/$/, "");
+  if (LOCAL) {
+    const address = req.socket.localPort;
+    if (![`127.0.0.1:${address}`, `localhost:${address}`].includes(req.headers.host)) return false;
+    if (origin === `http://${req.headers.host}`) return true;
+  }
   if (!origin || origin === "null") return true;
   if (!allowedOrigins.has(origin)) return false;
   res.setHeader("Access-Control-Allow-Origin", origin);
@@ -565,6 +576,30 @@ async function streamBrowserChat(req, res, body) {
   stream.pipe(res);
 }
 
+// Serve only the website in loopback tutor mode. Keep training weights, server
+// source, local environment files and workspace artifacts outside the web root.
+async function tutorPage(url, res) {
+  const file = url.pathname === "/" ? "/index.html" : url.pathname;
+  if (file !== "/index.html" && !/^\/(?:js|css|data|assets|vendor)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css|png|svg|jpg|json)$/.test(file)) {
+    return sendJson(res, 404, { error: "NOT_FOUND" });
+  }
+  const mime = { js: "text/javascript", css: "text/css", svg: "image/svg+xml", html: "text/html",
+    jpg: "image/jpeg", png: "image/png", json: "application/json" };
+  try {
+    const full = await fs.promises.realpath(path.join(ROOT, file));
+    if (path.relative(ROOT, full).replaceAll("\\", "/") !== file.slice(1)) throw new Error("OUTSIDE_SITE");
+    let bytes = await fs.promises.readFile(full);
+    if (file === "/index.html") {
+      bytes = bytes.toString("utf8").replace("<head>", '<head>\n  <meta name="xiaohe-local-tutor" content="true">');
+    }
+    setCommonHeaders(res);
+    res.setHeader("Content-Type", mime[path.extname(file).slice(1)]);
+    res.end(bytes);
+  } catch {
+    sendJson(res, 404, { error: "NOT_FOUND" });
+  }
+}
+
 async function handle(req, res) {
   if (!applyCors(req, res)) {
     sendJson(res, 403, { error: "ORIGIN_NOT_ALLOWED", message: "此网页来源未获准访问小何。" });
@@ -578,43 +613,72 @@ async function handle(req, res) {
   }
 
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  if (LOCAL && req.method === "GET" && url.pathname !== "/health") return tutorPage(url, res);
   if (req.method === "GET" && url.pathname === "/health") {
     const { configuredChatVendors } = await chatVendorsPromise;
-    const configured = Boolean(API_KEY || process.env.GROQ_API_KEY?.trim() || configuredChatVendors(process.env).length);
+    const configured = Boolean(localTutor || API_KEY || process.env.GROQ_API_KEY?.trim() || configuredChatVendors(process.env).length);
     sendJson(res, 200, {
       ok: true,
       service: "xiaohe-agent",
-      provider: "gemini",
-      model: MODEL,
+      provider: localTutor ? "local-qwen" : "gemini",
+      model: localTutor ? "Qwen2-VL-2B-Instruct+xiaohe-lora" : MODEL,
       configured,
-      capabilities: { text: configured, streaming: true, vision: Boolean(API_KEY), lessonVision: Boolean(API_KEY), lessonStructure: Boolean(API_KEY), tools: true, planning: true, approvals: true, webSearch: true }
+      capabilities: { text: configured, streaming: true, vision: Boolean(API_KEY), lessonVision: Boolean(API_KEY), lessonStructure: Boolean(API_KEY), tools: true, planning: true, approvals: true, webSearch: true, embeddings: LOCAL, localTutor }
     });
     return;
   }
 
   const isChatRequest = req.method === "POST" && url.pathname === "/api/chat";
+  const isEmbeddingRequest = LOCAL && req.method === "POST" && url.pathname === "/api/embeddings";
   const isChatStreamRequest = req.method === "POST" && url.pathname === "/api/chat/stream";
   const isWebSearchRequest = req.method === "POST" && url.pathname === "/api/web-search";
   const isLessonVisionRequest = req.method === "POST" && url.pathname === "/api/lesson-vision";
   const isLessonStructureRequest = req.method === "POST" && url.pathname === "/api/lesson-structure";
-  if (!isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) {
+  if (!isEmbeddingRequest && !isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) {
     sendJson(res, 404, { error: "NOT_FOUND" });
     return;
   }
 
-  if (!isChatStreamRequest && !isWebSearchRequest && !API_KEY) {
+  if (!isEmbeddingRequest && !(isChatRequest && localTutor) && !isChatStreamRequest && !isWebSearchRequest && !API_KEY) {
     sendJson(res, 503, { error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" });
     return;
   }
 
   const ip = clientIp(req);
-  if (!rateAllowed(ip)) {
+  if (!rateAllowed(isEmbeddingRequest ? `embedding:${req.socket.remoteAddress}` : ip)) {
     sendJson(res, 429, { error: "RATE_LIMITED", message: "小何需要休息一下，请稍后再试。" });
     return;
   }
 
   try {
     const body = await readJson(req);
+    if (isEmbeddingRequest) {
+      const { validTexts } = await embeddingsPromise;
+      if (!validTexts(body?.texts)) return sendJson(res, 400, { error: "INVALID_TEXTS" });
+      try {
+        const { data, model } = await embeddings.run({ texts: body.texts }, 18000);
+        return sendJson(res, 200, { data, model });
+      } catch {
+        return sendJson(res, 503, { error: "EMBEDDING_UNAVAILABLE" });
+      }
+    }
+    const question = cleanMessage(body?.message);
+    if (localTutor && (isChatRequest || isChatStreamRequest) && question && eligible(body, question)) {
+      const started = Date.now();
+      const budget = Math.min(60000, Math.max(1, Number(body.requestBudgetMs) || 60000));
+      try {
+        const result = await tutorReply(tutor, await agentToolsPromise, body, question, Math.min(45000, budget));
+        if (!isChatStreamRequest) return sendJson(res, 200, result);
+        setCommonHeaders(res);
+        res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+        return res.end(JSON.stringify({ type: "done", ...result }) + "\n");
+      } catch {
+        body.requestBudgetMs = budget - (Date.now() - started);
+        if (body.requestBudgetMs <= 0 || (!API_KEY && !process.env.GROQ_API_KEY)) {
+          return sendJson(res, 503, { error: "LOCAL_MODEL_UNAVAILABLE", message: "本地教学模型暂时不可用。" });
+        }
+      }
+    }
     if (isChatStreamRequest) {
       await streamBrowserChat(req, res, body);
       return;
@@ -664,7 +728,9 @@ async function handle(req, res) {
       return;
     }
     const agentTools = await agentToolsPromise;
-    const result = await createAgentReply(agentTools.agentRequestContext(body, message), image, message);
+    const fitted = agentTools.fitAgentRequest(agentTools.agentRequestContext(body, message), message,
+      { provider: "gemini", image: Boolean(image), systemPrompt: AGENT_PROMPT });
+    const result = await createAgentReply(fitted, image, message);
     sendJson(res, 200, {
       reply: result.reply || "",
       toolCalls: result.toolCalls || [],
@@ -702,11 +768,13 @@ const server = http.createServer((req, res) => {
   });
 });
 
+server.on("close", () => { tutor.stop(); embeddings.stop(); });
 if (require.main === module) {
   server.listen(PORT, HOST, () => {
     console.log(`小何后端已启动：http://127.0.0.1:${PORT}`);
-    console.log(`模型：${MODEL} · 密钥：${API_KEY ? "已安全加载" : "未配置"}`);
+    if (LOCAL) console.log(localTutor ? "已启用本机微调模型" : "未找到本机适配器，使用已配置的后端");
+    else console.log(`模型：${MODEL} · 密钥：${API_KEY ? "已安全加载" : "未配置"}`);
   });
 }
 
-module.exports = { cleanImage, geminiContents, matchesImageSignature, normalizeLessonVision };
+module.exports = { server, cleanImage, geminiContents, matchesImageSignature, normalizeLessonVision };

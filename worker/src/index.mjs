@@ -1,6 +1,9 @@
 import { AGENT_PROMPT } from "./prompt.mjs";
 import { configuredChatVendors, requestVendorChat } from "./chat-vendors.mjs";
 import { searchPublicWeb } from "./web-search.mjs";
+import { createEmbeddings } from "./embeddings.mjs";
+import { bridgeRequest, mobileTutor } from "./tutor-relay.mjs";
+export { TutorRelay } from "./tutor-relay.mjs";
 import XiaoHeContext from "../../js/agent-context.js";
 import XiaoHeToolContext from "../../js/agent-tool-context.js";
 import {
@@ -11,11 +14,12 @@ import {
   appendToolTrace,
   cleanAgentContext,
   extractToolCalls,
+  fitAgentRequest,
   geminiToolHistory,
   taskProgressPart
 } from "./tools.mjs";
 
-const { jsonBytes, selectHistory, selectWithinBudget, utf8Bytes } = XiaoHeContext;
+const { jsonBytes, selectHistory, selectWithinBudget } = XiaoHeContext;
 const { compactToolObject, toolStepPriority } = XiaoHeToolContext;
 const BODY_LIMIT = 4 * 1024 * 1024;
 const MESSAGE_LIMIT = 2000;
@@ -23,7 +27,7 @@ const IMAGE_BYTE_LIMIT = 1536 * 1024;
 const IMAGE_BASE64_LIMIT = Math.ceil(IMAGE_BYTE_LIMIT * 4 / 3) + 8;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const RATE_MAX = 30;
+const RATE_MAX = 120;
 const REQUEST_TIMEOUT_MS = 60 * 1000;
 const GEMINI_FALLBACK_TIMEOUT_MS = 35 * 1000;
 const WORKERS_AI_TIMEOUT_MS = 20 * 1000;
@@ -128,7 +132,7 @@ function corsHeaders(request, env) {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -155,7 +159,7 @@ function clientIp(request) {
   ).split(",")[0].trim();
 }
 
-function rateAllowed(ip) {
+function rateAllowed(ip, limit = RATE_MAX) {
   const now = Date.now();
   const bucket = rateBuckets.get(ip);
   if (!bucket || now - bucket.startedAt >= RATE_WINDOW_MS) {
@@ -163,7 +167,7 @@ function rateAllowed(ip) {
     return true;
   }
   bucket.count += 1;
-  return bucket.count <= RATE_MAX;
+  return bucket.count <= limit;
 }
 
 function cleanMessage(value) {
@@ -299,13 +303,8 @@ function groqToolCalls(value) {
 }
 
 function workersAIMessages(history, task, earlierSteps, context, trace, tools) {
-  const promptBudget = trace.length ? 7200 : 10000;
-  const lead = `${task}${taskProgressPart(earlierSteps, task, promptBudget - utf8Bytes(task))}`;
   const system = { role: "system", content: AGENT_PROMPT };
-  const current = { role: "user", content: lead };
-  const contextBudget = promptBudget - utf8Bytes(lead) - 220;
-  if (contextBudget > 0) current.content += agentContextPart(cleanAgentContext(context, task, contextBudget));
-
+  const current = { role: "user", content: task };
   const steps = trace.flatMap((round) => round.results.map((entry, index) => {
     const call = round.calls[index];
     const args = compactToolObject(call.args, task, 1000);
@@ -318,8 +317,20 @@ function workersAIMessages(history, task, earlierSteps, context, trace, tools) {
       ]
     };
   }));
-  const available = WORKERS_AI_INPUT_BYTES - jsonBytes([system, current]) - jsonBytes(tools || []) - 700;
-  const traceReserve = Math.min(available * 0.7, jsonBytes(steps.map(({ pair }) => pair).flat()));
+  // Enforce the binding's transport guard after token selection, counting JSON
+  // escapes in text and letting unused space flow to the remaining sources.
+  const payloadBudget = WORKERS_AI_INPUT_BYTES - jsonBytes(tools || []) - 700;
+  const remaining = payloadBudget - jsonBytes([system, current]);
+  const escaped = (text) => jsonBytes(text) - 2;
+  const contextSize = (value) => escaped(JSON.stringify(value));
+  const stepsBytes = jsonBytes(steps.flatMap(({ pair }) => pair));
+  const promptBudget = remaining - Math.min(jsonBytes(history), remaining * 0.25) - Math.min(stepsBytes, remaining * 0.30);
+  const contextReserve = Math.min(contextSize(context), promptBudget * 0.5);
+  const progress = taskProgressPart(earlierSteps, task, promptBudget - contextReserve, escaped);
+  const contextBudget = promptBudget - escaped(progress) - 220;
+  current.content += progress + agentContextPart(cleanAgentContext(context, task, contextBudget, contextSize));
+  const available = payloadBudget - jsonBytes([system, current]);
+  const traceReserve = Math.min(available * 0.7, stepsBytes);
   const selectedHistory = selectHistory(history, task, available - traceReserve);
   const selectedSteps = selectWithinBudget(steps, available - jsonBytes(selectedHistory), (step) => step.score, (step) => jsonBytes(step.pair));
   if (selectedSteps.length < steps.length) {
@@ -562,7 +573,7 @@ export function agentGenerationConfig(message, image, trace, model) {
 
 async function createAgentReply(env, message, history, image, context, trace, finalOnly, timeout, retryDelays, task) {
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
-  const profile = agentGenerationConfig(message, image, trace, model);
+  const profile = agentGenerationConfig(task, image, trace, model);
   let useThinking = Boolean(profile.config.thinkingConfig);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
@@ -628,9 +639,9 @@ async function createAgentReply(env, message, history, image, context, trace, fi
   }
 }
 
-async function createGroqReply(env, message, history, context, trace, finalOnly, timeout) {
+async function createGroqReply(env, message, history, context, trace, finalOnly, timeout, task) {
   const model = String(env.GROQ_MODEL || DEFAULT_GROQ_MODEL).trim();
-  const profile = classifyAgentTask(message, null, trace);
+  const profile = classifyAgentTask(task, null, trace);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
@@ -702,7 +713,7 @@ function geminiStreamEvents(body, onEvent) {
 
 async function createAgentStream(env, message, history, image, context, trace, finalOnly, timeout, recover, task) {
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
-  const profile = agentGenerationConfig(message, image, trace, model);
+  const profile = agentGenerationConfig(task, image, trace, model);
   let useThinking = Boolean(profile.config.thinkingConfig);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
@@ -801,9 +812,9 @@ async function createAgentStream(env, message, history, image, context, trace, f
   return output;
 }
 
-async function createGroqStream(env, message, history, context, trace, finalOnly, timeout, recover) {
+async function createGroqStream(env, message, history, context, trace, finalOnly, timeout, recover, task) {
   const model = String(env.GROQ_MODEL || DEFAULT_GROQ_MODEL).trim();
-  const profile = classifyAgentTask(message, null, trace);
+  const profile = classifyAgentTask(task, null, trace);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   let upstream;
@@ -944,8 +955,8 @@ function allModelsCooling(configured) {
   return Object.assign(publicError("MODEL_CAPACITY_UNAVAILABLE", 429), { retryAfterMs: wait });
 }
 
-async function createVendorReply(env, provider, message, history, context, trace, finalOnly, timeout) {
-  const profile = classifyAgentTask(message, null, trace);
+async function createVendorReply(env, provider, message, history, context, trace, finalOnly, timeout, task) {
+  const profile = classifyAgentTask(task, null, trace);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
@@ -973,13 +984,13 @@ async function createVendorReply(env, provider, message, history, context, trace
 }
 
 async function createHybridChat(env, promptContext, image, stream, continuationProvider, requestBudgetMs, task) {
-  const { message, history, context, trace, finalOnly } = promptContext;
+  const { finalOnly } = promptContext;
   const configured = chatProviders(env).filter((provider) => !image || provider.id === "gemini");
   if (!configured.length) throw publicError("AGENT_NOT_CONFIGURED", 503);
 
   let providers = image ? configured : configured.filter((provider) => cooldownRemaining(provider) === 0);
   if (!providers.length) throw allModelsCooling(configured) || publicError("RATE_LIMITED", 429);
-  const preferred = trace.length && providers.find((provider) => provider.id === continuationProvider);
+  const preferred = promptContext.trace.length && providers.find((provider) => provider.id === continuationProvider);
   if (preferred) providers = [preferred, ...providers.filter((provider) => provider !== preferred)];
 
   const budget = Number.isFinite(requestBudgetMs) ? Math.max(1, Math.min(REQUEST_TIMEOUT_MS, requestBudgetMs)) : REQUEST_TIMEOUT_MS;
@@ -987,6 +998,12 @@ async function createHybridChat(env, promptContext, image, stream, continuationP
 
   async function execute(index, streaming) {
     const provider = providers[index];
+    const fitted = fitAgentRequest(promptContext, task, {
+      provider: provider.id, image: Boolean(image), systemPrompt: AGENT_PROMPT,
+      tools: finalOnly ? [] : AGENT_FUNCTION_DECLARATIONS,
+      mode: classifyAgentTask(task, image, promptContext.trace).mode
+    });
+    const { message, history, context, trace } = fitted;
     const hasBackup = index + 1 < providers.length;
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw publicError("TIMEOUT", 504);
@@ -1010,16 +1027,16 @@ async function createHybridChat(env, promptContext, image, stream, continuationP
       }
       if (provider.id === "cloudflare-workers-ai") {
         const timeout = Math.min(WORKERS_AI_TIMEOUT_MS, remaining);
-        const result = await createWorkersAIReply(env, promptContext, timeout, task);
+        const result = await createWorkersAIReply(env, fitted, timeout, task);
         return streaming ? replyAsStream(result) : result;
       }
       if (provider.id === "groq") {
         const timeout = hasBackup ? Math.min(VENDOR_FALLBACK_TIMEOUT_MS, remaining) : remaining;
-        if (streaming) return await createGroqStream(env, message, history, context, trace, finalOnly, timeout, recover);
-        return await createGroqReply(env, message, history, context, trace, finalOnly, timeout);
+        if (streaming) return await createGroqStream(env, message, history, context, trace, finalOnly, timeout, recover, task);
+        return await createGroqReply(env, message, history, context, trace, finalOnly, timeout, task);
       }
       const timeout = hasBackup ? Math.min(VENDOR_FALLBACK_TIMEOUT_MS, remaining) : remaining;
-      const result = await createVendorReply(env, provider, message, history, context, trace, finalOnly, timeout);
+      const result = await createVendorReply(env, provider, message, history, context, trace, finalOnly, timeout, task);
       return streaming ? replyAsStream(result) : result;
     } catch (error) {
       if (!image) recordCapacityFailure(provider, error);
@@ -1173,6 +1190,7 @@ export async function handleRequest(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/api/tutor/")) return bridgeRequest(request, env, url.pathname);
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
   const providers = chatProviders(env);
   const providerIds = providers.map((provider) => provider.id);
@@ -1192,24 +1210,29 @@ export async function handleRequest(request, env) {
         groq: providerIds.includes("groq"), cloudflareWorkersAI: hasWorkersAI, gemini: hasGemini,
         doubao: providerIds.includes("doubao"), deepseek: providerIds.includes("deepseek")
       },
-      capabilities: { text: configured, streaming: true, vision: hasGemini, lessonVision: hasGemini, lessonStructure: hasGemini, tools: true, planning: true, approvals: true, webSearch: true }
+      capabilities: { text: configured, streaming: true, vision: hasGemini, lessonVision: hasGemini, lessonStructure: hasGemini, tools: true, planning: true, approvals: true, webSearch: true, embeddings: hasWorkersAI, mobileTutor: Boolean(env.TUTOR_RELAY && env.TUTOR_RELAY_SECRET) }
     }, 200, { ...cors, "Cache-Control": "public, max-age=60, stale-while-revalidate=300" });
   }
   const isChatRequest = request.method === "POST" && url.pathname === "/api/chat";
+  const isEmbeddingRequest = request.method === "POST" && url.pathname === "/api/embeddings";
   const isChatStreamRequest = request.method === "POST" && url.pathname === "/api/chat/stream";
   const isWebSearchRequest = request.method === "POST" && url.pathname === "/api/web-search";
   const isLessonVisionRequest = request.method === "POST" && url.pathname === "/api/lesson-vision";
   const isLessonStructureRequest = request.method === "POST" && url.pathname === "/api/lesson-structure";
-  if (!isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) return json({ error: "NOT_FOUND" }, 404, cors);
-  if (!isWebSearchRequest && !configured) {
+  if (!isEmbeddingRequest && !isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) return json({ error: "NOT_FOUND" }, 404, cors);
+  if (!isWebSearchRequest && !isEmbeddingRequest && !configured) {
     return json({ error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" }, 503, cors);
   }
-  if (!rateAllowed(clientIp(request))) {
+  if (!(isEmbeddingRequest ? rateAllowed(`embedding:${clientIp(request)}`, 30) : rateAllowed(clientIp(request)))) {
     return json({ error: "RATE_LIMITED", message: "小何需要休息一下，请稍后再试。" }, 429, cors);
   }
 
   try {
     const body = await readJson(request);
+    if (isEmbeddingRequest) {
+      const { status, body: result } = await createEmbeddings(env, body?.texts);
+      return json(result, status, cors);
+    }
     if (isWebSearchRequest) {
       const result = await searchPublicWeb(body?.query, {
         provider: body?.provider,
@@ -1245,7 +1268,11 @@ export async function handleRequest(request, env) {
     if (!message) return json({ error: "EMPTY_MESSAGE", message: "请输入想对小何说的话。" }, 400, cors);
     if (image && !hasGemini) return json({ error: "VISION_NOT_CONFIGURED", message: "图片识别需要配置 Gemini。" }, 503, cors);
     const promptContext = agentRequestContext(body, message);
-    const result = await createHybridChat(env, promptContext, image, isChatStreamRequest, body.continuationProvider, body.requestBudgetMs, message);
+    const started = Date.now();
+    const budget = Number.isFinite(body.requestBudgetMs) ? Math.min(REQUEST_TIMEOUT_MS, body.requestBudgetMs) : REQUEST_TIMEOUT_MS;
+    const tuned = image ? null : await mobileTutor(request, env, message, promptContext, budget);
+    const result = tuned ? (isChatStreamRequest ? replyAsStream(tuned) : tuned)
+      : await createHybridChat(env, promptContext, image, isChatStreamRequest, body.continuationProvider, budget - (Date.now() - started), message);
     if (isChatStreamRequest) {
       return new Response(result, {
         status: 200,

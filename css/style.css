@@ -4479,9 +4479,14 @@ body.lesson-is-dragging {
   font-weight: 650;
 }
 
-.agent-quick-action:hover {
+.agent-quick-action:hover,
+.agent-quick-action[aria-pressed="true"] {
   border-color: var(--ink);
   color: var(--ink);
+}
+
+.agent-quick-action[aria-pressed="true"]::before {
+  content: "✓ ";
 }
 
 .agent-quick-action:disabled {

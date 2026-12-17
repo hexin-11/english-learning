@@ -130,7 +130,7 @@ vm.runInNewContext(source, { window, console, Date, Math }, { filename: "agent-t
   assert.equal(directFavorite[0].name, "update_word_state");
   assert.equal(directFavorite[0].args.word, "intimidate");
 
-  const favorite = await window.XiaoHeTools.execute(directFavorite[0]);
+  const favorite = await window.XiaoHeTools.execute(directFavorite[0], { message: "intimidate给我收藏一下" });
   assert.equal(favorite.ok, true);
   assert.equal(favorite.source, "online_dictionary");
   assert.equal(dictionaryFavorites[0].english, "intimidate");
@@ -143,8 +143,9 @@ vm.runInNewContext(source, { window, console, Date, Math }, { filename: "agent-t
   }]), /已将 intimidate 收藏.*恐吓/);
 
   assert.equal(window.XiaoHeTools.requiresConfirmation({ name: "get_lesson_detail" }), false);
-  assert.equal(window.XiaoHeTools.requiresConfirmation({ name: "update_word_state", args: { action: "favorite" } }), false);
-  assert.equal(window.XiaoHeTools.requiresConfirmation({ name: "update_word_state", args: { action: "unfavorite" } }), false);
+  assert.equal(window.XiaoHeTools.requiresConfirmation(directFavorite[0], "把 intimidate 加入收藏"), false);
+  assert.equal(window.XiaoHeTools.requiresConfirmation({ name: "update_word_state", args: { action: "favorite" } }), true);
+  assert.equal(window.XiaoHeTools.requiresConfirmation({ name: "update_word_state", args: { action: "unfavorite" } }), true);
   assert.equal(window.XiaoHeTools.requiresConfirmation({ name: "update_word_state", args: { action: "mastered" } }), true);
   assert.equal(window.XiaoHeTools.isMutation({ name: "update_word_state", args: { action: "favorite" } }), true);
   assert.equal(window.XiaoHeTools.requiresConfirmation({ name: "create_lesson" }), true);
@@ -169,7 +170,7 @@ vm.runInNewContext(source, { window, console, Date, Math }, { filename: "agent-t
       words: [{ english: "passport", ipa: "/ˈpɑːspɔːt/", chinese: "n. 护照" }],
       sentences: [{ english: "May I see your passport?", chinese: "我可以看看你的护照吗？" }]
     }
-  });
+  }, { message: "创建旅行英语课程", approved: true });
   assert.equal(created.ok, true);
   assert.deepEqual(Array.from(created.addedWords), ["passport"]);
   assert.equal(created.addedSentenceCount, 1);
@@ -197,7 +198,7 @@ vm.runInNewContext(source, { window, console, Date, Math }, { filename: "agent-t
     calls: [{ name: "edit_lesson", args: { lesson: "第一课", operation: "add_word", english: "intimidate" } }],
     results: [{ name: "edit_lesson", result: { ok: false, error: "USER_DENIED" } }]
   }]);
-  assert.equal(deniedSummary, "你取消了操作，所以没有修改课程。");
+  assert.equal(deniedSummary, "已取消这项操作。");
 
   const presentation = await window.XiaoHeTools.execute({
     name: "create_presentation",
@@ -209,7 +210,7 @@ vm.runInNewContext(source, { window, console, Date, Math }, { filename: "agent-t
         { title: "Practice", bullets: ["May I see your passport? 可以看一下你的护照吗？"] }
       ]
     }
-  });
+  }, { message: "制作 Travel English 的 PPT", approved: true });
   assert.equal(presentation.ok, true);
   assert.equal(presentation.slideCount, 3);
   assert.equal(presentations[0].slides.length, 3);

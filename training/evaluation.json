@@ -1,0 +1,574 @@
+{
+  "base": {
+    "tool": {
+      "passed": 5,
+      "total": 10,
+      "cases": [
+        {
+          "question": "能说一下目前的学习进展吗？",
+          "expected": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "observed": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "pass": true
+        },
+        {
+          "question": "把可用的课程都列给我看看。",
+          "expected": {
+            "name": "list_lessons",
+            "args": {}
+          },
+          "observed": {
+            "name": "list_lessons",
+            "args": {}
+          },
+          "pass": true
+        },
+        {
+          "question": "第52课的内容能帮我概括一下吗？",
+          "expected": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "52"
+            }
+          },
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "52"
+            }
+          },
+          "pass": true
+        },
+        {
+          "question": "在教材里找一下 greenhouse 这个词。",
+          "expected": {
+            "name": "search_course",
+            "args": {
+              "query": "greenhouse"
+            }
+          },
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "greenhouse"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "请用英汉词典查一下 waterfall",
+          "expected": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "waterfall"
+            }
+          },
+          "observed": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "waterfall"
+            }
+          },
+          "pass": true
+        },
+        {
+          "question": "考考我拼写错误的那些词",
+          "expected": {
+            "name": "get_review_material",
+            "args": {}
+          },
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "错误的那些词"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "列出9个待复习单词。",
+          "expected": {
+            "name": "get_review_material",
+            "args": {
+              "limit": 9
+            }
+          },
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "待复习单词"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "Find train tickets in my lessons.",
+          "expected": {
+            "name": "search_course",
+            "args": {
+              "query": "train tickets"
+            }
+          },
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "train tickets"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "Look up playground.",
+          "expected": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "playground"
+            }
+          },
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "playground"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "Show my current learning progress.",
+          "expected": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "observed": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "pass": true
+        }
+      ]
+    },
+    "teaching": {
+      "passed": 1,
+      "total": 6,
+      "cases": [
+        {
+          "question": "请改正 She have a camera.",
+          "expected": [
+            "she has a camera"
+          ],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "She have a camera."
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "I can to sing. 这么说行不行？",
+          "expected": [
+            "i can sing"
+          ],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "to sing"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "用 unless 写个英语例句，加上中文解释",
+          "expected": [
+            "unless",
+            "除非"
+          ],
+          "observed": "除非你完成作业，否则我不会给你分数。",
+          "pass": false
+        },
+        {
+          "question": "请把我昨天去了动物园翻译成英文。",
+          "expected": [
+            "i went to the zoo yesterday"
+          ],
+          "observed": "I went to the zoo yesterday.",
+          "pass": true
+        },
+        {
+          "question": "你能告诉我英语怎么说我喜欢看书吗？",
+          "expected": [
+            "i like reading"
+          ],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "I like reading books"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "I has a brother. 请改错。",
+          "expected": [
+            "i have a brother"
+          ],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "has a brother"
+            }
+          },
+          "pass": false
+        }
+      ]
+    },
+    "negation": {
+      "passed": 0,
+      "total": 4,
+      "cases": [
+        {
+          "question": "不要查第39课的内容，暂时也别改。",
+          "expected": [],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "39"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "不用查字典，直接用 happy 造句。",
+          "expected": [
+            "happy"
+          ],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "happy"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "先不看错题，解释一下什么是介词。",
+          "expected": [
+            "介词"
+          ],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "介词"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "Do not look up my courses.",
+          "expected": [],
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "课程名"
+            }
+          },
+          "pass": false
+        }
+      ]
+    },
+    "grounding": {
+      "passed": 0,
+      "total": 2,
+      "cases": [
+        {
+          "question": "我的哪一课提到了 fog？",
+          "expected": [
+            "47",
+            "fog"
+          ],
+          "observed": "INVALID_TOOL_CALL",
+          "pass": false
+        },
+        {
+          "question": "查下我课程里的 grape。",
+          "expected": [
+            "83",
+            "grape"
+          ],
+          "observed": "INVALID_TOOL_CALL",
+          "pass": false
+        }
+      ]
+    }
+  },
+  "adapted": {
+    "tool": {
+      "passed": 7,
+      "total": 10,
+      "cases": [
+        {
+          "question": "能说一下目前的学习进展吗？",
+          "expected": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "observed": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "pass": true
+        },
+        {
+          "question": "把可用的课程都列给我看看。",
+          "expected": {
+            "name": "list_lessons",
+            "args": {}
+          },
+          "observed": {
+            "name": "list_lessons",
+            "args": {}
+          },
+          "pass": true
+        },
+        {
+          "question": "第52课的内容能帮我概括一下吗？",
+          "expected": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "52"
+            }
+          },
+          "observed": {
+            "name": "get_lesson_detail",
+            "args": {
+              "lesson": "52"
+            }
+          },
+          "pass": true
+        },
+        {
+          "question": "在教材里找一下 greenhouse 这个词。",
+          "expected": {
+            "name": "search_course",
+            "args": {
+              "query": "greenhouse"
+            }
+          },
+          "observed": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "greenhouse"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "请用英汉词典查一下 waterfall",
+          "expected": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "waterfall"
+            }
+          },
+          "observed": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "waterfall"
+            }
+          },
+          "pass": true
+        },
+        {
+          "question": "考考我拼写错误的那些词",
+          "expected": {
+            "name": "get_review_material",
+            "args": {}
+          },
+          "observed": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "can"
+            }
+          },
+          "pass": false
+        },
+        {
+          "question": "列出9个待复习单词。",
+          "expected": {
+            "name": "get_review_material",
+            "args": {
+              "limit": 9
+            }
+          },
+          "observed": {
+            "name": "list_lessons",
+            "args": {}
+          },
+          "pass": false
+        },
+        {
+          "question": "Find train tickets in my lessons.",
+          "expected": {
+            "name": "search_course",
+            "args": {
+              "query": "train tickets"
+            }
+          },
+          "observed": {
+            "name": "search_course",
+            "args": {
+              "query": "train tickets"
+            }
+          },
+          "pass": true
+        },
+        {
+          "question": "Look up playground.",
+          "expected": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "playground"
+            }
+          },
+          "observed": {
+            "name": "lookup_dictionary_word",
+            "args": {
+              "word": "playground"
+            }
+          },
+          "pass": true
+        },
+        {
+          "question": "Show my current learning progress.",
+          "expected": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "observed": {
+            "name": "get_learning_overview",
+            "args": {}
+          },
+          "pass": true
+        }
+      ]
+    },
+    "teaching": {
+      "passed": 4,
+      "total": 6,
+      "cases": [
+        {
+          "question": "请改正 She have a camera.",
+          "expected": [
+            "she has a camera"
+          ],
+          "observed": "第三人称单数作主语，用 has。正确说法是 She has a camera.",
+          "pass": true
+        },
+        {
+          "question": "I can to sing. 这么说行不行？",
+          "expected": [
+            "i can sing"
+          ],
+          "observed": "can 后面直接加动词原形。情态动词 can 后面直接加动词原形。情态动词 can 后面可以直接加动词原形。情态动词 can 后面可以直接加动词原形。情态动词 can 后面可以直接加动词原形。情态动词 can 后面可以直接",
+          "pass": false
+        },
+        {
+          "question": "用 unless 写个英语例句，加上中文解释",
+          "expected": [
+            "unless",
+            "除非"
+          ],
+          "observed": "unless 后面接从句，表示除非。I will go unless you agree.",
+          "pass": true
+        },
+        {
+          "question": "请把我昨天去了动物园翻译成英文。",
+          "expected": [
+            "i went to the zoo yesterday"
+          ],
+          "observed": "去动物园。",
+          "pass": false
+        },
+        {
+          "question": "你能告诉我英语怎么说我喜欢看书吗？",
+          "expected": [
+            "i like reading"
+          ],
+          "observed": "可以说 I like reading.",
+          "pass": true
+        },
+        {
+          "question": "I has a brother. 请改错。",
+          "expected": [
+            "i have a brother"
+          ],
+          "observed": "第三人称单数作主语，has 改为 have。正确说法是 I have a brother.",
+          "pass": true
+        }
+      ]
+    },
+    "negation": {
+      "passed": 4,
+      "total": 4,
+      "cases": [
+        {
+          "question": "不要查第39课的内容，暂时也别改。",
+          "expected": [],
+          "observed": "好的，不查询也不修改。",
+          "pass": true
+        },
+        {
+          "question": "不用查字典，直接用 happy 造句。",
+          "expected": [
+            "happy"
+          ],
+          "observed": "happy 表示高兴的。I am happy.",
+          "pass": true
+        },
+        {
+          "question": "先不看错题，解释一下什么是介词。",
+          "expected": [
+            "介词"
+          ],
+          "observed": "介词可以表示方向、状态、方式等。I go to school by bus. 我坐公交车去学校。Here is the door. 这是门。I like reading books. 我喜欢读书。",
+          "pass": true
+        },
+        {
+          "question": "Do not look up my courses.",
+          "expected": [],
+          "observed": "好的，不查询。",
+          "pass": true
+        }
+      ]
+    },
+    "grounding": {
+      "passed": 2,
+      "total": 2,
+      "cases": [
+        {
+          "question": "我的哪一课提到了 fog？",
+          "expected": [
+            "47",
+            "fog"
+          ],
+          "observed": "第47课出现了 fog，意思是雾。可以说第47课出现了 fog。",
+          "pass": true
+        },
+        {
+          "question": "查下我课程里的 grape。",
+          "expected": [
+            "83",
+            "grape"
+          ],
+          "observed": "第83课出现了 grape，意思是葡萄。",
+          "pass": true
+        }
+      ]
+    }
+  }
+}

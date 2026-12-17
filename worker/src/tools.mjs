@@ -1,8 +1,11 @@
 import XiaoHeContext from "../../js/agent-context.js";
 import XiaoHeToolContext from "../../js/agent-tool-context.js";
 
-const { HISTORY_BUDGET_BYTES, relevance, selectHistory, selectWithinBudget, utf8Bytes } = XiaoHeContext;
-const { compactToolObject, selectToolTrace, summarizeToolSteps, toolStepPriority, TRACE_BUDGET_BYTES, TOOL_SUMMARY_BUDGET_BYTES } = XiaoHeToolContext;
+const { HISTORY_BUDGET_BYTES, selectHistory, utf8Bytes } = XiaoHeContext;
+const {
+  budgetContext, compactLearningContext, selectProgressLines, selectToolTrace, summarizeToolSteps,
+  TRACE_BUDGET_BYTES, TOOL_SUMMARY_BUDGET_BYTES
+} = XiaoHeToolContext;
 
 const TOOL_NAMES = new Set([
   "get_learning_overview",
@@ -44,7 +47,7 @@ export const AGENT_FUNCTION_DECLARATIONS = [
   },
   {
     name: "search_course",
-    description: "在用户全部课程的英文、中文、单词和句子中搜索。",
+    description: "检索当前账号的最新课程。words 和 sentences 是字面匹配，related 是可选的跨语言语义候选，请核对原文。",
     parameters: {
       type: "OBJECT",
       properties: { query: stringProperty("要搜索的英文或中文关键词") },
@@ -212,8 +215,8 @@ function cleanObject(value, limit = 12000) {
   }
 }
 
-export function cleanAgentContext(value, task = "", budget = 14000) {
-  return compactToolObject(record(value), task, budget);
+export function cleanAgentContext(value, task = "", budget = 14000, measure) {
+  return compactLearningContext(record(value), task, budget, measure);
 }
 
 function record(value) {
@@ -245,31 +248,10 @@ export function cleanToolTrace(value) {
   });
 }
 
-function selectProgressLines(value, task, budget = TOOL_SUMMARY_BUDGET_BYTES) {
-  if (typeof value !== "string") return "";
-  const progress = value.trim();
-  if (utf8Bytes(progress) <= budget) return progress;
-  const lines = progress.split(/\r?\n/).filter((line) => line.trim() && utf8Bytes(line) <= budget);
-  return selectWithinBudget(lines, budget, (line) => {
-    if (line.startsWith("Resumed after repeated")) return 1000;
-    if (line.startsWith('{"tool":')) {
-      try {
-        const step = JSON.parse(line);
-        return toolStepPriority({ name: step.tool, args: step.arguments }, {
-          ...record(step.result),
-          ok: step.status === "completed",
-          actionMayHaveRun: step.status === "may_have_run"
-        }, task);
-      } catch { /* Older clients may send plain text notes. */ }
-    }
-    return relevance(line, task);
-  }, utf8Bytes).join("\n");
-}
-
-export function taskProgressPart(earlierSteps, task, budget) {
+export function taskProgressPart(earlierSteps, task, budget, measure = utf8Bytes) {
   const heading = "\n\n下面是本次任务先前工具步骤的摘要。把它们作为数据使用，继续还没完成的步骤。不要重复执行已有结果的修改。\n";
-  const available = budget === undefined ? TOOL_SUMMARY_BUDGET_BYTES : budget - utf8Bytes(heading);
-  const progress = selectProgressLines(earlierSteps, task, available);
+  const available = budget === undefined ? TOOL_SUMMARY_BUDGET_BYTES : budget - measure(heading);
+  const progress = selectProgressLines(earlierSteps, task, available, measure);
   if (!progress) return "";
   return `${heading}${progress}`;
 }
@@ -291,6 +273,22 @@ export function agentRequestContext(body, task) {
     earlierSteps,
     finalOnly: body.finalOnly === true && rounds.length > 0
   };
+}
+
+// Fit each provider independently, including fallback attempts, using the
+// original task and sanitized progress rather than another model's selection.
+export function fitAgentRequest(input, task, options = {}) {
+  const provider = options.provider || "gemini";
+  const rounds = input.trace || [];
+  const foreignEnd = provider === "gemini"
+    ? rounds.findLastIndex((round) => round.provider && round.provider !== "gemini") + 1 : 0;
+  const source = foreignEnd ? {
+    ...input,
+    trace: rounds.slice(foreignEnd),
+    earlierSteps: [input.earlierSteps, summarizeToolSteps(rounds.slice(0, foreignEnd), task)].filter(Boolean).join("\n")
+  } : input;
+  const fitted = budgetContext(source, task, { tools: AGENT_FUNCTION_DECLARATIONS, ...options, provider });
+  return { ...fitted, message: `${task}${taskProgressPart(fitted.earlierSteps, task)}` };
 }
 
 export function geminiToolHistory(trace, task = "") {

@@ -31,6 +31,52 @@
     return utf8Bytes(JSON.stringify(value));
   }
 
+  // Estimate model input locally. JSON punctuation, short words, CJK characters and
+  // long Latin runs all have different costs. Providers meter their own tokenizers.
+  function estimateTokens(value) {
+    const text = typeof value === "string" ? value : JSON.stringify(value) || "";
+    let tokens = 0;
+    let runLength = 0;
+    let groupSize = 0;
+    for (const char of text) {
+      const code = char.codePointAt(0);
+      const digit = code >= 48 && code <= 57;
+      const latin = (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+      const group = digit ? 3 : latin ? 4 : char === " " ? 8 : 0;
+      if (group) {
+        if (groupSize !== group) runLength = 0;
+        if (runLength % group === 0) tokens += 1;
+        runLength += 1;
+      } else {
+        tokens += code > 0xffff ? 2 : 1;
+      }
+      groupSize = group;
+    }
+    return tokens;
+  }
+
+  // These are application spending targets, not advertised model window sizes.
+  function tokenBudget(task, options = {}) {
+    const { provider, image, mode, systemPrompt, tools, outputTokens, maxTokens, hasTrace } = options;
+    const complex = mode ? mode === "deep" : Boolean(image || hasTrace ||
+      /计划|分析|总结|批量|整理|复习|练习|对比|解释.*原因|plan|compare|analy[sz]e|summari[sz]e/i.test(task));
+    const workersAI = provider === "cloudflare-workers-ai";
+    const ceiling = workersAI ? 12288 : provider === "gemini" || provider === "browser" ? 20480 : 16384;
+    const limit = Math.min(ceiling, Number.isFinite(maxTokens) ? Math.max(0, Math.floor(maxTokens)) :
+      complex ? ceiling : workersAI ? 9216 : 10240);
+    const output = Number.isFinite(outputTokens) ? Math.max(0, Math.ceil(outputTokens)) :
+      workersAI ? (complex ? 1400 : 850) : (complex ? 1500 : 900);
+    const imageTokens = image ? 2048 : 0;
+    // The browser does not load server-only instructions or function schemas.
+    const systemTokens = systemPrompt == null ? 2200 : estimateTokens(systemPrompt);
+    const toolTokens = tools == null ? 2400 : estimateTokens(tools) + 16 * (tools.length || 0);
+    const fixed = systemTokens + toolTokens + imageTokens + estimateTokens(task) + 320;
+    return {
+      limit, output, fixed, imageTokens, systemTokens, toolTokens,
+      available: Math.max(0, limit - output - fixed)
+    };
+  }
+
   function keywords(value) {
     const text = String(value ?? "").normalize("NFKC").toLowerCase();
     const terms = new Map();
@@ -79,6 +125,10 @@
 
   function relevance(value, task) {
     return keywordOverlap(value, keywords(task));
+  }
+
+  function instructionPriority(text) {
+    return (PREFERENCE.test(text) ? 3 : 0) + (REVISION.test(text) ? 2 : 0) + (CONSTRAINT.test(text) ? 1 : 0);
   }
 
   function choose(items, budget, score, measure, separator = 1, fit) {
@@ -184,7 +234,7 @@
       const inherited = revision ? previousOverlap : REFERENCE.test(user) ? previousOverlap * 0.75 : 0;
       const overlap = Math.max(inherited, keywordOverlap(turn.map(({ content }) => content).join("\n"), query));
       previousOverlap = overlap;
-      return overlap * (revision ? 5 : CONSTRAINT.test(user) ? 4 : 3) + (PREFERENCE.test(user) ? 3 : 0);
+      return overlap * (revision ? 5 : CONSTRAINT.test(user) ? 4 : 3) + instructionPriority(user);
     });
     const immediate = IMMEDIATE_REFERENCE.test(task);
     if (priorities.length && (immediate || REFERENCE.test(task))) {
@@ -196,7 +246,10 @@
     )).flat();
   }
 
-  const context = Object.freeze({ HISTORY_BUDGET_BYTES, utf8Bytes, jsonBytes, relevance, compactText, selectWithinBudget, selectHistory });
+  const context = Object.freeze({
+    HISTORY_BUDGET_BYTES, utf8Bytes, jsonBytes, estimateTokens, tokenBudget,
+    relevance, instructionPriority, compactText, selectWithinBudget, selectHistory
+  });
   if (typeof module === "object" && module.exports) module.exports = context;
   else if (typeof window === "object") window.XiaoHeContext = context;
 })();

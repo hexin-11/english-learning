@@ -11,7 +11,12 @@
   "ai": {
     "binding": "AI"
   },
+  "durable_objects": {
+    "bindings": [{ "name": "TUTOR_RELAY", "class_name": "TutorRelay" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TutorRelay"] }],
   "vars": {
+    "TUTOR_OWNER_EMAIL": "hexin20021111@gmail.com",
     "GEMINI_MODEL": "gemini-flash-latest",
     "CHAT_VENDOR_MODE": "off",
     "GROQ_MODEL": "qwen/qwen3.6-27b",

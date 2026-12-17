@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="light dark">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
-  <link rel="stylesheet" href="css/style.css?v=20261206voices">
+  <link rel="stylesheet" href="css/style.css?v=20261217recall">
   <link rel="stylesheet" href="css/cat-motion.css?v=20261206cat">
   <script src="data/lessons.js?v=20260722b" defer></script>
   <script src="js/course-privacy.js?v=20260722a" defer></script>
@@ -23,15 +23,16 @@
   <script src="js/i18n.js?v=20261206voices" defer></script>
   <script src="js/profile.js?v=20260722e" defer></script>
   <script src="js/weather.js?v=20260722z" defer></script>
-  <script src="js/config.js?v=20260723a" defer></script>
+  <script src="js/config.js?v=20261217recall" defer></script>
   <script src="js/sync-core.js?v=20260723a" defer></script>
-  <script src="js/cloud-sync.js?v=20260731assessment" defer></script>
+  <script src="js/cloud-sync.js?v=20261217mobile" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
-  <script src="js/agent-memory.js?v=20260723a" defer></script>
-  <script src="js/agent-tools.js?v=20261206resumable" defer></script>
-  <script src="js/agent-context.js?v=20261217context" defer></script>
-  <script src="js/agent-tool-context.js?v=20261217context" defer></script>
-  <script src="js/agent.js?v=20261217context" defer></script>
+  <script src="js/agent-context.js?v=20261217recall" defer></script>
+  <script src="js/agent-tool-context.js?v=20261217recall" defer></script>
+  <script src="js/agent-memory.js?v=20261217recall" defer></script>
+  <script src="js/agent-tools.js?v=20261217recall" defer></script>
+  <script src="js/agent-retrieval.js?v=20261217recall" defer></script>
+  <script src="js/agent.js?v=20261217mobile" defer></script>
   <script src="js/agent-cat-motion.js?v=20261206cat" defer></script>
   <script src="js/lesson-editor.js?v=20260723b" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
@@ -689,6 +690,7 @@
       <div class="agent-messages" id="agent-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
 
       <div class="agent-quick-actions" aria-label="快捷提问">
+        <button class="agent-quick-action" id="agent-semantic" type="button" aria-pressed="false">语义检索</button>
         <button class="agent-quick-action" type="button" data-agent-copy="dialogue" data-agent-prompt="dialoguePrompt">英语对话</button>
         <button class="agent-quick-action" type="button" data-agent-copy="correct" data-agent-prompt="correctPrompt">批改句子</button>
         <button class="agent-quick-action" type="button" data-agent-copy="explain" data-agent-prompt="explainPrompt">解释单词</button>

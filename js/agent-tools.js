@@ -9,7 +9,12 @@
     "export_lesson",
     "create_presentation"
   ]);
-  const VALID_VIEWS = new Set(["home", "lessons", "search", "favorites", "flashcards", "spelling", "assessment"]);
+  const PAGE_NAMES = {
+    home: /首页|主页|\bhome\b/i, lessons: /课程|第.+课|\b(?:lessons?|courses?)\b/i,
+    search: /搜索|查询|词典|\b(?:search|dictionary)\b/i, favorites: /收藏|\bfavou?rites\b/i,
+    flashcards: /单词卡|闪卡|\bflash\s?cards?\b/i, spelling: /拼写|\bspelling\b/i,
+    assessment: /测评|测试|评估|\bassessment\b/i
+  };
   const PPTXGEN_URL = "https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js";
   let pptxPromise = null;
   let reloadRequested = false;
@@ -229,33 +234,92 @@
     return [...new Set(normalized.match(/[a-z][a-z'\u2019-]{1,}|[\u3400-\u9fff]{2,}/g) || [])].slice(0, 20);
   }
 
+  // Only unquoted verbs can express a request. The quoted text may be a title or a word.
+  function commandText(value) {
+    return String(value || "").normalize("NFKC")
+      .replace(/“[^”]*”|「[^」]*」|『[^』]*』|《[^》]*》|‘[^’]*’|"[^"]*"|(^|[^a-z])'[^']*'|\x60[^\x60]*\x60/gi, (match) => " ".repeat(match.length))
+      .replace(/[’‘]/g, "'");
+  }
+
+  const EXAMPLE_OR_CONDITION = /如果|假如|假设|要是|举例|例如|比如|示例|翻译|用英语怎么说|\b(?:if|suppose|imagine|translate|example of|for example)\b/i;
+  const CANCELED = /算了|算啦|作废|取消操作|别操作|不要操作|不(?:要|用)执行(?=[,。;!\s]|$)|撤回指令|\b(?:cancel (?:it|that|the action)|never mind|nevermind|forget it|don't do it)\b/i;
+
+  function isNonAction(value) {
+    const text = commandText(value).trim();
+    if (!text || EXAMPLE_OR_CONDITION.test(text) || CANCELED.test(text)) return true;
+    if (/不(?:要|想|需|应|许|能|必|准|打算|用|删|收藏|取消|导出|改|添加|创建|执行|是|让|同意|允许)|(?:没(?:有)?|未)(?:让|要求|授权|同意|允许|说要)|(?:^|[^特区])别|勿|先不|暂不|禁止|拒绝|避免|暂缓|放弃|停止|取消(?:删除|创建|导出|下载|添加|修改|改名|打开)/.test(text)) return true;
+    if (/怎么|如何|能否介绍|教程|会怎样|会发生|什么意思|只(?:是|想)?(?:问|了解|看看|解释|演示|预览)|有没有|是否|查看收藏|收藏过|收藏了|已收藏|能不能告诉|有何影响/.test(text)) return true;
+    if (/\b(?:no|not|never|don't|dont|doesn't|didn't|won't|can't|cannot|shouldn't|wouldn't|avoid|without|stop|explain|how (?:can|do|would|to)|what (?:if|does|happens)|did (?:i|you)|have (?:i|you)|my favou?rite)\b/i.test(text)) return true;
+    return /(?:吗|么|了没|[?])\s*$/.test(text)
+      && !/^(?:请帮我|能否帮我|可以帮我|能帮我|(?:can|could|would) you\b)/i.test(text);
+  }
+
+  const ACTION_RULES = [
+    ["unfavorite_word", /取消收藏|移出收藏|从收藏(?:夹)?(?:中)?(?:移除|删除)|\bunfavou?rite\b|\bremove\b.*\bfavou?rites\b/i, "update_word_state"],
+    ["favorite_word", /(?:加入|添加到|放入)收藏|收藏(?!夹|列表|页面|里的)|^(?:(?:can|could|would) you\s+)?(?:please\s+)?favou?rite\b|\b(?:add|save)\b.*\bfavou?rites\b/i, "update_word_state"],
+    ["mastered", /已掌握|标为掌握|\bmark\b.*\bmastered\b/i, "update_word_state"],
+    ["review", /(?:加入|标记|设为|放入).*复习|\b(?:add|mark)\b.*\breview\b/i, "update_word_state"],
+    ["delete_lesson", /删除|删掉|移除|清除|删了|\b(?:delete|remove|erase)\b/i, "delete_lesson"],
+    ["rename_lesson", /改名|改课名|改标题|重命名|修改课名|(?:课|标题).*改[成为]|\brename\b/i, "edit_lesson"],
+    ["add_item", /(?:加入|新增|添加|补充|加上|放进).*(?:词|句|课)|(?:词|句|课).*(?:加入|新增|添加|补充|加上|放进)|\b(?:add|append|insert)\b/i, "edit_lesson"],
+    ["create_lesson", /(?:创建|新建|生成|制作|建一|做一|整理成|做成).*课|添加(?:一[个门节])?(?:新)?课程|\b(?:create|build|make)\b.*\b(?:lesson|course)\b/i, "create_lesson"],
+    ["create_presentation", /(?:生成|做|制作|下载|导出|创建|整理成).*(?:PPT|演示文稿|幻灯片)|\b(?:build|make|create|download|export)\b.*\b(?:pptx?|presentation|slides)\b/i, "create_presentation"],
+    ["export_lesson", /导出|下载|\b(?:export|download)\b/i, "export_lesson"],
+    ["navigate", /打开|前往|进入|切换到|\b(?:open|go to|navigate to)\b/i, "navigate_to_page"]
+  ];
+
+  function actionClauses(message) {
+    // Find boundaries on the masked string to keep quotes and lesson names intact.
+    const raw = String(message || "").normalize("NFKC");
+    const visible = commandText(raw);
+    const separators = /[,。;!\n]|\.(?=\s|$)|但是|而是|然后|(?:但|只)(?=(?:要|想|需)?(?:给我|帮我|收藏|取消|导出|删除|打开|标记))|\b(?:but|instead|then|and(?=\s+(?:do not|don['’]t|never)))\b/gi;
+    const parts = [];
+    let start = 0;
+    for (const match of visible.matchAll(separators)) {
+      parts.push(raw.slice(start, match.index));
+      start = match.index + match[0].length;
+    }
+    parts.push(raw.slice(start));
+    const passive = EXAMPLE_OR_CONDITION.test(visible) || CANCELED.test(visible);
+    return parts.flatMap((value) => {
+      const text = commandText(value).trim();
+      if (!text) return [];
+      const blocked = passive || isNonAction(value);
+      const actions = ACTION_RULES.filter(([, pattern]) => pattern.test(text));
+      const has = (kind) => actions.some(([action]) => action === kind);
+      return actions.filter(([kind]) => {
+        if (kind === "favorite_word") return !has("unfavorite_word") && !has("navigate");
+        if (kind === "delete_lesson") return !has("unfavorite_word") && !/删除记忆/.test(text);
+        if (kind === "add_item") return !has("favorite_word") && !has("review") && !has("create_lesson");
+        if (kind === "mastered") return !has("review");
+        if (kind === "export_lesson") return !has("create_presentation");
+        return true;
+      }).map(([kind, , tool]) => ({ kind, tool, value, blocked }));
+    });
+  }
+
   function requestIntent(query) {
-    const message = cleanText(query, 1000);
+    const message = cleanText(query, 2000);
     const english = [...new Set((message.match(/[A-Za-z][A-Za-z'’ -]{0,80}/g) || [])
       .map((item) => item.trim().replace(/\s+/g, " "))
       .filter(Boolean))].slice(0, 8);
-    const rules = [
-      ["unfavorite_word", /(取消收藏|移出收藏)/, "update_word_state"],
-      ["favorite_word", /(收藏|加入收藏)/, "update_word_state"],
-      ["delete_lesson", /(删除|删掉|移除).*(课|课程)|(?:课|课程).*(删除|删掉|移除)/, "delete_lesson"],
-      ["rename_lesson", /(改名|重命名|修改课名)/, "edit_lesson"],
-      ["create_lesson", /(创建|新建|生成|添加).*(课|课程)|(?:课|课程).*(创建|新建)/, "create_lesson"],
-      ["create_presentation", /(PPT|ppt|演示文稿|幻灯片)/, "create_presentation"],
-      ["export_lesson", /(导出|下载).*(PDF|Word|pdf|word|课程)/, "export_lesson"],
+    const actions = actionClauses(message);
+    const action = actions.find((item) => !item.blocked);
+    const readRules = [
       ["review_or_quiz", /(复习|错题|出题|测验|薄弱|学习计划)/, "get_review_material"],
       ["dictionary_lookup", /(什么意思|词义|音标|词性|怎么读|解释.*(?:单词|短语))/, "lookup_dictionary_word"],
       ["grammar_analysis", /(语法|时态|句型|成分分析)/, "none"],
       ["sentence_correction", /(批改|纠正|改错|润色).*(句|英文)|(?:句|英文).*(批改|纠正|改错|润色)/, "none"],
-      ["course_query", /(第[一二三四五六七八九十\d]+课|课程).*(总结|内容|单词|句子|讲解)/, "get_lesson_detail"],
-      ["navigate", /(打开|前往|进入).*(首页|课程|搜索|收藏|单词卡|拼写)/, "navigate_to_page"]
+      ["course_query", /(第[一二三四五六七八九十\d]+课|课程).*(总结|内容|单词|句子|讲解)/, "get_lesson_detail"]
     ];
-    const matched = rules.find(([, pattern]) => pattern.test(message));
+    const matched = readRules.find(([, pattern]) => pattern.test(message));
     return {
       latestMessage: message,
-      type: matched?.[0] || "general_chat",
-      suggestedFirstTool: matched?.[2] || "none",
+      type: action?.kind || matched?.[0] || "general_chat",
+      suggestedFirstTool: action?.tool || matched?.[2] || "none",
+      blockedActions: actions.filter((item) => item.blocked).map(({ kind, value }) => ({ kind, clause: value.trim() })),
       englishEntities: english,
-      explicitAction: Boolean(matched && !["dictionary_lookup", "grammar_analysis", "sentence_correction", "course_query", "review_or_quiz"].includes(matched[0]))
+      explicitAction: Boolean(action)
     };
   }
 
@@ -299,13 +363,27 @@
       }));
   }
 
+  function exclusions(query) {
+    const clauses = commandText(query).split(/[,。;!\n]|\bbut\b/i).filter((item) =>
+      /(?:不要|不用|不必|别|禁止|无需|先不)(?:再)?(?:查|看|搜|翻|读|访问|调用|使用|参考|用|回顾|依据|根据|检索)|\b(?:don't|do not|never|without|avoid)\s+(?:check|search|look|use|using|call|read|access|consult|refer)/i.test(item));
+    const has = (pattern) => clauses.some((part) => pattern.test(part));
+    return {
+      tools: has(/工具|\btools?\b/i),
+      memory: has(/记忆|历史|以往|聊天记录|对话记录|\b(?:memory|memories|history|previous chats?)\b/i),
+      lessons: has(/课程|课文|教材|第.{1,6}课|\b(?:lessons?|courses?)\b/i),
+      review: has(/错词|错题|复习|\b(?:review|mistakes?)\b/i),
+      dictionary: has(/字典|词典|查词|联网|\b(?:dictionary|online)\b/i)
+    };
+  }
+
   function context(query) {
+    const blocked = exclusions(query);
     return {
       requestIntent: requestIntent(query),
-      overview: learningOverview(),
-      memory: window.XiaoHeMemory?.context?.() || {},
-      relevantLessons: relevantLessons(query),
-      lessonIndex: lessons().map(lessonSummary).slice(0, 60)
+      overview: blocked.lessons || blocked.review ? {} : learningOverview(),
+      memory: blocked.memory ? {} : window.XiaoHeMemory?.context?.() || {},
+      relevantLessons: blocked.lessons ? [] : relevantLessons(query),
+      lessonIndex: blocked.lessons ? [] : lessons().map(lessonSummary).slice(0, 60)
     };
   }
 
@@ -334,9 +412,11 @@
     };
   }
 
-  function searchCourse(query) {
+  async function searchCourse(query, checkActive, retrieval) {
     const normalized = cleanText(query, 120).toLocaleLowerCase();
     if (!normalized) return { ok: false, error: "EMPTY_QUERY" };
+    const related = await window.XiaoHeRetrieval?.search?.(normalized, retrieval);
+    checkActive();
     const wordMatches = allWords().filter((word) => {
       return String(word.english || "").toLocaleLowerCase().includes(normalized)
         || String(word.chinese || "").includes(normalized);
@@ -352,7 +432,7 @@
         || String(sentence.chinese || "").includes(normalized);
       return matched ? [{ lessonId: lesson.id, lessonTitle: lesson.title, english: sentence.english, chinese: sentence.chinese }] : [];
     })).slice(0, 20);
-    return { ok: true, words: wordMatches, sentences: sentenceMatches };
+    return { ok: true, words: wordMatches, sentences: sentenceMatches, ...(related?.length ? { related } : {}) };
   }
 
   function nextLessonNumber() {
@@ -395,8 +475,7 @@
     };
   }
 
-  function editLesson(args) {
-    const lesson = findLesson(args.lesson);
+  function editLesson(args, lesson) {
     if (!lesson) return { ok: false, error: "LESSON_NOT_FOUND" };
     if (!window.LessonEditor?.canEdit?.(lesson)) return { ok: false, error: "LESSON_READ_ONLY" };
     const operation = cleanText(args.operation, 40);
@@ -422,8 +501,7 @@
     return { ok: true, lesson: lessonSummary(saved), operation, item };
   }
 
-  function deleteLesson(args) {
-    const lesson = findLesson(args.lesson);
+  function deleteLesson(lesson) {
     if (!lesson) return { ok: false, error: "LESSON_NOT_FOUND" };
     if (!window.LessonEditor?.canEdit?.(lesson)) return { ok: false, error: "LESSON_READ_ONLY" };
     if (lesson.imported) window.LessonImporter?.deleteLesson?.(lesson.id);
@@ -520,26 +598,153 @@
   }
 
   function matchDirectCommand(message) {
-    const value = cleanText(message, 600);
-    if (!/(收藏|加入收藏|移出收藏|取消收藏)/.test(value)) return [];
-    const matches = value.match(/[A-Za-z][A-Za-z'\u2019 -]{0,80}/g) || [];
-    const word = matches.map((item) => item.trim()).find(Boolean);
-    if (!word) return [];
-    const action = /(取消收藏|移出收藏)/.test(value) ? "unfavorite" : "favorite";
-    return [{ id: `direct-${Date.now()}`, name: "update_word_state", args: { word, action } }];
+    const value = String(message || "").normalize("NFKC").trim().replace(/[。!]+$/, "").replace(/’/g, "'");
+    if (isNonAction(value)) return [];
+    const prefix = value.match(/^(?:(?:请|帮我|给我|麻烦|帮忙)\s*)*(取消收藏|移出收藏|加入收藏|收藏)\s*(?:一下\s*)?([a-z][a-z'-]{0,79})$/i)
+      || value.match(/^please\s+((?:un)?favou?rite)\s+([a-z][a-z'-]{0,79})$/i);
+    const suffix = value.match(/^(?:(?:请|帮我|给我|把|将|麻烦)\s*)*([a-z][a-z'-]{0,79})\s*(?:帮我|给我)?(取消收藏|移出收藏|加入收藏|收藏)(?:一下|起来)?$/i);
+    if (!prefix && !suffix) return [];
+    const word = prefix ? prefix[2] : suffix[1];
+    if (/^(?:it|this|that|them|these|those|all|everything)$/i.test(word)) return [];
+    const verb = prefix ? prefix[1] : suffix[2];
+    const action = /取消|移出|^un/i.test(verb) ? "unfavorite" : "favorite";
+    return [{ id: "direct-" + Date.now(), name: "update_word_state", args: { word, action } }];
+  }
+
+  function requiresConfirmation(call, message) {
+    if (!MUTATING_TOOLS.has(call?.name)) return false;
+    if (call.name !== "update_word_state") return true;
+    const direct = matchDirectCommand(message)[0];
+    return !direct || direct.args.action !== call.args?.action
+      || normalizeEnglish(direct.args.word) !== normalizeEnglish(call.args?.word);
+  }
+
+  function lessonForAction(reference) {
+    const query = String(reference || "").normalize("NFKC").trim().toLowerCase()
+      .replace(/^第\s*([一二三四五六七八九]?)(十?)([一二三四五六七八九]?)\s*课$/, (raw, first, ten, last) => {
+        const digit = (value) => "零一二三四五六七八九".indexOf(value);
+        if (!ten && (!first || last)) return raw;
+        return String(ten ? (digit(first) || 1) * 10 + digit(last) : digit(first));
+      });
+    if (!query) return null;
+    const number = query.match(/^(?:第\s*(\d+)\s*课|(?:lesson|course)\s+(\d+))$/i);
+    const matches = lessons().filter((item) =>
+      String(item.id).toLowerCase() === query || String(item.title).normalize("NFKC").trim().toLowerCase() === query
+      || String(item.number) === (number?.[1] || number?.[2] || query)
+    );
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function deleteTarget(clause) {
+    const text = clause.trim().replace(/[?]+$/, "")
+      .replace(/^(?:(?:请|小何|帮我|给我|麻烦|帮忙|能否帮我|可以帮我|能帮我|直接|只|先|再|把|将)\s*)+/, "")
+      .replace(/^(?:(?:please|(?:can|could|would) you)\s+)+/i, "");
+    const match = text.match(/^(?:删除|删掉|移除|清除|删了|(?:delete|remove|erase)\s+)(.+)$/i)
+      || text.match(/^(.+?)(?:删除|删掉|移除|清除|删了)$/);
+    if (!match) return null;
+    const target = match[1].trim().replace(/(?:一下|吧|吗)$/, "").trim();
+    const unwrap = (text) => text.replace(/^[“"'「《]|[”"'」》]$/g, "");
+    return lessonForAction(unwrap(target)) || lessonForAction(unwrap(target.replace(/^(?:一下|课程|the\s+)\s*/i, "")));
+  }
+
+  function refersToLesson(value, lesson) {
+    const explicit = value.match(/第\s*(?:\d+|[一二三四五六七八九十]+)\s*课|\b(?:lesson|course)\s+\d+\b/gi);
+    if (explicit) return explicit.some((name) => lessonForAction(name)?.id === lesson.id);
+    const text = value.normalize("NFKC").toLowerCase();
+    return [lesson.title, lesson.id].some((name) => name && text.includes(String(name).normalize("NFKC").toLowerCase()))
+      || /(?:这|该|当前)(?:节|门)?课|\b(?:this|current) (?:lesson|course)\b/i.test(value);
+  }
+
+  function matchesLessonOperation(call, value, lesson) {
+    if (call.name === "delete_lesson") return deleteTarget(value)?.id === lesson.id;
+    if (!refersToLesson(value, lesson)) return false;
+    const args = call.args;
+    if (call.name === "export_lesson") {
+      const format = value.match(/pdf|word/ig);
+      return !format || format.some((name) => name.toLowerCase() === args.format);
+    }
+    if (args.operation === "rename") return Boolean(cleanText(args.title));
+    if (!cleanText(args.english)) return false;
+    const sentence = /句子|例句|英文句|\bsentences?\b/i.test(value);
+    const word = /单词|生词|词汇|短语|\b(?:words?|phrases?)\b/i.test(value);
+    return sentence === word || sentence === (args.operation === "add_sentence");
+  }
+
+  function requestedAction(call) {
+    const args = call.args || {};
+    if (call.name === "update_word_state") {
+      return ({ favorite: "favorite_word", unfavorite: "unfavorite_word", mastered: "mastered", review: "review" })[args.action];
+    }
+    if (call.name === "edit_lesson") {
+      if (args.operation === "rename") return "rename_lesson";
+      if (args.operation === "add_word" || args.operation === "add_sentence") return "add_item";
+      return null;
+    }
+    return call.name === "navigate_to_page" ? "navigate" : call.name;
+  }
+
+  function mentionsWord(clause, word) {
+    const terms = clause.toLowerCase().replace(/’/g, "'").match(/[a-z][a-z'-]*(?:\s+[a-z][a-z'-]*)*/g) || [];
+    return terms.some((phrase) => (" " + phrase.replace(/\s+/g, " ") + " ").includes(" " + word + " "));
+  }
+
+  // The model proposes arguments. Only the current user message can authorize a write.
+  function actionPolicy(call, message) {
+    const blocked = exclusions(message);
+    if (blocked.tools || (blocked.dictionary && call?.name === "lookup_dictionary_word")
+      || (blocked.review && ["get_review_material", "get_learning_overview"].includes(call?.name))
+      || (blocked.lessons && ["get_learning_overview", "list_lessons", "get_lesson_detail", "search_course", "get_review_material"].includes(call?.name))) {
+      return { error: "ACTION_NOT_REQUESTED" };
+    }
+    if (!MUTATING_TOOLS.has(call?.name) && call?.name !== "navigate_to_page") return {};
+    const args = call.args || {};
+    const kind = requestedAction(call);
+    const clauses = actionClauses(message).filter((item) => item.kind === kind && item.tool === call.name);
+    const positive = clauses.filter((item) => !item.blocked);
+    if (!positive.length) return { error: "ACTION_NOT_REQUESTED" };
+    if (call.name === "update_word_state") {
+      const word = normalizeEnglish(args.word);
+      const direct = matchDirectCommand(message)[0];
+      if (direct && normalizeEnglish(direct.args.word) !== word) return { error: "TARGET_MISMATCH" };
+      if (!word || !positive.some(({ value }) => mentionsWord(value, word) || /这个词|这个单词|它|\b(?:it|this word)\b/i.test(value))) {
+        return { error: "TARGET_MISMATCH" };
+      }
+      if (clauses.some(({ value, blocked }) => blocked && mentionsWord(value, word))) return { error: "ACTION_NOT_REQUESTED" };
+      return { key: kind + ":" + word };
+    }
+    if (call.name === "export_lesson" && !String(args.lesson || "").trim()) {
+      const allLessons = /(?:全部|所有)(?:的)?课|\ball (?:my )?(?:courses|lessons)\b/i;
+      if (clauses.some((item) => item.blocked) || !positive.some(({ value }) => allLessons.test(commandText(value)))) return { error: "TARGET_MISMATCH" };
+      return { key: "export_lesson:all" };
+    }
+    if (["edit_lesson", "delete_lesson", "export_lesson"].includes(call.name)) {
+      const lesson = lessonForAction(args.lesson);
+      if (!lesson) return { error: "TARGET_MISMATCH" };
+      if (clauses.some(({ value, blocked }) => blocked && refersToLesson(value, lesson))) return { error: "ACTION_NOT_REQUESTED" };
+      if (!positive.some(({ value }) => matchesLessonOperation(call, value, lesson))) {
+        return { error: "TARGET_MISMATCH" };
+      }
+      const key = kind === "add_item" ? [args.operation, lesson.id, normalizeEnglish(args.english)].join(":") : kind + ":" + lesson.id;
+      return { key, lesson };
+    }
+    if (call.name === "navigate_to_page") {
+      const page = Object.prototype.hasOwnProperty.call(PAGE_NAMES, args.page) && PAGE_NAMES[args.page];
+      if (!page || !positive.some(({ value }) => page.test(commandText(value)))) return { error: "TARGET_MISMATCH" };
+      return {};
+    }
+    return { key: kind };
   }
 
   function navigate(args) {
     const view = cleanText(args.page, 40);
-    if (!VALID_VIEWS.has(view)) return { ok: false, error: "INVALID_PAGE" };
+    if (!Object.prototype.hasOwnProperty.call(PAGE_NAMES, view)) return { ok: false, error: "INVALID_PAGE" };
     window.location.hash = view;
     return { ok: true, page: view };
   }
 
-  async function exportLesson(args) {
+  async function exportLesson(args, lesson) {
     const format = cleanText(args.format, 20).toLocaleLowerCase();
-    const lesson = findLesson(args.lesson);
-    const selected = lesson ? [lesson] : lessons();
+    const selected = lesson ? [lesson] : args.lesson ? [] : lessons();
     if (!selected.length) return { ok: false, error: "LESSON_NOT_FOUND" };
     if (format === "pdf") await window.CourseExporter.exportPdf(selected, window.LearningStorage.getState(), lesson?.title || "英语课程与学习记录");
     else if (format === "word") window.CourseExporter.exportWord(selected, window.LearningStorage.getState(), lesson?.title || "英语课程与学习记录");
@@ -656,22 +861,33 @@
     return { ok: true, fileName, slideCount: slides.length + 1, title };
   }
 
-  function describe(call) {
+  function describe(call, policy = {}) {
     const args = call?.args || {};
+    const display = (value, limit) => cleanText(value, limit).replace(/[\r\n\u202a-\u202e\u2066-\u2069]+/g, " ");
+    const target = policy.lesson
+      ? `第${policy.lesson.number}课《${display(policy.lesson.title, 180)}》`
+      : display(args.lesson, 180);
+    const change = args.operation === "rename"
+      ? `将${target}改名为《${display(args.title, 180)}》`
+      : `向${target}添加${args.operation === "add_word" ? "单词" : "句子"} ${display(args.english, 1200)}（${display(args.chinese, 1200) || "翻译待补充"}）`;
+    const updates = { favorite: "收藏", unfavorite: "取消收藏", mastered: "标为已掌握", review: "加入待复习" };
     const labels = {
-      create_lesson: `新建课程“${cleanText(args.title, 40) || "未命名课程"}”`,
-      edit_lesson: `${args.operation === "rename" ? "修改课名" : args.operation === "add_word" ? "添加单词" : "添加句子"}：${cleanText(args.lesson, 40)}`,
-      delete_lesson: `删除课程：${cleanText(args.lesson, 40)}`,
-      update_word_state: `更新单词状态：${cleanText(args.word, 40)} → ${cleanText(args.action, 30)}`,
-      export_lesson: `导出 ${cleanText(args.lesson, 40) || "全部课程"} 为 ${cleanText(args.format, 10).toUpperCase()}`,
-      create_presentation: `生成并下载 PPT：${cleanText(args.title, 50) || "英语学习演示"}`
+      create_lesson: `新建课程《${display(args.title, 180) || "未命名课程"}》`,
+      edit_lesson: change,
+      delete_lesson: `删除整节课程 ${target}，包括其中的单词和句子。`,
+      update_word_state: `${updates[args.action] || "更新单词状态"} ${display(args.word, 160)}`,
+      export_lesson: `导出${target || "全部课程"}及学习记录为 ${display(args.format, 10).toUpperCase()}`,
+      create_presentation: `生成并下载 PPT《${display(args.title, 180) || "英语学习演示"}》`
     };
     return labels[call?.name] || cleanText(call?.name, 80);
   }
 
   function toolErrorMessage(error) {
     const messages = {
-      USER_DENIED: "你取消了操作，所以没有修改课程。",
+      USER_DENIED: "已取消这项操作。",
+      ACTION_NOT_REQUESTED: "本条消息没有明确要求这项操作，已跳过。",
+      TARGET_MISMATCH: "没有找到唯一匹配的操作对象，请明确指定课程或单词。",
+      CONFIRMATION_REQUIRED: "这项操作需要先由你确认。",
       LESSON_NOT_FOUND: "没有找到指定课程，所以没有完成修改。",
       LESSON_READ_ONLY: "这节课当前不可编辑，所以没有完成修改。",
       WORD_NOT_FOUND: "没有在课程中找到这个单词，所以没有更新学习状态。",
@@ -749,24 +965,28 @@
     return "我没有完成这次操作，请再说一次你要修改的课程和内容。";
   }
 
-  async function execute(call, { checkActive = () => {} } = {}) {
+  async function execute(call, { checkActive = () => {}, message = "", approved = false, operationKey, retrieval } = {}) {
     const args = call?.args && typeof call.args === "object" ? call.args : {};
+    const policy = actionPolicy(call, message);
+    if (policy.error) return { ok: false, error: policy.error };
+    if (operationKey && operationKey !== policy.key) return { ok: false, error: "TARGET_MISMATCH" };
+    if (requiresConfirmation(call, message) && approved !== true) return { ok: false, error: "CONFIRMATION_REQUIRED" };
     const handlers = {
       get_learning_overview: () => ({ ok: true, ...learningOverview() }),
       list_lessons: () => ({ ok: true, lessons: lessons().map(lessonSummary) }),
       get_lesson_detail: () => lessonDetail(args.lesson),
-      search_course: () => searchCourse(args.query),
+      search_course: () => searchCourse(args.query, checkActive, retrieval),
       lookup_dictionary_word: () => lookupDictionaryWord(args),
       get_review_material: () => reviewMaterial(args),
       create_lesson: () => createLesson(args),
-      edit_lesson: () => editLesson(args),
-      delete_lesson: () => deleteLesson(args),
+      edit_lesson: () => editLesson(args, policy.lesson),
+      delete_lesson: () => deleteLesson(policy.lesson),
       update_word_state: () => updateWordState(args, checkActive),
       navigate_to_page: () => navigate(args),
-      export_lesson: () => exportLesson(args),
+      export_lesson: () => exportLesson(args, policy.lesson),
       create_presentation: () => createPresentation(args, checkActive)
     };
-    if (!handlers[call?.name]) return { ok: false, error: "UNKNOWN_TOOL" };
+    if (!Object.prototype.hasOwnProperty.call(handlers, call?.name)) return { ok: false, error: "UNKNOWN_TOOL" };
     try {
       checkActive();
       return await handlers[call.name]();
@@ -783,16 +1003,18 @@
 
   window.XiaoHeTools = Object.freeze({
     context,
+    exclusions,
+    lessons,
+    lessonSummary,
     execute,
     verify,
     describe,
     summarizeTrace,
     matchDirectCommand,
+    isNonAction,
+    actionPolicy,
+    requiresConfirmation,
     isMutation: (call) => MUTATING_TOOLS.has(call?.name),
-    requiresConfirmation: (call) => {
-      if (call?.name === "update_word_state" && ["favorite", "unfavorite"].includes(call?.args?.action)) return false;
-      return MUTATING_TOOLS.has(call?.name);
-    },
     takeReloadRequest
   });
 })();

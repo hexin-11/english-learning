@@ -1,0 +1,8 @@
+adapter/
+__pycache__/
+*.pyc
+*.safetensors
+*.pt
+*.bin
+checkpoints/
+.venv/

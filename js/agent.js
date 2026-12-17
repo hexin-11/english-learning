@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = "hexin-xiaohe-chat:v1";
   const TASK_STORAGE_KEY = "hexin-xiaohe-task:v1";
+  const originalHistories = new WeakMap();
   const POSITION_STORAGE_KEY = "hexin-xiaohe-position:v1";
   const TASK_BUDGET_MS = 120000;
   const NO_PROGRESS_ROUNDS = 3;
@@ -24,6 +25,7 @@
       title: "小何",
       subtitle: "自主学习 Agent",
       online: "在线",
+      fineTuned: "微调版",
       checking: "正在连接",
       offline: "后端未连接",
       unconfigured: "后端未配置",
@@ -66,9 +68,9 @@
       taskResume: "继续任务",
       taskEnd: "结束任务",
       taskEnded: "任务已结束。",
-      approval: "小何计划执行以下操作：",
+      approval: "小何请求执行这项操作",
       approvalQuestion: "\n\n是否允许执行？",
-      denied: "你没有授权这项操作，我没有修改任何数据。",
+      denied: "已取消这项操作。",
       refreshing: "任务已经完成，正在刷新课程页面…",
       noBackend: "小何的后端还没有连接。你可以先在本地启动后端，或为线上网站配置 HTTPS 后端地址。",
       failed: "小何暂时没有听清，请稍后重试。",
@@ -78,6 +80,9 @@
       searchEmpty: "{provider} 没有找到相关网页。试试换个关键词。",
       searchQueryRequired: "请在搜索指令后加上关键词。",
       searchFailed: "暂时无法完成联网搜索，请稍后重试。",
+      semantic: "语义检索",
+      fallbackSearch: "暂用关键词",
+      semanticConsent: "本页开启后，将分批把问题、课程、历史对话和学习记忆的文字片段发送给 Cloudflare 计算向量，消耗 Workers AI 额度。向量仅在本页缓存。要开启吗？",
       localHistory: "登录后对话与学习记忆会自动同步"
       ,copyMessage: "复制回答"
       ,copied: "已复制"
@@ -92,6 +97,7 @@
       title: "Xiao He",
       subtitle: "Autonomous learning agent",
       online: "Online",
+      fineTuned: "Fine-tuned",
       checking: "Connecting",
       offline: "Backend offline",
       unconfigured: "Backend not configured",
@@ -134,9 +140,9 @@
       taskResume: "Resume task",
       taskEnd: "End task",
       taskEnded: "Task ended.",
-      approval: "Xiao He plans to perform these actions:",
-      approvalQuestion: "\n\nAllow these actions?",
-      denied: "You did not approve the action, so no data was changed.",
+      approval: "Xiao He wants to perform this action",
+      approvalQuestion: "\n\nAllow this action?",
+      denied: "This action was canceled.",
       refreshing: "Task complete. Refreshing the lessons…",
       noBackend: "Xiao He's backend is not connected. Start it locally or configure an HTTPS backend for the live site.",
       failed: "Xiao He could not answer just now. Please try again.",
@@ -146,6 +152,9 @@
       searchEmpty: "{provider} found no matching pages. Try different keywords.",
       searchQueryRequired: "Add keywords after the search command.",
       searchFailed: "Web search is temporarily unavailable. Please try again.",
+      semantic: "Semantic search",
+      fallbackSearch: "Keyword fallback",
+      semanticConsent: "Send excerpts from your questions, lessons, chats and learning memory to Cloudflare for embeddings? This uses Workers AI quota. Vectors stay in this tab.",
       localHistory: "Sign in to sync chats and learning memory"
       ,copyMessage: "Copy response"
       ,copied: "Copied"
@@ -160,6 +169,7 @@
       title: "샤오허",
       subtitle: "자율 학습 Agent",
       online: "온라인",
+      fineTuned: "미세 조정 모델",
       checking: "연결 중",
       offline: "백엔드 연결 안 됨",
       unconfigured: "백엔드 설정 필요",
@@ -204,7 +214,7 @@
       taskEnded: "작업을 끝냈어요.",
       approval: "샤오허가 다음 작업을 실행하려고 합니다:",
       approvalQuestion: "\n\n실행을 허용할까요?",
-      denied: "작업이 승인되지 않아 데이터를 변경하지 않았습니다.",
+      denied: "이 작업을 취소했습니다.",
       refreshing: "작업이 완료되어 수업 페이지를 새로고침합니다…",
       noBackend: "샤오허 백엔드가 연결되지 않았습니다. 로컬 백엔드를 시작하거나 온라인용 HTTPS 주소를 설정하세요.",
       failed: "지금은 답변할 수 없습니다. 잠시 후 다시 시도해 주세요.",
@@ -214,6 +224,9 @@
       searchEmpty: "{provider}에서 관련 페이지를 찾지 못했어요. 다른 검색어로 시도해 보세요.",
       searchQueryRequired: "검색 명령 뒤에 검색어를 입력해 주세요.",
       searchFailed: "지금은 웹을 검색할 수 없어요. 잠시 후 다시 시도해 주세요.",
+      semantic: "의미 검색",
+      fallbackSearch: "키워드 검색 중",
+      semanticConsent: "질문, 수업, 대화 및 학습 기억 일부를 Cloudflare에 보내 벡터를 계산할까요? Workers AI 한도를 사용하며 벡터는 이 탭에만 저장됩니다.",
       localHistory: "로그인하면 대화와 학습 기억이 동기화됩니다"
       ,copyMessage: "답변 복사"
       ,copied: "복사됨"
@@ -228,6 +241,7 @@
       title: "シャオホー",
       subtitle: "自律学習Agent",
       online: "オンライン",
+      fineTuned: "微調整版",
       checking: "接続中",
       offline: "バックエンド未接続",
       unconfigured: "バックエンド未設定",
@@ -272,7 +286,7 @@
       taskEnded: "タスクを終了しました。",
       approval: "次の操作を実行します:",
       approvalQuestion: "\n\n実行を許可しますか？",
-      denied: "許可されなかったため、データは変更していません。",
+      denied: "この操作をキャンセルしました。",
       refreshing: "タスクが完了しました。レッスンを更新します…",
       noBackend: "バックエンドに接続できません。ローカルで起動するか、公開サイト用のHTTPS URLを設定してください。",
       failed: "今は回答できませんでした。もう一度お試しください。",
@@ -282,6 +296,9 @@
       searchEmpty: "{provider} で関連ページが見つかりませんでした。別のキーワードでお試しください。",
       searchQueryRequired: "検索コマンドの後にキーワードを入力してください。",
       searchFailed: "ウェブ検索を利用できません。しばらくしてからお試しください。",
+      semantic: "意味検索",
+      fallbackSearch: "キーワードで検索中",
+      semanticConsent: "質問、教材、会話、学習メモの一部を Cloudflare に送信してベクトルを作成しますか？ Workers AI の利用枠を使い、このタブだけで保存します。",
       localHistory: "ログインすると会話と学習記憶が同期されます"
       ,copyMessage: "回答をコピー"
       ,copied: "コピーしました"
@@ -291,6 +308,7 @@
   };
 
   const state = {
+    historyOwner: taskOwner(),
     messages: loadHistory(),
     pendingTask: loadPendingTask(),
     taskStored: true,
@@ -373,7 +391,7 @@
   }
 
   function newToolTask(message, history, attachment) {
-    return {
+    const task = {
       id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
       owner: taskOwner(),
       message,
@@ -383,6 +401,8 @@
       continuationProvider: "",
       pauseReason: "taskInterrupted"
     };
+    originalHistories.set(task, history);
+    return task;
   }
 
   function cleanAssistantText(value) {
@@ -655,17 +675,25 @@
     $("#agent-send").setAttribute("aria-label", text("send"));
     $("#agent-send-label").textContent = text("send");
     $("#agent-history-note").textContent = text("localHistory");
+    updateSemanticButton();
     document.querySelectorAll("[data-agent-copy]").forEach((element) => {
       element.textContent = text(element.dataset.agentCopy);
     });
     setStatus(apiBase() ? "checking" : "offline");
   }
 
-  function setStatus(status) {
+  function updateSemanticButton() {
+    const button = $("#agent-semantic");
+    if (!button) return;
+    button.textContent = text(window.XiaoHeRetrieval?.fallback?.() ? "fallbackSearch" : "semantic");
+    button.setAttribute("aria-pressed", String(Boolean(window.XiaoHeRetrieval?.isEnabled())));
+  }
+
+  function setStatus(status, provider = "") {
     const element = $("#agent-status");
     const labels = { online: "online", checking: "checking", offline: "offline", unconfigured: "unconfigured" };
     element.dataset.status = status;
-    element.textContent = text(labels[status] || "offline");
+    element.textContent = text(status === "online" && provider === "local-qwen" ? "fineTuned" : labels[status] || "offline");
   }
 
   function formatMessageTime(timestamp) {
@@ -803,10 +831,11 @@
       try {
         const response = await fetch(`${apiBase()}/health`, { cache: "default", signal: controller.signal });
         const payload = await response.json().catch(() => ({}));
+        if (state.checked) return;
         state.checked = response.ok;
         setStatus(response.ok && payload.configured ? "online" : response.ok ? "unconfigured" : "offline");
       } catch (_error) {
-        setStatus("offline");
+        if (!state.checked) setStatus("offline");
       } finally {
         window.clearTimeout(timer);
         state.checkPromise = null;
@@ -1043,28 +1072,43 @@
 
   async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false }) {
     if (!apiBase()) throw new Error("NO_BACKEND");
-    const { message, history, continuationProvider } = task;
-    const { trace, earlierSteps } = modelTaskHistory(task, stalled);
+    const { message, continuationProvider } = task;
+    const started = Date.now();
+    const progress = modelTaskHistory(task, stalled);
+    const options = { provider: continuationProvider || "browser", image: Boolean(attachment), hasTrace: task.trace.length > 0 };
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
     const timer = window.setTimeout(abort, Math.min(REQUEST_TIMEOUT_MS, remaining));
     try {
-      const response = await fetch(`${apiBase()}/api/chat/stream`, {
+      const original = originalHistories.get(task) || completedConversationHistory(state.messages);
+      const sources = window.XiaoHeRetrieval
+        ? await window.XiaoHeRetrieval.prepare(message, original.length ? original : task.history, {
+          ...options, signal: controller.signal, continued: options.hasTrace, scope: task
+        }) : { history: task.history, context: window.XiaoHeTools?.context?.(message) || {} };
+      assertTaskOwner(task);
+      if (window.XiaoHeRetrieval) updateSemanticButton();
+      const { history, context, trace, earlierSteps } = window.XiaoHeToolContext.budgetContext(
+        { ...sources, ...progress }, message, options);
+      const url = `${apiBase()}/api/chat/stream`;
+      const body = JSON.stringify({
+        message,
+        history,
+        image: attachment ? { mimeType: attachment.mimeType, data: attachment.data } : null,
+        context,
+        trace,
+        earlierSteps: earlierSteps || undefined,
+        continuationProvider: trace.length ? continuationProvider : undefined,
+        requestBudgetMs: Math.max(1, Math.min(60000, remaining - (Date.now() - started) - 1000)),
+        finalOnly: false
+      });
+      const tutorResponse = attachment ? null : await window.CloudAuth?.postTutorChat?.(url, task.owner, body, controller.signal);
+      assertTaskOwner(task);
+      const response = tutorResponse || await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message,
-          history,
-          image: attachment ? { mimeType: attachment.mimeType, data: attachment.data } : null,
-          context: window.XiaoHeTools?.context?.(message) || {},
-          trace,
-          earlierSteps: earlierSteps || undefined,
-          continuationProvider: trace.length ? continuationProvider : undefined,
-          requestBudgetMs: Math.max(1, Math.min(60000, remaining - 1000)),
-          finalOnly: false
-        }),
+        body,
         signal: controller.signal
       });
       if (!response.ok) {
@@ -1168,9 +1212,10 @@
     return window.XiaoHeTools?.isMutation?.(call) ?? window.XiaoHeTools?.requiresConfirmation?.(call) ?? false;
   }
 
-  function toolCaches(trace) {
+  function toolCaches(trace, message = "") {
     const completedMutations = new Map();
     const completedReads = new Map();
+    const blockedActions = new Map();
     for (const round of trace) {
       let changed = false;
       round.results.forEach((entry, index) => {
@@ -1179,6 +1224,11 @@
         const key = toolExecutionKey(call);
         if (isMutation(call)) {
           completedMutations.set(key, entry.result);
+          if (entry.result.error === "USER_DENIED" || entry.result.actionMayHaveRun) {
+            // Saved tasks from earlier versions have only the original arguments.
+            const operationKey = entry.operationKey || window.XiaoHeTools?.actionPolicy?.(call, message)?.key;
+            if (operationKey) blockedActions.set(operationKey, entry.result);
+          }
           changed ||= !entry.result.repeatedCallSkipped && (entry.result.ok || entry.result.actionMayHaveRun);
         } else if (entry.result.ok) {
           completedReads.set(key, entry.result);
@@ -1186,11 +1236,11 @@
       });
       if (changed) completedReads.clear();
     }
-    return { completedMutations, completedReads };
+    return { completedMutations, completedReads, blockedActions };
   }
 
-  async function executeToolCalls(calls, { completedMutations, completedReads }, {
-    results = new Array(calls.length), checkpoint = () => {}, checkActive = () => {}, canContinue = () => true
+  async function executeToolCalls(calls, { completedMutations, completedReads, blockedActions }, {
+    message = "", results = new Array(calls.length), checkpoint = () => {}, checkActive = () => {}, canContinue = () => true, retrieval
   } = {}) {
     if (!window.XiaoHeTools?.execute) {
       calls.forEach((call, index) => {
@@ -1201,42 +1251,38 @@
       checkpoint();
       return results;
     }
-    const confirmationKeys = new Set();
-    const guarded = calls.filter((call, index) => {
-      if (results[index] || !window.XiaoHeTools.requiresConfirmation(call)) return false;
-      const key = toolExecutionKey(call);
-      if (completedMutations?.has(key) || confirmationKeys.has(key)) return false;
-      confirmationKeys.add(key);
-      return true;
-    });
-    let approved = true;
-    if (guarded.length) {
-      checkActive();
-      if (!canContinue()) return results;
-      const plan = guarded.map((call, index) => `${index + 1}. ${window.XiaoHeTools.describe(call)}`).join("\n");
-      approved = window.confirm(`${text("approval")}\n\n${plan}${text("approvalQuestion")}`);
-    }
     const executeOne = async (call, index) => {
       checkActive();
       if (!canContinue()) return false;
-      const needsApproval = window.XiaoHeTools.requiresConfirmation(call);
       const mutating = isMutation(call);
       const key = toolExecutionKey(call);
+      const policy = window.XiaoHeTools.actionPolicy?.(call, message) || {};
+      const operationKey = policy.key;
       let result;
       if (mutating && completedMutations.has(key)) {
         result = { ...completedMutations.get(key), repeatedCallSkipped: true };
       } else if (!mutating && completedReads.has(key)) {
         result = { ...completedReads.get(key), repeatedCallSkipped: true };
+      } else if (policy.error) {
+        result = { ok: false, error: policy.error };
+      } else if (operationKey && blockedActions.has(operationKey)) {
+        result = { ...blockedActions.get(operationKey), repeatedCallSkipped: true };
       } else {
+        const needsApproval = window.XiaoHeTools.requiresConfirmation(call, message);
+        const approved = needsApproval && window.confirm(
+          `${text("approval")}\n\n${window.XiaoHeTools.describe(call, policy)}${text("approvalQuestion")}`
+        );
+        checkActive();
         if (needsApproval && !approved) {
           result = { ok: false, error: "USER_DENIED", message: text("denied") };
         } else {
+          if (!canContinue()) return false;
           // Journal writes before invoking them. A refreshed page never replays an uncertain write.
           if (mutating) {
-            results[index] = { id: call.id || "", name: call.name, result: { ok: false, error: "ACTION_STATUS_UNKNOWN", actionMayHaveRun: true } };
+            results[index] = { id: call.id || "", name: call.name, operationKey, result: { ok: false, error: "ACTION_STATUS_UNKNOWN", actionMayHaveRun: true } };
             checkpoint();
           }
-          result = await window.XiaoHeTools.execute(call, { checkActive }) || { ok: false, error: "TOOL_FAILED" };
+          result = await window.XiaoHeTools.execute(call, { checkActive, message, approved, operationKey, retrieval }) || { ok: false, error: "TOOL_FAILED" };
           checkActive();
         }
         if (mutating && result.ok && window.XiaoHeTools?.verify) {
@@ -1248,10 +1294,11 @@
         }
         if (mutating) {
           completedMutations.set(key, result);
+          if (operationKey && (result.error === "USER_DENIED" || result.actionMayHaveRun)) blockedActions.set(operationKey, result);
           if (result.ok || result.actionMayHaveRun) completedReads.clear();
         } else if (result.ok) completedReads.set(key, result);
       }
-      results[index] = { id: call.id || "", name: call.name, result };
+      results[index] = { id: call.id || "", name: call.name, operationKey, result };
       checkpoint();
       completeTaskStep(window.XiaoHeTools.describe(call));
       return true;
@@ -1350,7 +1397,7 @@
 
   async function runToolTask(task, attachment, { onDelta, onTools, signal }) {
     const deadline = Date.now() + TASK_BUDGET_MS;
-    const caches = toolCaches(task.trace);
+    const caches = toolCaches(task.trace, task.message);
     const lastRound = task.trace.at(-1);
     let round = lastRound?.calls.some((_call, index) => !lastRound.results[index]) ? lastRound : null;
     let stalled = task.pauseReason === "taskStalled";
@@ -1372,7 +1419,7 @@
           throw error;
         }
         checkActive();
-        if (!response.toolCalls.length) return { reply: cleanAssistantText(response.reply) };
+        if (!response.toolCalls.length) return { reply: cleanAssistantText(response.reply), provider: response.provider };
         round = { calls: response.toolCalls, provider: response.provider, results: new Array(response.toolCalls.length).fill(null) };
         task.trace.push(round);
         task.continuationProvider = response.provider;
@@ -1382,7 +1429,7 @@
       }
       const pending = round.calls.filter((_call, index) => !round.results[index]);
       onTools(pending);
-      await executeToolCalls(round.calls, caches, { results: round.results, checkpoint, checkActive, canContinue });
+      await executeToolCalls(round.calls, caches, { message: task.message, results: round.results, checkpoint, checkActive, canContinue, retrieval: { signal, scope: task } });
       if (round.calls.some((_call, index) => !round.results[index])) break;
       const progress = round.results.some(({ result }) => result.ok && !result.repeatedCallSkipped);
       noProgress = progress ? 0 : noProgress + 1;
@@ -1406,17 +1453,31 @@
         return;
       }
       const search = attachment ? null : parseWebSearch(message);
+      if (state.historyOwner !== owner) {
+        state.historyOwner = owner;
+        state.messages = loadHistory();
+        clearAttachment();
+        renderHistory();
+        return;
+      }
       const previous = completedConversationHistory(state.messages);
       const directCalls = search || attachment ? [] : (window.XiaoHeTools?.matchDirectCommand?.(message) || []);
       const task = newToolTask(message, previous, attachment);
-      if (!search) window.XiaoHeMemory?.observeUserMessage?.(message);
+      const memoryChange = !search && !attachment && window.XiaoHeMemory?.observeUserMessage?.(message);
+      if (owner !== taskOwner()) return;
       state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "", timestamp: Date.now() });
+      const handled = memoryChange?.action === "forgot" || memoryChange?.action === "cancelled";
+      if (handled) {
+        const content = memoryChange.action === "cancelled" ? "已取消，长期记忆没有改动。"
+          : memoryChange.changed ? "已删除匹配的长期记忆。原聊天记录仍然保留。" : "长期记忆没有改动。";
+        state.messages.push({ role: "assistant", content, timestamp: Date.now() });
+      }
       saveHistory();
       renderHistory();
       $("#agent-input").value = "";
       clearAttachment();
       resizeInput();
-      await runConversation(task, attachment, { search, directCalls });
+      if (!handled) await runConversation(task, attachment, { search, directCalls });
     });
   }
 
@@ -1476,6 +1537,7 @@
     const controller = new AbortController();
     state.taskController = controller;
     state.runningOwner = task.owner;
+    if ($("#agent-status").dataset.status === "online") setStatus("online");
     setBusy(true);
     resetTaskProgress();
     if (task.trace.length) {
@@ -1513,15 +1575,16 @@
     let paused = "";
     try {
       let reply;
+      let provider;
       if (search) {
         reply = await requestWebSearch(search);
       } else if (directCalls.length) {
         onTools(directCalls);
         addTaskSteps(directCalls.length);
-        const results = await executeToolCalls(directCalls, toolCaches([]), { checkActive: () => assertTaskOwner(task) });
+        const results = await executeToolCalls(directCalls, toolCaches([]), { message: task.message, checkActive: () => assertTaskOwner(task) });
         task.trace.push({ calls: directCalls, results });
       } else {
-        ({ reply, paused } = await runToolTask(task, attachment, { onDelta: showDelta, onTools, signal: controller.signal }));
+        ({ reply, paused, provider } = await runToolTask(task, attachment, { onDelta: showDelta, onTools, signal: controller.signal }));
         if (paused) return;
       }
       assertTaskOwner(task);
@@ -1540,7 +1603,8 @@
       if (managed) clearPendingTask(task);
       renderHistory();
       finishTaskProgress();
-      setStatus("online");
+      if (provider) state.checked = true;
+      setStatus("online", provider);
       refreshAfterTools();
     } catch (error) {
       if (task.owner !== taskOwner()) return;
@@ -1597,16 +1661,35 @@
       setOpen($("#agent-panel").hidden);
     });
     $("#agent-close").addEventListener("click", () => setOpen(false));
+    $("#agent-semantic")?.addEventListener("click", () => {
+      const retrieval = window.XiaoHeRetrieval;
+      if (!retrieval || state.busy) return;
+      const enable = !retrieval.isEnabled();
+      if (enable && !retrieval.local && !window.confirm(text("semanticConsent"))) return;
+      retrieval.setEnabled(enable);
+      updateSemanticButton();
+    });
     $("#agent-task-resume").addEventListener("click", resumePendingTask);
     $("#agent-task-end").addEventListener("click", endPendingTask);
+    const refreshOwner = () => {
+      const owner = taskOwner();
+      updateSemanticButton();
+      if (state.runningOwner && state.runningOwner !== owner) state.taskController?.abort();
+      if (state.historyOwner !== owner) {
+        state.historyOwner = owner;
+        state.messages = loadHistory();
+        if ($("#agent-status").dataset.status === "online") setStatus("online");
+        clearAttachment();
+        $("#agent-input").value = "";
+        renderHistory();
+        adoptStoredTask();
+      }
+    };
     window.addEventListener("storage", (event) => {
       if (event.key === TASK_STORAGE_KEY) adoptStoredTask();
+      if (!event.key || event.key === "hexin-active-workspace:v1") refreshOwner();
     });
-    window.addEventListener("hexin:auth-changed", () => {
-      const owner = taskOwner();
-      if (state.runningOwner && state.runningOwner !== owner) state.taskController?.abort();
-      if (state.pendingTask && state.pendingTask.owner !== owner) adoptStoredTask();
-    });
+    window.addEventListener("hexin:auth-changed", refreshOwner);
     $("#agent-clear").addEventListener("click", async () => {
       if (state.busy) return;
       const button = $("#agent-clear");
@@ -1628,6 +1711,8 @@
         else removeStoredTask(loadPendingTask());
         resetTaskProgress();
         state.messages = [];
+        if ($("#agent-status").dataset.status === "online") setStatus("online");
+        window.XiaoHeRetrieval?.reset?.();
         clearAttachment();
         saveHistory();
         renderHistory();
@@ -1674,7 +1759,7 @@
         $("#agent-form").requestSubmit();
       }
     });
-    document.querySelectorAll(".agent-quick-action").forEach((button) => {
+    document.querySelectorAll("[data-agent-prompt]").forEach((button) => {
       button.addEventListener("click", () => {
         const key = button.dataset.agentPrompt;
         const prompt = text(key);
@@ -1689,6 +1774,12 @@
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !$("#agent-panel").hidden) setOpen(false);
+    });
+    document.addEventListener("pointerdown", (event) => {
+      const panel = $("#agent-panel");
+      if (panel.hidden) return;
+      if (panel.contains(event.target) || launcher.contains(event.target)) return;
+      setOpen(false);
     });
     window.requestAnimationFrame(restoreLauncherPosition);
     window.addEventListener("resize", () => {

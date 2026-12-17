@@ -1235,7 +1235,45 @@
     initializeClient();
   }
 
+  // Only the first-party chat endpoint may receive the short-lived access token.
+  // The Worker independently checks the account. Local hints alone never grant access.
+  async function postTutorChat(url, owner, body, signal) {
+    const endpoint = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev/api/chat/stream";
+    if (url !== endpoint || !client || !activeUser || !activeOwnsPrivateLessons
+      || roleStatus !== "ready" || !owner || owner === "guest" || signal?.aborted) return null;
+    const sameOwner = () => activeUser?.id === owner && WORKSPACE?.currentOwner?.() === owner;
+    if (!sameOwner()) throw new Error("TASK_OWNER_CHANGED");
+    let timer;
+    let result;
+    try {
+      result = await Promise.race([
+        client.auth.getSession(),
+        new Promise((resolve) => { timer = window.setTimeout(() => resolve(null), 3000); })
+      ]);
+    } catch {
+      // A failed token refresh need not block the regular cloud chat.
+      result = null;
+    } finally {
+      window.clearTimeout(timer);
+    }
+    if (!sameOwner()) throw new Error("TASK_OWNER_CHANGED");
+    if (!result || result.error || signal?.aborted || !activeOwnsPrivateLessons || roleStatus !== "ready") return null;
+    const session = result.data?.session;
+    if (session?.user?.id !== owner) throw new Error("TASK_OWNER_CHANGED");
+    if (typeof session.access_token !== "string" || !/^[\w.-]+$/.test(session.access_token)
+      || (session.expires_at && session.expires_at * 1000 <= Date.now())) return null;
+    return fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      redirect: "error",
+      credentials: "omit",
+      body,
+      signal
+    });
+  }
+
   window.CloudAuth = Object.freeze({
+    postTutorChat,
     isConfigured: configured,
     isSignedIn: () => Boolean(activeUser),
     isAdmin: () => activeRole === "admin",
