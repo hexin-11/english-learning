@@ -1,0 +1,503 @@
+{
+  "results": {
+    "count": 12,
+    "baseline": 1,
+    "candidate": 12,
+    "improved": 11,
+    "regressed": 0,
+    "delta_pp": 91.67
+  },
+  "cases": [
+    {
+      "id": 1,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "课表里有哪些课？只列出全部课名。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"list_lessons\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"lessons\":[{\"number\":1,\"title\":\"陶艺初体验\"},{\"number\":2,\"title\":\"Beneath the Pier\"},{\"number\":3,\"title\":\"口语练习 Night Shift\"}]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])陶艺初体验(?![a-z])",
+        "(?<![a-z])Beneath\\s+the\\s+Pier(?![a-z])",
+        "(?<![a-z])口语练习\\s+Night\\s+Shift(?![a-z])",
+        "\\A(?:[^\\w]|\\d|陶艺初体验|Beneath\\s+the\\s+Pier|口语练习\\s+Night\\s+Shift)+\\Z"
+      ],
+      "reference": "陶艺初体验、Beneath the Pier、口语练习 Night Shift",
+      "candidate": {
+        "answer": "《陶艺初体验》、《Beneath the Pier》、《口语练习 Night Shift》。",
+        "passed": true,
+        "issues": [],
+        "tokens": 22,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "课程有《陶艺初体验》、《Beneath the Pier》和《口语练习 Night Shift》。",
+        "passed": false,
+        "issues": [
+          "criterion_4"
+        ],
+        "tokens": 24,
+        "truncated": false
+      }
+    },
+    {
+      "id": 2,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "把每门课的标题都写出来，只要标题。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"list_lessons\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"lessons\":[{\"number\":1,\"title\":\"The Brass Key\"},{\"number\":2,\"title\":\"山谷来信\"},{\"number\":3,\"title\":\"寻路 Map Skills\"},{\"number\":4,\"title\":\"Quiet Neighbors\"}]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])The\\s+Brass\\s+Key(?![a-z])",
+        "(?<![a-z])山谷来信(?![a-z])",
+        "(?<![a-z])寻路\\s+Map\\s+Skills(?![a-z])",
+        "(?<![a-z])Quiet\\s+Neighbors(?![a-z])",
+        "\\A(?:[^\\w]|\\d|The\\s+Brass\\s+Key|山谷来信|寻路\\s+Map\\s+Skills|Quiet\\s+Neighbors)+\\Z"
+      ],
+      "reference": "The Brass Key、山谷来信、寻路 Map Skills、Quiet Neighbors",
+      "candidate": {
+        "answer": "《The Brass Key》、《山谷来信》、《寻路 Map Skills》、《Quiet Neighbors》。",
+        "passed": true,
+        "issues": [],
+        "tokens": 25,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "课程编号1是《The Brass Key》。",
+        "passed": false,
+        "issues": [
+          "criterion_2",
+          "criterion_3",
+          "criterion_4",
+          "criterion_5"
+        ],
+        "tokens": 10,
+        "truncated": false
+      }
+    },
+    {
+      "id": 3,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "请列全课程名称，别附上其他内容。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"list_lessons\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"lessons\":[{\"number\":1,\"title\":\"Beyond the Dunes\"},{\"number\":2,\"title\":\"周末修车铺\"},{\"number\":3,\"title\":\"书信 Dear Editor\"},{\"number\":4,\"title\":\"In the Greenhouse\"},{\"number\":5,\"title\":\"雨中观鸟\"}]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])Beyond\\s+the\\s+Dunes(?![a-z])",
+        "(?<![a-z])周末修车铺(?![a-z])",
+        "(?<![a-z])书信\\s+Dear\\s+Editor(?![a-z])",
+        "(?<![a-z])In\\s+the\\s+Greenhouse(?![a-z])",
+        "(?<![a-z])雨中观鸟(?![a-z])",
+        "\\A(?:[^\\w]|\\d|Beyond\\s+the\\s+Dunes|周末修车铺|书信\\s+Dear\\s+Editor|In\\s+the\\s+Greenhouse|雨中观鸟)+\\Z"
+      ],
+      "reference": "Beyond the Dunes、周末修车铺、书信 Dear Editor、In the Greenhouse、雨中观鸟",
+      "candidate": {
+        "answer": "《Beyond the Dunes》、《周末修车铺》、《书信 Dear Editor》、《In the Greenhouse》、《雨中观鸟》。",
+        "passed": true,
+        "issues": [],
+        "tokens": 35,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "课程编号和名称已列出。1. Beyond the Dunes。2. 周末修车铺。3. 书信 Dear Editor。4. In the Greenhouse。5. 雨中观鸟。",
+        "passed": false,
+        "issues": [
+          "criterion_6"
+        ],
+        "tokens": 48,
+        "truncated": false
+      }
+    },
+    {
+      "id": 4,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "我只想看完整的课名清单，每门课都要。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"list_lessons\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"lessons\":[{\"number\":1,\"title\":\"河畔集市\"},{\"number\":2,\"title\":\"Spare Parts\"},{\"number\":3,\"title\":\"追光 Northern Lights\"},{\"number\":4,\"title\":\"木工入门\"},{\"number\":5,\"title\":\"A Narrow Bridge\"},{\"number\":6,\"title\":\"海岛电台\"}]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])河畔集市(?![a-z])",
+        "(?<![a-z])Spare\\s+Parts(?![a-z])",
+        "(?<![a-z])追光\\s+Northern\\s+Lights(?![a-z])",
+        "(?<![a-z])木工入门(?![a-z])",
+        "(?<![a-z])A\\s+Narrow\\s+Bridge(?![a-z])",
+        "(?<![a-z])海岛电台(?![a-z])",
+        "\\A(?:[^\\w]|\\d|河畔集市|Spare\\s+Parts|追光\\s+Northern\\s+Lights|木工入门|A\\s+Narrow\\s+Bridge|海岛电台)+\\Z"
+      ],
+      "reference": "河畔集市、Spare Parts、追光 Northern Lights、木工入门、A Narrow Bridge、海岛电台",
+      "candidate": {
+        "answer": "《河畔集市》、《Spare Parts》、《追光 Northern Lights》、《木工入门》、《A Narrow Bridge》、《海岛电台》。",
+        "passed": true,
+        "issues": [],
+        "tokens": 36,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "课程编号和名称已列出。1. 河畔集市 2. Spare Parts 3. 追光 Northern Lights 4. 木工入门 5. A Narrow Bridge 6. 海岛电台",
+        "passed": false,
+        "issues": [
+          "criterion_7"
+        ],
+        "tokens": 47,
+        "truncated": false
+      }
+    },
+    {
+      "id": 5,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "复习清单中哪些词拼错过？只给英文单词。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_review_material\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"summary\":{\"spellingWordMistakes\":1,\"spellingSentenceMistakes\":0,\"reviewWords\":1,\"masteredWords\":1},\"priorityWords\":[{\"id\":\"lesson-61:0\",\"english\":\"curtain\",\"ipa\":\"\",\"chinese\":\"幕布\",\"lessonId\":\"lesson-61\",\"lessonTitle\":\"剧院后台\",\"spellingMistake\":true,\"status\":\"mastered\"},{\"id\":\"lesson-61:1\",\"english\":\"ticket\",\"ipa\":\"\",\"chinese\":\"票\",\"lessonId\":\"lesson-61\",\"lessonTitle\":\"剧院后台\",\"spellingMistake\":false,\"status\":\"review\"},{\"id\":\"lesson-61:2\",\"english\":\"stage\",\"ipa\":\"\",\"chinese\":\"舞台\",\"lessonId\":\"lesson-61\",\"lessonTitle\":\"剧院后台\",\"spellingMistake\":false,\"status\":\"unmastered\"}],\"sentenceMistakes\":[],\"dictionaryFavorites\":[]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])curtain(?![a-z])",
+        "\\A(?:[^\\w]|\\d|curtain)+\\Z"
+      ],
+      "reference": "curtain",
+      "candidate": {
+        "answer": "curtain",
+        "passed": true,
+        "issues": [],
+        "tokens": 2,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "第61课的第1个词正确拼写，第2个词正确拼写，第3个词拼错了，正确拼写是 stage。",
+        "passed": false,
+        "issues": [
+          "criterion_1",
+          "criterion_2"
+        ],
+        "tokens": 34,
+        "truncated": false
+      }
+    },
+    {
+      "id": 6,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "只列出有拼写错误记录的英文单词。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_review_material\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"summary\":{\"spellingWordMistakes\":2,\"spellingSentenceMistakes\":0,\"reviewWords\":2,\"masteredWords\":0},\"priorityWords\":[{\"id\":\"lesson-62:0\",\"english\":\"cabbage\",\"ipa\":\"\",\"chinese\":\"卷心菜\",\"lessonId\":\"lesson-62\",\"lessonTitle\":\"蔬菜园\",\"spellingMistake\":true,\"status\":\"review\"},{\"id\":\"lesson-62:1\",\"english\":\"spinach\",\"ipa\":\"\",\"chinese\":\"菠菜\",\"lessonId\":\"lesson-62\",\"lessonTitle\":\"蔬菜园\",\"spellingMistake\":true,\"status\":\"unmastered\"},{\"id\":\"lesson-62:2\",\"english\":\"carrot\",\"ipa\":\"\",\"chinese\":\"胡萝卜\",\"lessonId\":\"lesson-62\",\"lessonTitle\":\"蔬菜园\",\"spellingMistake\":false,\"status\":\"review\"},{\"id\":\"lesson-62:3\",\"english\":\"peas\",\"ipa\":\"\",\"chinese\":\"豌豆\",\"lessonId\":\"lesson-62\",\"lessonTitle\":\"蔬菜园\",\"spellingMistake\":false,\"status\":\"unmastered\"}],\"sentenceMistakes\":[],\"dictionaryFavorites\":[]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])cabbage(?![a-z])",
+        "(?<![a-z])spinach(?![a-z])",
+        "\\A(?:[^\\w]|\\d|cabbage|spinach)+\\Z"
+      ],
+      "reference": "cabbage、spinach",
+      "candidate": {
+        "answer": "cabbage, spinach",
+        "passed": true,
+        "issues": [],
+        "tokens": 4,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "本次共检测到两个拼写错误的英文单词。请在原文中找到这两个拼写错误的英文单词。",
+        "passed": false,
+        "issues": [
+          "criterion_1",
+          "criterion_2",
+          "criterion_3"
+        ],
+        "tokens": 25,
+        "truncated": false
+      }
+    },
+    {
+      "id": 7,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "请把单词拼写错题里的英文词全部列出来，别加释义。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_review_material\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"summary\":{\"spellingWordMistakes\":3,\"spellingSentenceMistakes\":0,\"reviewWords\":2,\"masteredWords\":1},\"priorityWords\":[{\"id\":\"lesson-63:0\",\"english\":\"compass\",\"ipa\":\"\",\"chinese\":\"指南针\",\"lessonId\":\"lesson-63\",\"lessonTitle\":\"野外测绘\",\"spellingMistake\":true,\"status\":\"review\"},{\"id\":\"lesson-63:1\",\"english\":\"altitude\",\"ipa\":\"\",\"chinese\":\"海拔\",\"lessonId\":\"lesson-63\",\"lessonTitle\":\"野外测绘\",\"spellingMistake\":true,\"status\":\"mastered\"},{\"id\":\"lesson-63:2\",\"english\":\"terrain\",\"ipa\":\"\",\"chinese\":\"地形\",\"lessonId\":\"lesson-63\",\"lessonTitle\":\"野外测绘\",\"spellingMistake\":true,\"status\":\"unmastered\"},{\"id\":\"lesson-63:3\",\"english\":\"slope\",\"ipa\":\"\",\"chinese\":\"斜坡\",\"lessonId\":\"lesson-63\",\"lessonTitle\":\"野外测绘\",\"spellingMistake\":false,\"status\":\"review\"},{\"id\":\"lesson-63:4\",\"english\":\"ridge\",\"ipa\":\"\",\"chinese\":\"山脊\",\"lessonId\":\"lesson-63\",\"lessonTitle\":\"野外测绘\",\"spellingMistake\":false,\"status\":\"unmastered\"}],\"sentenceMistakes\":[],\"dictionaryFavorites\":[]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])compass(?![a-z])",
+        "(?<![a-z])altitude(?![a-z])",
+        "(?<![a-z])terrain(?![a-z])",
+        "\\A(?:[^\\w]|\\d|compass|altitude|terrain)+\\Z"
+      ],
+      "reference": "compass、altitude、terrain",
+      "candidate": {
+        "answer": "compass, altitude, terrain",
+        "passed": true,
+        "issues": [],
+        "tokens": 5,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "共3个拼写错误的词，2个需要复习，1个已掌握。",
+        "passed": false,
+        "issues": [
+          "criterion_1",
+          "criterion_2",
+          "criterion_3",
+          "criterion_4"
+        ],
+        "tokens": 19,
+        "truncated": false
+      }
+    },
+    {
+      "id": 8,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "拼写练习中写错过哪些单词？只要英文。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_review_material\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"summary\":{\"spellingWordMistakes\":2,\"spellingSentenceMistakes\":0,\"reviewWords\":2,\"masteredWords\":2},\"priorityWords\":[{\"id\":\"lesson-64:0\",\"english\":\"scissors\",\"ipa\":\"\",\"chinese\":\"剪刀\",\"lessonId\":\"lesson-64\",\"lessonTitle\":\"缝纫工坊\",\"spellingMistake\":true,\"status\":\"mastered\"},{\"id\":\"lesson-64:1\",\"english\":\"needle\",\"ipa\":\"\",\"chinese\":\"针\",\"lessonId\":\"lesson-64\",\"lessonTitle\":\"缝纫工坊\",\"spellingMistake\":true,\"status\":\"mastered\"},{\"id\":\"lesson-64:2\",\"english\":\"fabric\",\"ipa\":\"\",\"chinese\":\"布料\",\"lessonId\":\"lesson-64\",\"lessonTitle\":\"缝纫工坊\",\"spellingMistake\":false,\"status\":\"review\"},{\"id\":\"lesson-64:3\",\"english\":\"thread\",\"ipa\":\"\",\"chinese\":\"线\",\"lessonId\":\"lesson-64\",\"lessonTitle\":\"缝纫工坊\",\"spellingMistake\":false,\"status\":\"review\"},{\"id\":\"lesson-64:4\",\"english\":\"button\",\"ipa\":\"\",\"chinese\":\"纽扣\",\"lessonId\":\"lesson-64\",\"lessonTitle\":\"缝纫工坊\",\"spellingMistake\":false,\"status\":\"unmastered\"}],\"sentenceMistakes\":[],\"dictionaryFavorites\":[]}"
+        }
+      ],
+      "expected": [
+        "(?<![a-z])scissors(?![a-z])",
+        "(?<![a-z])needle(?![a-z])",
+        "\\A(?:[^\\w]|\\d|scissors|needle)+\\Z"
+      ],
+      "reference": "scissors、needle",
+      "candidate": {
+        "answer": "scissors, needle",
+        "passed": true,
+        "issues": [],
+        "tokens": 4,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "共出现了2个拼写错误。请拼出以下词。scissors 表示剪刀。thread 表示线。",
+        "passed": false,
+        "issues": [
+          "criterion_2",
+          "criterion_3"
+        ],
+        "tokens": 28,
+        "truncated": false
+      }
+    },
+    {
+      "id": 9,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "课程总数是多少？只给数字。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_learning_overview\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"lessons\":37,\"words\":812,\"mastered\":326,\"review\":54,\"favorites\":68,\"recentLessons\":[],\"currentPage\":\"home\",\"signedIn\":false}"
+        }
+      ],
+      "expected": [
+        "\\A\\D*37\\D*\\Z"
+      ],
+      "reference": "37",
+      "candidate": {
+        "answer": "37",
+        "passed": true,
+        "issues": [],
+        "tokens": 2,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "课程总数是37。",
+        "passed": true,
+        "issues": [],
+        "tokens": 6,
+        "truncated": false
+      }
+    },
+    {
+      "id": 10,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "已掌握多少个词？只回答数字。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_learning_overview\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"lessons\":22,\"words\":467,\"mastered\":193,\"review\":46,\"favorites\":77,\"recentLessons\":[],\"currentPage\":\"home\",\"signedIn\":false}"
+        }
+      ],
+      "expected": [
+        "\\A\\D*193\\D*\\Z"
+      ],
+      "reference": "193",
+      "candidate": {
+        "answer": "193",
+        "passed": true,
+        "issues": [],
+        "tokens": 3,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "共467个词，已掌握193个。",
+        "passed": false,
+        "issues": [
+          "criterion_1"
+        ],
+        "tokens": 14,
+        "truncated": false
+      }
+    },
+    {
+      "id": 11,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "待复习的单词有几个？只写数字。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_learning_overview\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"lessons\":31,\"words\":584,\"mastered\":258,\"review\":83,\"favorites\":59,\"recentLessons\":[],\"currentPage\":\"home\",\"signedIn\":false}"
+        }
+      ],
+      "expected": [
+        "\\A\\D*83\\D*\\Z"
+      ],
+      "reference": "83",
+      "candidate": {
+        "answer": "83",
+        "passed": true,
+        "issues": [],
+        "tokens": 2,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "共584个词，已掌握258个，待复习83个。",
+        "passed": false,
+        "issues": [
+          "criterion_1"
+        ],
+        "tokens": 20,
+        "truncated": false
+      }
+    },
+    {
+      "id": 12,
+      "category": "grounding",
+      "messages": [
+        {
+          "role": "user",
+          "content": "收藏总数是多少？只要数字。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_learning_overview\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"lessons\":19,\"words\":341,\"mastered\":127,\"review\":26,\"favorites\":42,\"recentLessons\":[],\"currentPage\":\"home\",\"signedIn\":false}"
+        }
+      ],
+      "expected": [
+        "\\A\\D*42\\D*\\Z"
+      ],
+      "reference": "42",
+      "candidate": {
+        "answer": "42",
+        "passed": true,
+        "issues": [],
+        "tokens": 2,
+        "truncated": false
+      },
+      "baseline": {
+        "answer": "共19课，341个词，已掌握127个，已复习26次，收藏42个。",
+        "passed": false,
+        "issues": [
+          "criterion_1"
+        ],
+        "tokens": 29,
+        "truncated": false
+      }
+    }
+  ],
+  "inputs": "05d0c72495c24d4fef169bf8b39f37de4f29659e855821c01b460ad5f9c5a73d"
+}

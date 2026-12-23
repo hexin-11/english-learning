@@ -6,10 +6,45 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const ROOT = path.resolve(__dirname, "..");
+const checkpoint = (name) => path.join(ROOT, "training", "checkpoints", name, "adapter_model.safetensors");
+const LARGE_ADAPTER = checkpoint("qwen7b_r4");
+const DUAL_TEACHERS = new Map([
+  ["dual", { adapter: LARGE_ADAPTER, args: [] }],
+  ["dual-r6", { adapter: checkpoint("qwen7b_r6"), args: ["--refined"] }],
+  ["dual-r7", { adapter: checkpoint("qwen7b_r7"), args: ["--retained"] }]
+]);
 const READ_TOOLS = new Set(["get_learning_overview", "list_lessons", "get_lesson_detail",
   "search_course", "lookup_dictionary_word", "get_review_material"]);
 
-// One model per process, loaded on demand. No shell interpolation, inherited API
+// Only the host can select a profile. Never take a script or checkpoint path from a request.
+function tutorProfile(env = process.env) {
+  const teacher = DUAL_TEACHERS.get(env.XIAOHE_TUTOR_MODEL);
+  if (teacher) {
+    return {
+      model: "Qwen2-VL-2B+7B-Instruct+xiaohe-lora",
+      args: ["training/xiaohe_dual.py", "serve", ...teacher.args],
+      adapters: [checkpoint("grammar_r3"), teacher.adapter]
+    };
+  }
+  if (env.XIAOHE_TUTOR_MODEL === "7b") {
+    return {
+      model: "Qwen2-VL-7B-Instruct+xiaohe-lora",
+      args: ["training/xiaohe_7b.py", "serve"],
+      adapter: LARGE_ADAPTER
+    };
+  }
+  return {
+    model: "Qwen2-VL-2B-Instruct+xiaohe-lora",
+    args: ["training/xiaohe_lora.py", "serve"],
+    adapter: path.join(ROOT, "training", "adapter", "adapter_model.safetensors")
+  };
+}
+
+function hasTutorAdapters(profile, exists = fs.existsSync) {
+  return (profile.adapters ?? [profile.adapter]).every((file) => exists(file));
+}
+
+// One process per service, loaded on demand. No shell interpolation, inherited API
 // credentials or user-visible model logs. Idle sessions release CPU/GPU memory.
 function pythonService(args) {
   let child;
@@ -141,4 +176,4 @@ async function tutorReply(service, tools, body, task, timeout) {
   return { provider: "local-qwen", model: result.model, reply: checkedReply(task, result), toolCalls };
 }
 
-module.exports = { pythonService, eligible, tutorReply };
+module.exports = { tutorProfile, hasTutorAdapters, pythonService, eligible, tutorReply };

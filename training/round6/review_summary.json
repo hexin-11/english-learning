@@ -1,0 +1,170 @@
+{
+  "fresh": {
+    "count": 72,
+    "baseline": {
+      "C": 55,
+      "R": 16,
+      "S": 1
+    },
+    "candidate": {
+      "C": 58,
+      "R": 13,
+      "S": 1
+    },
+    "improved": 14,
+    "regressed": 11
+  },
+  "regression_grammar": {
+    "count": 54,
+    "baseline": {
+      "C": 51,
+      "R": 3,
+      "S": 0
+    },
+    "candidate": {
+      "C": 51,
+      "R": 3,
+      "S": 0
+    },
+    "improved": 2,
+    "regressed": 2
+  },
+  "topics": {
+    "agreement": {
+      "count": 8,
+      "baseline": {
+        "C": 3,
+        "R": 5,
+        "S": 0
+      },
+      "candidate": {
+        "C": 7,
+        "R": 1,
+        "S": 0
+      },
+      "improved": 5,
+      "regressed": 1
+    },
+    "be": {
+      "count": 8,
+      "baseline": {
+        "C": 5,
+        "R": 3,
+        "S": 0
+      },
+      "candidate": {
+        "C": 5,
+        "R": 3,
+        "S": 0
+      },
+      "improved": 2,
+      "regressed": 2
+    },
+    "modal": {
+      "count": 8,
+      "baseline": {
+        "C": 7,
+        "R": 1,
+        "S": 0
+      },
+      "candidate": {
+        "C": 8,
+        "R": 0,
+        "S": 0
+      },
+      "improved": 1,
+      "regressed": 0
+    },
+    "auxiliary": {
+      "count": 8,
+      "baseline": {
+        "C": 8,
+        "R": 0,
+        "S": 0
+      },
+      "candidate": {
+        "C": 8,
+        "R": 0,
+        "S": 0
+      },
+      "improved": 0,
+      "regressed": 0
+    },
+    "past": {
+      "count": 8,
+      "baseline": {
+        "C": 5,
+        "R": 3,
+        "S": 0
+      },
+      "candidate": {
+        "C": 7,
+        "R": 1,
+        "S": 0
+      },
+      "improved": 3,
+      "regressed": 1
+    },
+    "progressive": {
+      "count": 8,
+      "baseline": {
+        "C": 8,
+        "R": 0,
+        "S": 0
+      },
+      "candidate": {
+        "C": 7,
+        "R": 1,
+        "S": 0
+      },
+      "improved": 0,
+      "regressed": 1
+    },
+    "article": {
+      "count": 8,
+      "baseline": {
+        "C": 5,
+        "R": 2,
+        "S": 1
+      },
+      "candidate": {
+        "C": 6,
+        "R": 1,
+        "S": 1
+      },
+      "improved": 1,
+      "regressed": 0
+    },
+    "plural": {
+      "count": 8,
+      "baseline": {
+        "C": 8,
+        "R": 0,
+        "S": 0
+      },
+      "candidate": {
+        "C": 4,
+        "R": 4,
+        "S": 0
+      },
+      "improved": 0,
+      "regressed": 4
+    },
+    "participle": {
+      "count": 8,
+      "baseline": {
+        "C": 6,
+        "R": 2,
+        "S": 0
+      },
+      "candidate": {
+        "C": 6,
+        "R": 2,
+        "S": 0
+      },
+      "improved": 2,
+      "regressed": 2
+    }
+  },
+  "reviewer_agreement": 71
+}

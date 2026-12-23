@@ -1,0 +1,61 @@
+{
+  "model": "Qwen/Qwen2-VL-7B-Instruct",
+  "revision": "eed13092ef92e448dd6875b2a00151bd3f7db0ac",
+  "rank": 8,
+  "alpha": 16,
+  "last_layers": 12,
+  "targets": [
+    "q_proj",
+    "v_proj",
+    "o_proj"
+  ],
+  "quantization": "nf4",
+  "double_quant": true,
+  "compute_dtype": "bfloat16",
+  "data_sha256": "93687ebc9dd82d3bb172cbcb7fd3d3f1b19966a49f0b0dff849c58df46380735",
+  "validation_sha256": "591077b86207f733c000e5911101f83ac36d8efb6bfabc66b77b31557f4713da",
+  "teacher_validation_sha256": "40472e714fbf50f5d819980c1d0073b78f057d775f217afd1c2481bbc68375bd",
+  "teacher_validation_examples": 54,
+  "initial_adapter_sha256": "153fcb978f942845c63e48b2fe7562b009a7e8f2240c247bb934097d37c399c6",
+  "selector_sha256": "057c52439594d796e56a52e6a8b755232eb98e9f604bbdaef0c090c199ce133a",
+  "source_data_sha256": "9462340f62f7e4dffa76035665862e8ba1f0418f897673f12282ef7a3bffa822",
+  "pre_r6_replay": 844,
+  "r6_replay": 440,
+  "r6_grounding": 200,
+  "r6_grammar": 240,
+  "new_examples": 316,
+  "new_topics": {
+    "negation": 72,
+    "translation": 64,
+    "past": 24,
+    "article": 24,
+    "participle": 32,
+    "plural": 36,
+    "be": 40,
+    "progressive": 24
+  },
+  "seed": 707,
+  "batch_size": 4,
+  "optimizer": "AdamW (fresh state)",
+  "max_learning_rate": 3.5e-05,
+  "anchor_coefficient": 0.006,
+  "schedule": "20-step warmup, cosine decay to 15%",
+  "gradient_checkpointing": true,
+  "bitsandbytes": "0.45.5",
+  "examples": 1600,
+  "validation_examples": 80,
+  "trainable_parameters": 1769472,
+  "initial_teacher_loss": 0.9158,
+  "initial_adapter_validation_loss": 0.64174,
+  "epochs": [
+    {
+      "epoch": 1,
+      "updates": 400,
+      "mean_batch_loss": 0.2697,
+      "validation_loss": 0.59512
+    }
+  ],
+  "final_teacher_loss": 0.83948,
+  "peak_vram_bytes": 6327743488,
+  "candidate_sha256": "4e0724c2d58ad97decf6cd4438c71db85f98fc7c2c1537b38ffd3259dfa07984"
+}

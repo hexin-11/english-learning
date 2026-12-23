@@ -1,0 +1,113 @@
+{
+  "inputs": {
+    "data_sha256": "3843fcb2233e76954cdc6c0fe034fc1956e8178bbcd5ede01cbb9eee49140747",
+    "validation_sha256": "591077b86207f733c000e5911101f83ac36d8efb6bfabc66b77b31557f4713da",
+    "regression_sha256": "78970549490cf2ef37c0f493e09be837e02a9496a72b66b35fe12cc3904b142e",
+    "fresh_sha256": "719b04bc9a80542708d31186519939862a9aad6009fa561274a8b91b2e6217f4",
+    "small": "057c52439594d796e56a52e6a8b755232eb98e9f604bbdaef0c090c199ce133a",
+    "large": "3171f6ab846fb9e1f0c9ae4c59b5843a7710995a9e15bc1c3106e16f53945159",
+    "teacher_r6": "153fcb978f942845c63e48b2fe7562b009a7e8f2240c247bb934097d37c399c6",
+    "training_r6": "9462340f62f7e4dffa76035665862e8ba1f0418f897673f12282ef7a3bffa822",
+    "reference": {
+      "fresh": "c5988c9ebf8a548189faed044c1013b71e70ecb6b47840f276a290db58a11eb2",
+      "regression": "4b1a7c05039254adbe0ba69bdba8719b1357bd5a0a3099afda37d4744c2d2d6a"
+    },
+    "teacher_r7": "4e0724c2d58ad97decf6cd4438c71db85f98fc7c2c1537b38ffd3259dfa07984",
+    "training_r7": "93687ebc9dd82d3bb172cbcb7fd3d3f1b19966a49f0b0dff849c58df46380735"
+  },
+  "model": "Qwen2-VL-2B+7B-Instruct+xiaohe-lora",
+  "batch": 12,
+  "max_tokens": 112,
+  "decoding": "greedy",
+  "regression": {
+    "grammar": {
+      "count": 54,
+      "baseline": 52,
+      "candidate": 54,
+      "improved": 2,
+      "regressed": 0,
+      "delta_pp": 3.7
+    },
+    "grounding": {
+      "count": 30,
+      "baseline": 29,
+      "candidate": 29,
+      "improved": 0,
+      "regressed": 0,
+      "delta_pp": 0.0
+    },
+    "memory": {
+      "count": 30,
+      "baseline": 30,
+      "candidate": 30,
+      "improved": 0,
+      "regressed": 0,
+      "delta_pp": 0.0
+    },
+    "negation": {
+      "count": 26,
+      "baseline": 21,
+      "candidate": 23,
+      "improved": 2,
+      "regressed": 0,
+      "delta_pp": 7.69
+    },
+    "teaching": {
+      "count": 30,
+      "baseline": 27,
+      "candidate": 25,
+      "improved": 0,
+      "regressed": 2,
+      "delta_pp": -6.67
+    },
+    "tool": {
+      "count": 90,
+      "baseline": 83,
+      "candidate": 83,
+      "improved": 0,
+      "regressed": 0,
+      "delta_pp": 0.0
+    },
+    "translation": {
+      "count": 40,
+      "baseline": 38,
+      "candidate": 39,
+      "improved": 1,
+      "regressed": 0,
+      "delta_pp": 2.5
+    },
+    "all": {
+      "count": 300,
+      "baseline": 280,
+      "candidate": 283,
+      "improved": 5,
+      "regressed": 2,
+      "delta_pp": 1.0
+    }
+  },
+  "fresh_sentence_hits": {
+    "baseline": 71,
+    "candidate": 71
+  },
+  "routes": {
+    "fresh": {
+      "teacher": 36,
+      "direct": 36
+    },
+    "regression": {
+      "tool": 89,
+      "rejected": 2,
+      "teacher": 118,
+      "direct": 91
+    }
+  },
+  "outputs": {
+    "fresh": "f2ffe5d17d6190ea4df46be75bed6abb48956ce662c23bc7d17309b83e496e43",
+    "regression": "ce67b881981a9e09ed1dfc733113539a8ae751314e47ff445e61aaf89b60ee97"
+  },
+  "batch_seconds_including_load": {
+    "selector": 24.25,
+    "teacher": 132.44
+  },
+  "peak_allocated_bytes": 6064279552
+}

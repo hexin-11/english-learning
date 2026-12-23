@@ -50,13 +50,13 @@ class LoRA(nn.Module):
         return self.base(inputs) + (delta * (ALPHA / RANK)).to(inputs.dtype)
 
 
-def load():
+def load(*, device="cuda:0"):
     torch.manual_seed(SEED)
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError("This training environment requires a CUDA device supporting BF16.")
     tokenizer = AutoTokenizer.from_pretrained(BASE, revision=REVISION, local_files_only=True)
     model = Qwen2VLForConditionalGeneration.from_pretrained(
-        BASE, revision=REVISION, local_files_only=True, torch_dtype=torch.bfloat16, device_map={"": "cuda:0"},
+        BASE, revision=REVISION, local_files_only=True, torch_dtype=torch.bfloat16, device_map={"": device},
     )
     model.requires_grad_(False)
     for layer in model.model.layers[-LAYERS:]:
@@ -74,22 +74,23 @@ def parameters(model):
 
 def config(model):
     return {
-        "model": BASE, "revision": model.config._commit_hash,
+        "model": getattr(model, "tutor_base", BASE), "revision": model.config._commit_hash,
         "rank": RANK, "alpha": ALPHA, "last_layers": LAYERS, "targets": list(TARGETS),
+        **getattr(model, "tutor_quantization", {}),
     }
 
 
-def save(model):
-    ADAPTER.mkdir(exist_ok=True)
+def save(model, directory=ADAPTER):
+    directory.mkdir(parents=True, exist_ok=True)
     weights = {k: v.detach().cpu().contiguous() for k, v in parameters(model).items()}
-    save_file(weights, ADAPTER / "adapter_model.safetensors")
-    (ADAPTER / "config.json").write_text(compact(config(model)), encoding="utf-8")
+    save_file(weights, directory / "adapter_model.safetensors")
+    (directory / "config.json").write_text(compact(config(model)), encoding="utf-8")
 
 
-def restore(model):
-    if json.loads((ADAPTER / "config.json").read_text(encoding="utf-8")) != config(model):
+def restore(model, directory=ADAPTER):
+    if json.loads((directory / "config.json").read_text(encoding="utf-8")) != config(model):
         raise RuntimeError("Incorrect base revision or adapter configuration.")
-    weights = load_file(ADAPTER / "adapter_model.safetensors")
+    weights = load_file(directory / "adapter_model.safetensors")
     params = parameters(model)
     if weights.keys() != params.keys():
         raise RuntimeError("Incorrect set of adapter parameters.")
@@ -136,24 +137,28 @@ def validation_loss(tokenizer, model, data):
     return round(total / count, 5)
 
 
-def train(tokenizer, model):
-    train_data = prepare(tokenizer, training_examples())
-    val_data = prepare(tokenizer, (pair for _, pair, _ in validation_examples()))
+def train(tokenizer, model, *, training=None, validation=None, directory=ADAPTER,
+          report=ROOT / "training.json", lr=LR, metadata=None, epochs=EPOCHS):
+    train_data = prepare(tokenizer, training_examples() if training is None else training)
+    if validation is None:
+        validation = (pair for _, pair, _ in validation_examples())
+    val_data = prepare(tokenizer, validation)
     assert not {tuple(x) for x, _ in train_data}.intersection(tuple(x) for x, _ in val_data)
     params = list(parameters(model).values())
-    optimizer = torch.optim.AdamW(params, lr=LR)
+    optimizer = torch.optim.AdamW(params, lr=lr)
     rng = random.Random(SEED)
     info = {
-        **config(model), "seed": SEED, "batch_size": BATCH_SIZE, "learning_rate": LR,
+        **config(model), "seed": SEED, "batch_size": BATCH_SIZE, "learning_rate": lr,
         "examples": len(train_data), "validation_examples": len(val_data),
         "trainable_parameters": sum(t.numel() for t in params),
         "data_sha256": hashlib.sha256((ROOT / "examples.py").read_bytes()).hexdigest(),
         "base_validation_loss": validation_loss(tokenizer, model, val_data), "epochs": [],
+        **(metadata or {}),
     }
     log(compact(info))
     best = float("inf")
     started = time.monotonic()
-    for epoch in range(1, EPOCHS + 1):
+    for epoch in range(1, epochs + 1):
         rng.shuffle(train_data)
         total = 0
         for i, batch in enumerate(batches(train_data), 1):
@@ -170,9 +175,11 @@ def train(tokenizer, model):
         log(compact(info["epochs"][-1]), "peak VRAM MB", torch.cuda.max_memory_allocated() // 1000000)
         if score < best:
             best = score
-            save(model)
+            save(model, directory)
             info["best_epoch"] = epoch
-        (ROOT / "training.json").write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        info["peak_vram_bytes"] = torch.cuda.max_memory_allocated()
+        report.write_text(json.dumps(info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return info
 
 
 def read_tools(tools):
@@ -213,8 +220,8 @@ def parse_call(text, names):
 
 
 @torch.inference_mode()
-def infer(tokenizer, model, request):
-    result = {"id": request.get("id"), "model": MODEL_NAME}
+def infer(tokenizer, model, request, *, stop_factory=None):
+    result = {"id": request.get("id"), "model": getattr(model, "tutor_name", MODEL_NAME)}
     raw = request.get("messages")
     maximum = request.get("maxTokens", 384)
     if not isinstance(raw, list) or not raw or type(maximum) is not int or maximum <= 0:
@@ -234,9 +241,10 @@ def infer(tokenizer, model, request):
     if len(prefix) > 4096:
         return {**result, "error": "CONTEXT_LIMIT"}
     ids = torch.tensor([prefix], device="cuda")
+    options = {"stopping_criteria": stop_factory(tokenizer, len(prefix))} if stop_factory else {}
     output = model.generate(input_ids=ids, attention_mask=torch.ones_like(ids),
                             pad_token_id=tokenizer.pad_token_id, use_cache=True,
-                            max_new_tokens=min(maximum, 512), do_sample=False)
+                            max_new_tokens=min(maximum, 512), do_sample=False, **options)
     generated = output[0, len(prefix):]
     answer = tokenizer.decode(generated, skip_special_tokens=True).strip()
     if not answer:
@@ -252,7 +260,7 @@ def infer(tokenizer, model, request):
             "usage": {"inputTokens": len(prefix), "outputTokens": len(generated)}}
 
 
-def serve(tokenizer, model):
+def serve(tokenizer, model, *, handler=None):
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     for line in sys.stdin:
@@ -261,7 +269,7 @@ def serve(tokenizer, model):
             request = json.loads(line)
             if not isinstance(request, dict):
                 raise ValueError("INVALID_REQUEST")
-            result = infer(tokenizer, model, request)
+            result = (handler or infer)(tokenizer, model, request)
         except Exception as error:
             # Do not include raw requests, model outputs or exception details in logs.
             code = "INVALID_REQUEST" if isinstance(error, ValueError) else "LOCAL_INFERENCE_FAILED"

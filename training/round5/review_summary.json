@@ -1,0 +1,124 @@
+{
+  "fresh": {
+    "count": 72,
+    "small": 34,
+    "baseline": 53,
+    "candidate": 55,
+    "reason_failed": 16,
+    "sentence_failed": 1,
+    "gains": [
+      11,
+      13
+    ],
+    "losses": []
+  },
+  "regression_grammar": {
+    "count": 54,
+    "small": 43,
+    "baseline": 50,
+    "candidate": 51,
+    "reason_failed": 3,
+    "sentence_failed": 0,
+    "gains": [
+      138
+    ],
+    "losses": []
+  },
+  "topics": {
+    "agreement": {
+      "count": 8,
+      "small": 2,
+      "baseline": 3,
+      "candidate": 3,
+      "reason_failed": 5,
+      "sentence_failed": 0,
+      "gains": [],
+      "losses": []
+    },
+    "be": {
+      "count": 8,
+      "small": 0,
+      "baseline": 3,
+      "candidate": 5,
+      "reason_failed": 3,
+      "sentence_failed": 0,
+      "gains": [
+        11,
+        13
+      ],
+      "losses": []
+    },
+    "modal": {
+      "count": 8,
+      "small": 1,
+      "baseline": 7,
+      "candidate": 7,
+      "reason_failed": 1,
+      "sentence_failed": 0,
+      "gains": [],
+      "losses": []
+    },
+    "auxiliary": {
+      "count": 8,
+      "small": 5,
+      "baseline": 8,
+      "candidate": 8,
+      "reason_failed": 0,
+      "sentence_failed": 0,
+      "gains": [],
+      "losses": []
+    },
+    "past": {
+      "count": 8,
+      "small": 6,
+      "baseline": 5,
+      "candidate": 5,
+      "reason_failed": 3,
+      "sentence_failed": 0,
+      "gains": [],
+      "losses": []
+    },
+    "progressive": {
+      "count": 8,
+      "small": 4,
+      "baseline": 8,
+      "candidate": 8,
+      "reason_failed": 0,
+      "sentence_failed": 0,
+      "gains": [],
+      "losses": []
+    },
+    "article": {
+      "count": 8,
+      "small": 5,
+      "baseline": 5,
+      "candidate": 5,
+      "reason_failed": 2,
+      "sentence_failed": 1,
+      "gains": [],
+      "losses": []
+    },
+    "plural": {
+      "count": 8,
+      "small": 5,
+      "baseline": 8,
+      "candidate": 8,
+      "reason_failed": 0,
+      "sentence_failed": 0,
+      "gains": [],
+      "losses": []
+    },
+    "participle": {
+      "count": 8,
+      "small": 6,
+      "baseline": 6,
+      "candidate": 6,
+      "reason_failed": 2,
+      "sentence_failed": 0,
+      "gains": [],
+      "losses": []
+    }
+  },
+  "warm_switch_median_seconds": 0.852,
+  "switch_count": 12
+}

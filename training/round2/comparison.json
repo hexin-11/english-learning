@@ -1,0 +1,162 @@
+{
+  "model": "Qwen/Qwen2-VL-2B-Instruct",
+  "model_revision": "895c3a49bc3fa70a340399125c650a463535e71c",
+  "train_sha256": "ed70c91284a641563f3f4dffd2d0883f244e22d780fb1dfb234757a4c215a7d6",
+  "holdout_sha256": "78970549490cf2ef37c0f493e09be837e02a9496a72b66b35fe12cc3904b142e",
+  "baseline_sha256": "f2b352a2f91efb1864cb1d3d412c4c14cfc32719e25c2b0cdf12638bb0ee29b5",
+  "candidate_sha256": "16d52199d21a6dbb4f0ccda393643a3fd5cb7393fb3657ff98a779043cb19fab",
+  "batch_size": 12,
+  "new_token_limit": 112,
+  "decoding": "greedy",
+  "test": {
+    "grammar": {
+      "count": 54,
+      "base": 0,
+      "baseline": 10,
+      "candidate": 26,
+      "improved": 18,
+      "regressed": 2,
+      "delta_pp": 29.63
+    },
+    "grounding": {
+      "count": 30,
+      "base": 12,
+      "baseline": 27,
+      "candidate": 28,
+      "improved": 1,
+      "regressed": 0,
+      "delta_pp": 3.33
+    },
+    "memory": {
+      "count": 30,
+      "base": 16,
+      "baseline": 23,
+      "candidate": 23,
+      "improved": 3,
+      "regressed": 3,
+      "delta_pp": 0.0
+    },
+    "negation": {
+      "count": 26,
+      "base": 0,
+      "baseline": 21,
+      "candidate": 22,
+      "improved": 1,
+      "regressed": 0,
+      "delta_pp": 3.85
+    },
+    "teaching": {
+      "count": 30,
+      "base": 14,
+      "baseline": 19,
+      "candidate": 19,
+      "improved": 4,
+      "regressed": 4,
+      "delta_pp": 0.0
+    },
+    "tool": {
+      "count": 90,
+      "base": 34,
+      "baseline": 57,
+      "candidate": 73,
+      "improved": 20,
+      "regressed": 4,
+      "delta_pp": 17.78
+    },
+    "translation": {
+      "count": 40,
+      "base": 24,
+      "baseline": 37,
+      "candidate": 37,
+      "improved": 1,
+      "regressed": 1,
+      "delta_pp": 0.0
+    },
+    "all": {
+      "count": 300,
+      "base": 100,
+      "baseline": 194,
+      "candidate": 228,
+      "improved": 48,
+      "regressed": 14,
+      "delta_pp": 11.33
+    }
+  },
+  "issues": {
+    "base": {
+      "wrong_tool": 50,
+      "wrong_arguments": 6,
+      "unexpected_call": 93,
+      "criterion_2": 75,
+      "criterion_1": 106,
+      "criterion_3": 2,
+      "length_limit": 6,
+      "repetition": 3
+    },
+    "baseline": {
+      "wrong_tool": 30,
+      "wrong_arguments": 3,
+      "criterion_2": 47,
+      "criterion_1": 31,
+      "length_limit": 17,
+      "criterion_3": 1,
+      "repetition": 9,
+      "unexpected_call": 6
+    },
+    "candidate": {
+      "wrong_tool": 11,
+      "wrong_arguments": 6,
+      "criterion_1": 25,
+      "criterion_2": 39,
+      "repetition": 1,
+      "unexpected_call": 1
+    }
+  },
+  "legacy22": {
+    "grounding": {
+      "count": 2,
+      "base": 1,
+      "baseline": 2,
+      "candidate": 2,
+      "improved": 0,
+      "regressed": 0,
+      "delta_pp": 0.0
+    },
+    "negation": {
+      "count": 4,
+      "base": 0,
+      "baseline": 4,
+      "candidate": 4,
+      "improved": 0,
+      "regressed": 0,
+      "delta_pp": 0.0
+    },
+    "teaching": {
+      "count": 6,
+      "base": 1,
+      "baseline": 4,
+      "candidate": 6,
+      "improved": 2,
+      "regressed": 0,
+      "delta_pp": 33.33
+    },
+    "tool": {
+      "count": 10,
+      "base": 5,
+      "baseline": 7,
+      "candidate": 8,
+      "improved": 1,
+      "regressed": 0,
+      "delta_pp": 10.0
+    },
+    "all": {
+      "count": 22,
+      "base": 7,
+      "baseline": 17,
+      "candidate": 20,
+      "improved": 3,
+      "regressed": 0,
+      "delta_pp": 13.64
+    }
+  }
+}

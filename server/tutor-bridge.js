@@ -5,7 +5,7 @@ const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
 const WebSocket = require("ws");
-const { eligible, pythonService, tutorReply } = require("./local-tutor");
+const { eligible, tutorProfile, hasTutorAdapters, pythonService, tutorReply } = require("./local-tutor");
 
 const ENDPOINT = "wss://xiaohe-english-agent-hexin11.hexin20021111.workers.dev/api/tutor/connect";
 const MAX_BYTES = 512 * 1024;
@@ -31,11 +31,15 @@ function validRequest({ task, body, timeout }) {
 // The relay can submit text for the tutor only. It cannot choose an endpoint,
 // a process, a file or an operation to execute on the computer.
 async function startBridge(config, {
-  Socket = WebSocket, timers = globalThis,
-  service = pythonService(["training/xiaohe_lora.py", "serve"])
+  Socket = WebSocket, timers = globalThis, service
 } = {}) {
   const secret = /^TUTOR_RELAY_SECRET=([0-9A-Fa-f]{64})(?:\r?\n)?$/.exec(config)?.[1];
   if (!secret) throw new Error("INVALID_BRIDGE_KEY");
+  if (!service) {
+    const profile = tutorProfile();
+    if (profile.adapters && !hasTutorAdapters(profile)) throw new Error("LOCAL_MODEL_UNAVAILABLE");
+    service = pythonService(profile.args);
+  }
   const tools = await import("../worker/src/tools.mjs");
   let current;
   let timer;

@@ -1,0 +1,48 @@
+{
+  "model": "Qwen/Qwen2-VL-2B-Instruct",
+  "revision": "895c3a49bc3fa70a340399125c650a463535e71c",
+  "rank": 8,
+  "alpha": 16,
+  "last_layers": 12,
+  "targets": [
+    "q_proj",
+    "v_proj",
+    "o_proj"
+  ],
+  "seed": 42,
+  "batch_size": 4,
+  "learning_rate": 0.0001,
+  "examples": 2742,
+  "validation_examples": 80,
+  "trainable_parameters": 761856,
+  "data_sha256": "3843fcb2233e76954cdc6c0fe034fc1956e8178bbcd5ede01cbb9eee49140747",
+  "epochs": [
+    {
+      "epoch": 1,
+      "mean_batch_loss": 0.33557,
+      "validation_loss": 0.82867
+    }
+  ],
+  "validation_sha256": "591077b86207f733c000e5911101f83ac36d8efb6bfabc66b77b31557f4713da",
+  "regression_sha256": "78970549490cf2ef37c0f493e09be837e02a9496a72b66b35fe12cc3904b142e",
+  "fresh_sha256": "719b04bc9a80542708d31186519939862a9aad6009fa561274a8b91b2e6217f4",
+  "initial_adapter_sha256": "16d52199d21a6dbb4f0ccda393643a3fd5cb7393fb3657ff98a779043cb19fab",
+  "added": {
+    "be": 96,
+    "already_correct": 92,
+    "agreement": 273,
+    "modal": 60,
+    "auxiliary": 178,
+    "progressive": 116,
+    "past": 116,
+    "participle": 71,
+    "article": 120,
+    "plural": 120
+  },
+  "replay_examples": 1500,
+  "rephrased_replay": 120,
+  "best_epoch": 1,
+  "peak_vram_bytes": 5706816000,
+  "initial_adapter_validation_loss": 0.81608,
+  "candidate_sha256": "057c52439594d796e56a52e6a8b755232eb98e9f604bbdaef0c090c199ce133a"
+}

@@ -6,6 +6,9 @@
   "scripts": {
     "start": "node server/server.js",
     "tutor:local": "node server/server.js --local-tutor",
+    "tutor:dual": "node server/server.js --local-tutor --dual",
+    "tutor:dual:r6": "node server/server.js --local-tutor --dual-r6",
+    "tutor:dual:r7": "node server/server.js --local-tutor --dual-r7",
     "test:tutor": "node tests/local-tutor.integration.cjs",
     "tutor:bridge": "node server/tutor-bridge.js",
     "test:mobile": "node tests/agent-mobile.test.cjs && node tests/tutor-bridge.test.cjs && node tests/tutor-relay.test.mjs",

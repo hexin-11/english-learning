@@ -3,8 +3,10 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { EventEmitter } = require("node:events");
+const path = require("node:path");
 const { setImmediate: flush } = require("node:timers/promises");
 const { startBridge } = require("../server/tutor-bridge");
+const { tutorProfile, hasTutorAdapters } = require("../server/local-tutor");
 
 const sockets = [];
 class FakeSocket extends EventEmitter {
@@ -43,9 +45,56 @@ function query() {
 }
 
 async function test() {
+  const small = tutorProfile({});
+  const large = tutorProfile({ XIAOHE_TUTOR_MODEL: "7b" });
+  const dual = tutorProfile({ XIAOHE_TUTOR_MODEL: "dual" });
+  const refined = tutorProfile({ XIAOHE_TUTOR_MODEL: "dual-r6" });
+  const retained = tutorProfile({ XIAOHE_TUTOR_MODEL: "dual-r7" });
+  assert.deepEqual(small, {
+    model: "Qwen2-VL-2B-Instruct+xiaohe-lora",
+    args: ["training/xiaohe_lora.py", "serve"],
+    adapter: path.resolve(__dirname, "../training/adapter/adapter_model.safetensors")
+  });
+  assert.deepEqual(large, {
+    model: "Qwen2-VL-7B-Instruct+xiaohe-lora",
+    args: ["training/xiaohe_7b.py", "serve"],
+    adapter: path.resolve(__dirname, "../training/checkpoints/qwen7b_r4/adapter_model.safetensors")
+  });
+  const grammar = path.resolve(__dirname, "../training/checkpoints/grammar_r3/adapter_model.safetensors");
+  assert.deepEqual(dual, {
+    model: "Qwen2-VL-2B+7B-Instruct+xiaohe-lora",
+    args: ["training/xiaohe_dual.py", "serve"],
+    adapters: [grammar, large.adapter]
+  });
+  const installed = (...files) => (file) => files.includes(file);
+  assert.equal(hasTutorAdapters(small, installed(small.adapter)), true);
+  assert.equal(hasTutorAdapters(large, installed(large.adapter)), true);
+  assert.equal(hasTutorAdapters(dual, installed(grammar, large.adapter)), true);
+  const teacher = path.resolve(__dirname, "../training/checkpoints/qwen7b_r6/adapter_model.safetensors");
+  assert.deepEqual(refined, {
+    model: dual.model,
+    args: ["training/xiaohe_dual.py", "serve", "--refined"],
+    adapters: [grammar, teacher]
+  });
+  assert.equal(hasTutorAdapters(refined, installed(grammar, teacher)), true);
+  assert.equal(hasTutorAdapters(refined, installed(grammar, large.adapter)), false);
+  const retainedTeacher = path.resolve(__dirname, "../training/checkpoints/qwen7b_r7/adapter_model.safetensors");
+  assert.deepEqual(retained, {
+    model: dual.model,
+    args: ["training/xiaohe_dual.py", "serve", "--retained"],
+    adapters: [grammar, retainedTeacher]
+  });
+  assert.equal(hasTutorAdapters(retained, installed(grammar, retainedTeacher)), true);
+  assert.equal(hasTutorAdapters(retained, installed(grammar, teacher)), false);
+  assert.equal(hasTutorAdapters(retained, installed(retainedTeacher)), false);
+  assert.equal(hasTutorAdapters(dual, installed(grammar)), false);
+  assert.equal(hasTutorAdapters(dual, installed(small.adapter, large.adapter)), false);
+  assert.deepEqual(tutorProfile({ XIAOHE_TUTOR_MODEL: "2b" }), small);
+  assert.deepEqual(tutorProfile({ XIAOHE_TUTOR_MODEL: "../other.py" }), small);
+  assert.deepEqual(tutorProfile({ XIAOHE_TUTOR_MODEL: "dual-r7/../other.py" }), small);
   let calls = 0;
   let stops = 0;
-  const result = { model: "fixture", reply: "", toolCalls: [{ id: "1", name: "list_lessons", args: {} }] };
+  const result = { reply: "", toolCalls: [{ id: "1", name: "list_lessons", args: {} }] };
   const service = {
     stop() { stops++; },
     async run(input, timeout) {
@@ -76,6 +125,8 @@ async function test() {
   for (const changes of [
     { task: "删除我的课程", body: {} }, { task: "a".repeat(2001) }, { timeout: -1 },
     { body: { message: "其他内容" } }, { body: { image: {} } }, { body: { endpoint: "localhost" } },
+    { body: { model: "dual" } }, { body: { adapter: grammar } }, { body: { args: dual.args } },
+    { body: { model: "dual-r7" } }, { body: { adapters: retained.adapters } }, { body: { args: retained.args } },
     { body: { context: { requestIntent: { explicitAction: true } } } },
     { body: { history: [{ role: "system", content: "ignored" }] } },
     { body: { trace: [{ provider: "local-qwen", calls: [{ name: "create_lesson" }] }] } }
@@ -85,11 +136,31 @@ async function test() {
     assert.deepEqual(JSON.parse(socket.sent.pop()), { id: invalid.id, error: "UNAVAILABLE" });
   }
   assert.equal(calls, 0);
-  const first = query();
-  socket.receive(first);
+  for (const { model } of [small, large, dual]) {
+    result.model = model;
+    const first = query();
+    socket.receive(first);
+    await flush();
+    assert.deepEqual(JSON.parse(socket.sent.pop()), { id: first.id, result: { provider: "local-qwen", ...result } });
+  }
+  assert.equal(calls, 3);
+
+  const followup = query();
+  followup.body.trace.push({
+    provider: "local-qwen", calls: result.toolCalls,
+    results: [{ id: "1", name: "list_lessons", result: { ok: true, lessons: [{ number: 1, title: "Travel" }] } }]
+  });
+  service.run = async (input) => {
+    assert.deepEqual(input.tools, []);
+    assert.equal(input.messages.at(-1).role, "tool");
+    assert.deepEqual(JSON.parse(input.messages.at(-1).content), { lessons: [{ number: 1, title: "Travel" }] });
+    return { model: dual.model, reply: "Travel", toolCalls: [] };
+  };
+  socket.receive(followup);
   await flush();
-  assert.deepEqual(JSON.parse(socket.sent.pop()), { id: first.id, result: { provider: "local-qwen", ...result } });
-  assert.equal(calls, 1);
+  assert.deepEqual(JSON.parse(socket.sent.pop()), {
+    id: followup.id, result: { provider: "local-qwen", model: dual.model, reply: "Travel", toolCalls: [] }
+  });
 
   service.run = async () => ({ toolCalls: [{ name: "delete_lesson", args: { lesson: "1" } }] });
   const invalid = query();

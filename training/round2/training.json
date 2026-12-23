@@ -1,0 +1,55 @@
+{
+  "model": "Qwen/Qwen2-VL-2B-Instruct",
+  "revision": "895c3a49bc3fa70a340399125c650a463535e71c",
+  "rank": 8,
+  "alpha": 16,
+  "last_layers": 12,
+  "targets": [
+    "q_proj",
+    "v_proj",
+    "o_proj"
+  ],
+  "seed": 42,
+  "batch_size": 4,
+  "learning_rate": 0.00015,
+  "examples": 1500,
+  "validation_examples": 80,
+  "trainable_parameters": 761856,
+  "data_sha256": "ed70c91284a641563f3f4dffd2d0883f244e22d780fb1dfb234757a4c215a7d6",
+  "base_validation_loss": 1.298,
+  "epochs": [
+    {
+      "epoch": 1,
+      "mean_batch_loss": 0.74413,
+      "validation_loss": 0.81608
+    },
+    {
+      "epoch": 2,
+      "mean_batch_loss": 0.41584,
+      "validation_loss": 0.83285
+    },
+    {
+      "epoch": 3,
+      "mean_batch_loss": 0.30079,
+      "validation_loss": 0.82877
+    }
+  ],
+  "validation_sha256": "591077b86207f733c000e5911101f83ac36d8efb6bfabc66b77b31557f4713da",
+  "baseline_sha256": "f2b352a2f91efb1864cb1d3d412c4c14cfc32719e25c2b0cdf12638bb0ee29b5",
+  "initialization": "base",
+  "distinct_final_user_questions": 1500,
+  "tool_targets": {
+    "get_review_material": 98,
+    "get_learning_overview": 33,
+    "list_lessons": 33,
+    "get_lesson_detail": 60,
+    "lookup_dictionary_word": 91,
+    "search_course": 110
+  },
+  "has_tool_result": 176,
+  "trained_answer_tokens_only": true,
+  "best_epoch": 1,
+  "peak_vram_bytes": 5690078720,
+  "candidate_sha256": "16d52199d21a6dbb4f0ccda393643a3fd5cb7393fb3657ff98a779043cb19fab",
+  "baseline_validation_loss": 0.80743
+}

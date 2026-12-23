@@ -2,6 +2,11 @@ import config from "../../js/config.js";
 
 const READ = new Set(["get_learning_overview", "list_lessons", "get_lesson_detail",
   "search_course", "lookup_dictionary_word", "get_review_material"]);
+const TUTOR_MODELS = new Set([
+  "Qwen2-VL-2B-Instruct+xiaohe-lora",
+  "Qwen2-VL-7B-Instruct+xiaohe-lora",
+  "Qwen2-VL-2B+7B-Instruct+xiaohe-lora"
+]);
 const unavailable = () => new Response(null, { status: 503 });
 
 // No chat or session data is written to Durable Object storage. Cloudflare keeps
@@ -106,7 +111,7 @@ async function infer(env, task, context, timeout) {
   if (!response.ok) return null;
   const result = await response.json();
   const calls = result?.toolCalls;
-  if (result?.provider !== "local-qwen" || result.model !== "Qwen2-VL-2B-Instruct+xiaohe-lora"
+  if (result?.provider !== "local-qwen" || !TUTOR_MODELS.has(result.model)
     || !Array.isArray(calls) || calls.length > 1 || (calls.length && (finalOnly || trace.length))
     || calls.some((c) => !READ.has(c?.name) || !c.args || typeof c.args !== "object" || Array.isArray(c.args))
     || typeof result.reply !== "string" || (!result.reply.trim() && !calls.length)) return null;

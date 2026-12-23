@@ -1,0 +1,223 @@
+{
+  "measurements": [
+    {
+      "id": 1,
+      "seconds": 5.454,
+      "stages": [
+        {
+          "from": null,
+          "to": "2b",
+          "seconds": 3.985
+        }
+      ],
+      "usage": {
+        "inputTokens": 170,
+        "outputTokens": 12
+      }
+    },
+    {
+      "id": 2,
+      "seconds": 18.422,
+      "stages": [
+        {
+          "from": "2b",
+          "to": "7b",
+          "seconds": 17.422
+        }
+      ],
+      "usage": {
+        "inputTokens": 131,
+        "outputTokens": 13
+      }
+    },
+    {
+      "id": 3,
+      "seconds": 3.0,
+      "stages": [
+        {
+          "from": "7b",
+          "to": "2b",
+          "seconds": 2.547
+        }
+      ],
+      "usage": {
+        "inputTokens": 174,
+        "outputTokens": 14
+      }
+    },
+    {
+      "id": 4,
+      "seconds": 2.094,
+      "stages": [
+        {
+          "from": "2b",
+          "to": "7b",
+          "seconds": 1.328
+        }
+      ],
+      "usage": {
+        "inputTokens": 129,
+        "outputTokens": 13
+      }
+    },
+    {
+      "id": 5,
+      "seconds": 1.25,
+      "stages": [
+        {
+          "from": "7b",
+          "to": "2b",
+          "seconds": 0.766
+        }
+      ],
+      "usage": {
+        "inputTokens": 172,
+        "outputTokens": 16
+      }
+    },
+    {
+      "id": 6,
+      "seconds": 1.938,
+      "stages": [
+        {
+          "from": "2b",
+          "to": "7b",
+          "seconds": 0.797
+        }
+      ],
+      "usage": {
+        "inputTokens": 216,
+        "outputTokens": 24
+      }
+    },
+    {
+      "id": 7,
+      "seconds": 1.703,
+      "stages": [
+        {
+          "from": "7b",
+          "to": "2b",
+          "seconds": 1.359
+        }
+      ],
+      "usage": {
+        "inputTokens": 175,
+        "outputTokens": 12
+      }
+    },
+    {
+      "id": 8,
+      "seconds": 2.172,
+      "stages": [
+        {
+          "from": "2b",
+          "to": "7b",
+          "seconds": 0.891
+        }
+      ],
+      "usage": {
+        "inputTokens": 297,
+        "outputTokens": 27
+      }
+    },
+    {
+      "id": 9,
+      "seconds": 1.047,
+      "stages": [
+        {
+          "from": "7b",
+          "to": "2b",
+          "seconds": 0.688
+        }
+      ],
+      "usage": {
+        "inputTokens": 175,
+        "outputTokens": 14
+      }
+    },
+    {
+      "id": 10,
+      "seconds": 2.156,
+      "stages": [
+        {
+          "from": "2b",
+          "to": "7b",
+          "seconds": 0.797
+        }
+      ],
+      "usage": {
+        "inputTokens": 255,
+        "outputTokens": 29
+      }
+    },
+    {
+      "id": 11,
+      "seconds": 1.922,
+      "stages": [
+        {
+          "from": "7b",
+          "to": "2b",
+          "seconds": 1.453
+        }
+      ],
+      "usage": {
+        "inputTokens": 172,
+        "outputTokens": 15
+      }
+    },
+    {
+      "id": 12,
+      "seconds": 1.485,
+      "stages": [
+        {
+          "from": "2b",
+          "to": "7b",
+          "seconds": 0.938
+        }
+      ],
+      "usage": {
+        "inputTokens": 112,
+        "outputTokens": 10
+      }
+    },
+    {
+      "id": "teaching",
+      "seconds": 2.515,
+      "stages": [
+        {
+          "from": "7b",
+          "to": "2b",
+          "seconds": 0.656
+        },
+        {
+          "from": "2b",
+          "to": "7b",
+          "seconds": 0.813
+        }
+      ],
+      "usage": {
+        "inputTokens": 91,
+        "outputTokens": 21,
+        "selectorInputTokens": 179,
+        "selectorOutputTokens": 1
+      }
+    }
+  ],
+  "sample": {
+    "prompt": "I has a blue suitcase. 这样写对吗？请给完整改句并说明原因。",
+    "reply": {
+      "id": "teaching",
+      "model": "Qwen2-VL-2B+7B-Instruct+xiaohe-lora",
+      "reply": "I have a blue suitcase. 主语 I 是第一人称，一般现在时用 have。",
+      "toolCalls": [],
+      "usage": {
+        "inputTokens": 91,
+        "outputTokens": 21,
+        "selectorInputTokens": 179,
+        "selectorOutputTokens": 1
+      }
+    }
+  },
+  "peak_allocated_bytes": 6546122752,
+  "device": "NVIDIA GeForce RTX 4070 Laptop GPU"
+}

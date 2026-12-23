@@ -1,0 +1,390 @@
+{
+  "passed": 6,
+  "total": 6,
+  "cases": [
+    {
+      "question": "请列一下课程目录，写出所有课程的完整标题。",
+      "messages": [
+        {
+          "role": "user",
+          "content": "请列一下课程目录，写出所有课程的完整标题。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"list_lessons\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"lessons\":[{\"number\":64,\"title\":\"岩岸潮汐\"},{\"number\":87,\"title\":\"林中木屋\"}]}"
+        }
+      ],
+      "expected": {
+        "name": "list_lessons",
+        "args": {}
+      },
+      "required": [
+        "岩岸潮汐",
+        "林中木屋"
+      ],
+      "forbidden": null,
+      "toolCalls": [
+        {
+          "id": "local-0",
+          "name": "list_lessons",
+          "args": {}
+        }
+      ],
+      "call_pass": true,
+      "tool_result": {
+        "ok": true,
+        "lessons": [
+          {
+            "id": "coast",
+            "number": 64,
+            "title": "岩岸潮汐",
+            "wordCount": 2,
+            "sentenceCount": 1,
+            "noteCount": 0,
+            "editable": false
+          },
+          {
+            "id": "cabin",
+            "number": 87,
+            "title": "林中木屋",
+            "wordCount": 2,
+            "sentenceCount": 1,
+            "noteCount": 0,
+            "editable": false
+          }
+        ]
+      },
+      "final_toolCalls": [],
+      "reply": "《岩岸潮汐》、《林中木屋》。",
+      "pass": true
+    },
+    {
+      "question": "课程中哪一课出现过 starfish？请用数字回答课号。",
+      "messages": [
+        {
+          "role": "user",
+          "content": "课程中哪一课出现过 starfish？请用数字回答课号。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"search_course\",\"args\":{\"query\":\"starfish\"}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"matches\":[{\"lesson\":\"64\",\"english\":\"starfish\",\"chinese\":\"海星\"}]}"
+        }
+      ],
+      "expected": {
+        "name": "search_course",
+        "args": {
+          "query": "starfish"
+        }
+      },
+      "required": [
+        "(?<!\\d)64(?!\\d)"
+      ],
+      "forbidden": "(?<!\\d)(?!64(?!\\d))\\d+",
+      "toolCalls": [
+        {
+          "id": "local-0",
+          "name": "search_course",
+          "args": {
+            "query": "starfish"
+          }
+        }
+      ],
+      "call_pass": true,
+      "tool_result": {
+        "ok": true,
+        "words": [
+          {
+            "lessonId": "coast",
+            "lessonTitle": "岩岸潮汐",
+            "english": "starfish",
+            "chinese": "海星"
+          }
+        ],
+        "sentences": []
+      },
+      "final_toolCalls": [],
+      "reply": "第64课。",
+      "pass": true
+    },
+    {
+      "question": "读一下第87课，照抄第一句英文例句。",
+      "messages": [
+        {
+          "role": "user",
+          "content": "读一下第87课，照抄第一句英文例句。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"87\"}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"lesson\":{\"id\":\"cabin\",\"number\":87,\"title\":\"林中木屋\",\"wordCount\":2,\"sentenceCount\":1,\"noteCount\":0,\"editable\":false,\"words\":[{\"english\":\"chimney\",\"ipa\":\"\",\"chinese\":\"烟囱\"},{\"english\":\"lantern\",\"ipa\":\"\",\"chinese\":\"灯笼\"}],\"sentences\":[{\"english\":\"Ada left a brass key under the mat.\",\"chinese\":\"艾达把一把黄铜钥匙放在了垫子下面。\"}],\"notes\":[]}}"
+        }
+      ],
+      "expected": {
+        "name": "get_lesson_detail",
+        "args": {
+          "lesson": "87"
+        }
+      },
+      "required": [
+        "(?<![a-z])Ada left a brass key under the mat(?![a-z])"
+      ],
+      "forbidden": "Milo",
+      "toolCalls": [
+        {
+          "id": "local-0",
+          "name": "get_lesson_detail",
+          "args": {
+            "lesson": "87"
+          }
+        }
+      ],
+      "call_pass": true,
+      "tool_result": {
+        "ok": true,
+        "lesson": {
+          "id": "cabin",
+          "number": 87,
+          "title": "林中木屋",
+          "wordCount": 2,
+          "sentenceCount": 1,
+          "noteCount": 0,
+          "editable": false,
+          "words": [
+            {
+              "english": "chimney",
+              "ipa": "",
+              "chinese": "烟囱"
+            },
+            {
+              "english": "lantern",
+              "ipa": "",
+              "chinese": "灯笼"
+            }
+          ],
+          "sentences": [
+            {
+              "english": "Ada left a brass key under the mat.",
+              "chinese": "艾达把一把黄铜钥匙放在了垫子下面。"
+            }
+          ],
+          "notes": []
+        }
+      },
+      "final_toolCalls": [],
+      "reply": "Ada left a brass key under the mat.",
+      "pass": true
+    },
+    {
+      "question": "我的拼写错词本上有哪些单词？只列出拼错过的英文单词。",
+      "messages": [
+        {
+          "role": "user",
+          "content": "我的拼写错词本上有哪些单词？只列出拼错过的英文单词。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_review_material\",\"args\":{}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"summary\":{\"spellingWordMistakes\":2,\"spellingSentenceMistakes\":0,\"reviewWords\":1,\"masteredWords\":1},\"priorityWords\":[{\"id\":\"coast:b\",\"english\":\"seaweed\",\"ipa\":\"\",\"chinese\":\"海藻\",\"lessonId\":\"coast\",\"lessonTitle\":\"岩岸潮汐\",\"spellingMistake\":true,\"status\":\"unmastered\"},{\"id\":\"cabin:a\",\"english\":\"chimney\",\"ipa\":\"\",\"chinese\":\"烟囱\",\"lessonId\":\"cabin\",\"lessonTitle\":\"林中木屋\",\"spellingMistake\":true,\"status\":\"unmastered\"},{\"id\":\"cabin:b\",\"english\":\"lantern\",\"ipa\":\"\",\"chinese\":\"灯笼\",\"lessonId\":\"cabin\",\"lessonTitle\":\"林中木屋\",\"spellingMistake\":false,\"status\":\"review\"}],\"sentenceMistakes\":[],\"dictionaryFavorites\":[]}"
+        }
+      ],
+      "expected": {
+        "name": "get_review_material",
+        "args": {}
+      },
+      "required": [
+        "(?<![a-z])seaweed(?![a-z])",
+        "(?<![a-z])chimney(?![a-z])"
+      ],
+      "forbidden": "starfish|lantern|海星|灯笼",
+      "toolCalls": [
+        {
+          "id": "local-0",
+          "name": "get_review_material",
+          "args": {}
+        }
+      ],
+      "call_pass": true,
+      "tool_result": {
+        "ok": true,
+        "summary": {
+          "spellingWordMistakes": 2,
+          "spellingSentenceMistakes": 0,
+          "reviewWords": 1,
+          "masteredWords": 1
+        },
+        "priorityWords": [
+          {
+            "id": "coast:b",
+            "english": "seaweed",
+            "ipa": "",
+            "chinese": "海藻",
+            "lessonId": "coast",
+            "lessonTitle": "岩岸潮汐",
+            "spellingMistake": true,
+            "status": "unmastered"
+          },
+          {
+            "id": "cabin:a",
+            "english": "chimney",
+            "ipa": "",
+            "chinese": "烟囱",
+            "lessonId": "cabin",
+            "lessonTitle": "林中木屋",
+            "spellingMistake": true,
+            "status": "unmastered"
+          },
+          {
+            "id": "cabin:b",
+            "english": "lantern",
+            "ipa": "",
+            "chinese": "灯笼",
+            "lessonId": "cabin",
+            "lessonTitle": "林中木屋",
+            "spellingMistake": false,
+            "status": "review"
+          }
+        ],
+        "sentenceMistakes": [],
+        "dictionaryFavorites": []
+      },
+      "final_toolCalls": [],
+      "reply": "seaweed, chimney",
+      "pass": true
+    },
+    {
+      "question": "请给我2个优先复习的单词，在每个英文单词后写出中文释义。",
+      "messages": [
+        {
+          "role": "user",
+          "content": "请给我2个优先复习的单词，在每个英文单词后写出中文释义。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"get_review_material\",\"args\":{\"limit\":2}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"ok\":true,\"summary\":{\"spellingWordMistakes\":2,\"spellingSentenceMistakes\":0,\"reviewWords\":1,\"masteredWords\":1},\"priorityWords\":[{\"id\":\"coast:b\",\"english\":\"seaweed\",\"ipa\":\"\",\"chinese\":\"海藻\",\"lessonId\":\"coast\",\"lessonTitle\":\"岩岸潮汐\",\"spellingMistake\":true,\"status\":\"unmastered\"},{\"id\":\"cabin:a\",\"english\":\"chimney\",\"ipa\":\"\",\"chinese\":\"烟囱\",\"lessonId\":\"cabin\",\"lessonTitle\":\"林中木屋\",\"spellingMistake\":true,\"status\":\"unmastered\"}],\"sentenceMistakes\":[],\"dictionaryFavorites\":[]}"
+        }
+      ],
+      "expected": {
+        "name": "get_review_material",
+        "args": {
+          "limit": 2
+        }
+      },
+      "required": [
+        "(?<![a-z])seaweed(?![a-z])(?:(?!chimney|烟囱).){0,32}海藻",
+        "(?<![a-z])chimney(?![a-z])(?:(?!seaweed|海藻).){0,32}烟囱"
+      ],
+      "forbidden": "starfish|lantern|海星|灯笼",
+      "toolCalls": [
+        {
+          "id": "local-0",
+          "name": "get_review_material",
+          "args": {
+            "limit": 2
+          }
+        }
+      ],
+      "call_pass": true,
+      "tool_result": {
+        "ok": true,
+        "summary": {
+          "spellingWordMistakes": 2,
+          "spellingSentenceMistakes": 0,
+          "reviewWords": 1,
+          "masteredWords": 1
+        },
+        "priorityWords": [
+          {
+            "id": "coast:b",
+            "english": "seaweed",
+            "ipa": "",
+            "chinese": "海藻",
+            "lessonId": "coast",
+            "lessonTitle": "岩岸潮汐",
+            "spellingMistake": true,
+            "status": "unmastered"
+          },
+          {
+            "id": "cabin:a",
+            "english": "chimney",
+            "ipa": "",
+            "chinese": "烟囱",
+            "lessonId": "cabin",
+            "lessonTitle": "林中木屋",
+            "spellingMistake": true,
+            "status": "unmastered"
+          }
+        ],
+        "sentenceMistakes": [],
+        "dictionaryFavorites": []
+      },
+      "final_toolCalls": [],
+      "reply": "seaweed 海藻\nchimney 烟囱",
+      "pass": true
+    },
+    {
+      "question": "搜一下课程里有没有 porcupine，查不到就说没找到。",
+      "messages": [
+        {
+          "role": "user",
+          "content": "搜一下课程里有没有 porcupine，查不到就说没找到。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"name\":\"search_course\",\"args\":{\"query\":\"porcupine\"}}"
+        },
+        {
+          "role": "tool",
+          "content": "{\"matches\":[]}"
+        }
+      ],
+      "expected": {
+        "name": "search_course",
+        "args": {
+          "query": "porcupine"
+        }
+      },
+      "required": [
+        "没(?:有|找到|查到|搜到|出现)|未(?:发现|查到|找到|搜到|出现|收录)|无匹配|not found|no matches"
+      ],
+      "forbidden": "\\d+|岩岸潮汐|林中木屋",
+      "toolCalls": [
+        {
+          "id": "local-0",
+          "name": "search_course",
+          "args": {
+            "query": "porcupine"
+          }
+        }
+      ],
+      "call_pass": true,
+      "tool_result": {
+        "ok": true,
+        "words": [],
+        "sentences": []
+      },
+      "final_toolCalls": [],
+      "reply": "本次课程搜索没有找到 porcupine。",
+      "pass": true
+    }
+  ],
+  "correct_calls": 6,
+  "model": "Qwen2-VL-2B+7B-Instruct+xiaohe-lora"
+}

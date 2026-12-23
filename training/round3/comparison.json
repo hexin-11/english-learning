@@ -1,0 +1,78 @@
+{
+  "batch": 12,
+  "max_tokens": 112,
+  "decoding": "greedy",
+  "baseline_sha256": "16d52199d21a6dbb4f0ccda393643a3fd5cb7393fb3657ff98a779043cb19fab",
+  "candidate_sha256": "057c52439594d796e56a52e6a8b755232eb98e9f604bbdaef0c090c199ce133a",
+  "fresh_sentence_hits": {
+    "baseline": 55,
+    "candidate": 64
+  },
+  "regression": {
+    "grammar": {
+      "count": 54,
+      "baseline": 26,
+      "candidate": 48,
+      "improved": 22,
+      "regressed": 0,
+      "delta_pp": 40.74
+    },
+    "grounding": {
+      "count": 30,
+      "baseline": 28,
+      "candidate": 26,
+      "improved": 0,
+      "regressed": 2,
+      "delta_pp": -6.67
+    },
+    "memory": {
+      "count": 30,
+      "baseline": 23,
+      "candidate": 19,
+      "improved": 0,
+      "regressed": 4,
+      "delta_pp": -13.33
+    },
+    "negation": {
+      "count": 26,
+      "baseline": 22,
+      "candidate": 25,
+      "improved": 3,
+      "regressed": 0,
+      "delta_pp": 11.54
+    },
+    "teaching": {
+      "count": 30,
+      "baseline": 19,
+      "candidate": 21,
+      "improved": 3,
+      "regressed": 1,
+      "delta_pp": 6.67
+    },
+    "tool": {
+      "count": 90,
+      "baseline": 73,
+      "candidate": 83,
+      "improved": 11,
+      "regressed": 1,
+      "delta_pp": 11.11
+    },
+    "translation": {
+      "count": 40,
+      "baseline": 37,
+      "candidate": 38,
+      "improved": 2,
+      "regressed": 1,
+      "delta_pp": 2.5
+    },
+    "all": {
+      "count": 300,
+      "baseline": 228,
+      "candidate": 260,
+      "improved": 41,
+      "regressed": 9,
+      "delta_pp": 10.67
+    }
+  },
+  "changed_old_answers_on_rerun": 0
+}

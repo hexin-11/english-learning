@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { page, recall, longHistory } = require("./agent-retrieval.test.cjs");
+const { tutorProfile } = require("../server/local-tutor");
 process.argv.push("--local-tutor");
 Object.assign(process.env, { GEMINI_API_KEY: "", GROQ_API_KEY: "", CHAT_VENDOR_MODE: "off" });
 const { server } = require("../server/server.js");
@@ -12,6 +13,7 @@ async function run() {
   const endpoint = "http://127.0.0.1:" + server.address().port;
   const health = await (await fetch(endpoint + "/health")).json();
   assert.ok(health.capabilities.localTutor, "Train the adapter before running the local tutor tests");
+  assert.equal(health.model, tutorProfile().model);
   const root = await (await fetch(endpoint)).text();
   assert.match(root, /xiaohe-local-tutor/);
   for (const [, file] of root.matchAll(/(?:src|href)="((?:css|js|data|assets)\/[^"]+)"/g)) {
@@ -45,6 +47,7 @@ async function run() {
     });
     const result = JSON.parse(await response.text());
     assert.equal(result.provider, "local-qwen");
+    assert.equal(result.model, health.model);
     console.log(message, result.model, result.toolCalls, result.reply);
     return result;
   };

@@ -6,7 +6,7 @@ const path = require("node:path");
 const { Readable } = require("node:stream");
 const { URL, pathToFileURL } = require("node:url");
 const AGENT_PROMPT = require("./prompt");
-const { pythonService, eligible, tutorReply } = require("./local-tutor");
+const { tutorProfile, hasTutorAdapters, pythonService, eligible, tutorReply } = require("./local-tutor");
 
 const ROOT = path.resolve(__dirname, "..");
 const agentToolsPromise = import(pathToFileURL(path.join(ROOT, "worker", "src", "tools.mjs")).href);
@@ -20,8 +20,10 @@ const PORT = numberInRange(process.env.PORT, 8787, 1, 65535);
 const LOCAL = process.argv.includes("--local-tutor");
 const HOST = LOCAL ? "127.0.0.1" : String(process.env.HOST || "0.0.0.0").trim();
 const embeddings = pythonService(["server/embedding.py"]);
-const tutor = pythonService(["training/xiaohe_lora.py", "serve"]);
-const localTutor = LOCAL && fs.existsSync(path.join(ROOT, "training", "adapter", "adapter_model.safetensors"));
+const localModel = ["dual-r7", "dual-r6", "dual"].find((name) => process.argv.includes("--" + name));
+const profile = tutorProfile(LOCAL && localModel ? { XIAOHE_TUTOR_MODEL: localModel } : process.env);
+const tutor = pythonService(profile.args);
+const localTutor = LOCAL && hasTutorAdapters(profile);
 const MODEL = String(process.env.GEMINI_MODEL || "gemini-3.5-flash").trim();
 const API_KEY = String(process.env.GEMINI_API_KEY || "").trim();
 const BODY_LIMIT = 4 * 1024 * 1024;
@@ -621,7 +623,7 @@ async function handle(req, res) {
       ok: true,
       service: "xiaohe-agent",
       provider: localTutor ? "local-qwen" : "gemini",
-      model: localTutor ? "Qwen2-VL-2B-Instruct+xiaohe-lora" : MODEL,
+      model: localTutor ? profile.model : MODEL,
       configured,
       capabilities: { text: configured, streaming: true, vision: Boolean(API_KEY), lessonVision: Boolean(API_KEY), lessonStructure: Boolean(API_KEY), tools: true, planning: true, approvals: true, webSearch: true, embeddings: LOCAL, localTutor }
     });
@@ -772,7 +774,7 @@ server.on("close", () => { tutor.stop(); embeddings.stop(); });
 if (require.main === module) {
   server.listen(PORT, HOST, () => {
     console.log(`小何后端已启动：http://127.0.0.1:${PORT}`);
-    if (LOCAL) console.log(localTutor ? "已启用本机微调模型" : "未找到本机适配器，使用已配置的后端");
+    if (LOCAL) console.log(localTutor ? "已启用本机微调模型 " + profile.model : "未找到本机适配器，使用已配置的后端");
     else console.log(`模型：${MODEL} · 密钥：${API_KEY ? "已安全加载" : "未配置"}`);
   });
 }

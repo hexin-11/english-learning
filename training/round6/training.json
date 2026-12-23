@@ -1,0 +1,74 @@
+{
+  "model": "Qwen/Qwen2-VL-7B-Instruct",
+  "revision": "eed13092ef92e448dd6875b2a00151bd3f7db0ac",
+  "rank": 8,
+  "alpha": 16,
+  "last_layers": 12,
+  "targets": [
+    "q_proj",
+    "v_proj",
+    "o_proj"
+  ],
+  "quantization": "nf4",
+  "double_quant": true,
+  "compute_dtype": "bfloat16",
+  "seed": 42,
+  "batch_size": 4,
+  "learning_rate": 7.5e-05,
+  "examples": 1173,
+  "validation_examples": 80,
+  "trainable_parameters": 1769472,
+  "data_sha256": "9462340f62f7e4dffa76035665862e8ba1f0418f897673f12282ef7a3bffa822",
+  "epochs": [
+    {
+      "epoch": 1,
+      "mean_batch_loss": 0.2779,
+      "validation_loss": 0.64174
+    }
+  ],
+  "source": {
+    "data_sha256": "3843fcb2233e76954cdc6c0fe034fc1956e8178bbcd5ede01cbb9eee49140747",
+    "validation_sha256": "591077b86207f733c000e5911101f83ac36d8efb6bfabc66b77b31557f4713da",
+    "regression_sha256": "78970549490cf2ef37c0f493e09be837e02a9496a72b66b35fe12cc3904b142e",
+    "fresh_sha256": "719b04bc9a80542708d31186519939862a9aad6009fa561274a8b91b2e6217f4",
+    "small": "057c52439594d796e56a52e6a8b755232eb98e9f604bbdaef0c090c199ce133a",
+    "large": "3171f6ab846fb9e1f0c9ae4c59b5843a7710995a9e15bc1c3106e16f53945159"
+  },
+  "initial_adapter_sha256": "3171f6ab846fb9e1f0c9ae4c59b5843a7710995a9e15bc1c3106e16f53945159",
+  "selector_sha256": "057c52439594d796e56a52e6a8b755232eb98e9f604bbdaef0c090c199ce133a",
+  "validation_sha256": "591077b86207f733c000e5911101f83ac36d8efb6bfabc66b77b31557f4713da",
+  "teacher_validation_sha256": "40472e714fbf50f5d819980c1d0073b78f057d775f217afd1c2481bbc68375bd",
+  "teacher_validation_examples": 54,
+  "new_grammar": 476,
+  "new_grounding": 321,
+  "replay": 376,
+  "grammar_topics": {
+    "agreement": 108,
+    "modal": 32,
+    "auxiliary": 64,
+    "already_correct": 48,
+    "progressive": 32,
+    "participle": 32,
+    "past": 32,
+    "be": 80,
+    "article": 24,
+    "plural": 24
+  },
+  "tool_types": {
+    "list_lessons": 83,
+    "get_review_material": 88,
+    "get_lesson_detail": 48,
+    "search_course": 48,
+    "lookup_dictionary_word": 24,
+    "get_learning_overview": 30
+  },
+  "optimizer": "AdamW, reset",
+  "gradient_checkpointing": true,
+  "bitsandbytes": "0.45.5",
+  "initial_teacher_loss": 0.79366,
+  "best_epoch": 1,
+  "peak_vram_bytes": 6314823680,
+  "initial_adapter_validation_loss": 0.5586,
+  "final_teacher_loss": 0.9158,
+  "candidate_sha256": "153fcb978f942845c63e48b2fe7562b009a7e8f2240c247bb934097d37c399c6"
+}
