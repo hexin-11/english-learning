@@ -182,24 +182,48 @@ function stateFromVoiceRecord(record) {
     return state;
 }
 
-function prepareVoiceEmbeddingData(voiceEmb) {
+// Built-in states are already conditioned. Only cloned voices need this
+// prefix, and omitting it changes the input the model was trained on.
+async function loadVoiceBos() {
+    if (bosBeforeVoice) return bosBeforeVoice;
+    try {
+        if (!bundleMetadata.bos_before_voice_file) throw new Error("Missing BOS filename");
+        bosBeforeVoice = await fetchWithProgress(
+            modelUrl(config.language, bundleMetadata.bos_before_voice_file),
+            "bos",
+            (bytes) => {
+                const { shape, data } = parseNpyFloat32(bytes.buffer);
+                if (shape.length !== 3 || shape[0] !== 1 || shape[1] !== 1 || shape[2] !== conditioningDim
+                    || data.length !== conditioningDim || !data.every(Number.isFinite) || !data.some(v => v !== 0)) {
+                    throw new Error("Invalid BOS tensor");
+                }
+                return data;
+            }
+        );
+        return bosBeforeVoice;
+    } catch (error) {
+        throw new Error(`Failed to fetch voice BOS: ${error.message}`);
+    }
+}
+
+async function prepareVoiceEmbeddingData(voiceEmb) {
     let data = voiceEmb.data;
     let dims = voiceEmb.shape.slice();
-    if (bundleMetadata.insert_bos_before_voice && bosBeforeVoice) {
-        const bosData = bosBeforeVoice.data;
+    if (bundleMetadata.insert_bos_before_voice) {
+        const bosData = await loadVoiceBos();
         const combined = new Float32Array(bosData.length + data.length);
         combined.set(bosData, 0);
         combined.set(data, bosData.length);
         data = combined;
-        dims = [1, dims[1] + bosBeforeVoice.shape[1], dims[2]];
+        dims = [1, dims[1] + 1, dims[2]];
     }
     return createTensor("float32", data, dims);
 }
 
 async function buildVoiceConditionedState(voiceEmb) {
+    const voiceTensor = await prepareVoiceEmbeddingData(voiceEmb);
     const flowLmState = initStateFromManifest(bundleMetadata.flow_lm_state_manifest);
     const emptySeq = createTensor("float32", new Float32Array(0), [1, 0, latentDim]);
-    const voiceTensor = prepareVoiceEmbeddingData(voiceEmb);
     const result = await flowLmMainSession.run({
         sequence: emptySeq,
         text_embeddings: voiceTensor,
@@ -470,18 +494,6 @@ async function init(cfg) {
     mimiDecoderSession = sessions.mimi_decoder;
 
     bosBeforeVoice = null;
-    if (config.voiceCloning && bundleMetadata.bos_before_voice_file) {
-        try {
-            bosBeforeVoice = await fetchWithProgress(
-                modelUrl(language, bundleMetadata.bos_before_voice_file),
-                "bos",
-                (bytes) => parseNpyFloat32(bytes.buffer)
-            );
-        } catch {
-            /* optional asset */
-        }
-    }
-
     activeVoice = null;
     voiceSources.clear();
     predefinedVoiceRecords = null;
@@ -552,6 +564,9 @@ async function generate(text, voiceRef) {
     if (!chunks.length) throw new Error("No text to generate.");
 
     const baseFlowState = await prepareVoice(voiceRef);
+    // Keep the preset sampler unchanged. A less variable draw for recordings
+    // reduces changes in intonation when reading short words and sentences.
+    const std = Math.sqrt(voiceSources.get(voiceRef)?.embedding ? 0.45 : TEMPERATURE);
     const emptySeq = createTensor("float32", new Float32Array(0), [1, 0, latentDim]);
     const emptyTextEmb = createTensor("float32", new Float32Array(0), [1, 0, conditioningDim]);
 
@@ -617,7 +632,6 @@ async function generate(text, voiceRef) {
             if (eosLogit > EOS_THRESHOLD && eosStep == null) eosStep = step;
             const shouldStop = eosStep != null && step >= eosStep + framesAfterEos;
 
-            const std = Math.sqrt(TEMPERATURE);
             const latentData = new Float32Array(latentDim);
             for (let i = 0; i < latentDim; i++) {
                 let u = 0;

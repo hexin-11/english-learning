@@ -236,15 +236,20 @@
     return t("speech.accentEnglish");
   }
 
+  function getRate() {
+    return Number(speechState.rateInput ? speechState.rateInput.value : 0.8);
+  }
+
   function speak(text, accentOverride) {
     const content = String(text || "").trim();
     if (!content) return;
 
     const requestedAccent = accentOverride === "en-GB" || accentOverride === "en-US" ? accentOverride : null;
-    const rate = Number(speechState.rateInput ? speechState.rateInput.value : 0.8);
+    const rate = getRate();
     const customVoice = !requestedAccent && speechState.custom?.selected();
     cancelPlayback();
-    if (customVoice) {
+    // Do not substitute a device voice while IndexedDB is restoring a recording.
+    if (customVoice || (!requestedAccent && speechState.custom?.needsCustomVoice?.())) {
       speechState.custom.speak(customVoice, content, rate);
       return;
     }
@@ -370,6 +375,7 @@
 
     speechState.custom = window.CustomVoices?.init({
       onChange: renderVoiceOptions,
+      getRate,
       onStatus: (key, variables) => setStatus(t(key, variables))
     });
     renderVoiceOptions();

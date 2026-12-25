@@ -658,7 +658,14 @@ html[data-theme="dark"] .theme-icon-moon {
   width: 100%;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-auto-flow: column;
   gap: 6px;
+}
+
+#rename-custom-voice {
+  font-weight: 650;
+  background: var(--surface-soft);
+  border-color: var(--line-strong);
 }
 
 .voice-select-row select {
@@ -2750,6 +2757,16 @@ body.lesson-is-dragging {
 .custom-voice-form #custom-voice-name,
 .custom-voice-form #custom-voice-text {
   font-size: 16px;
+}
+
+.custom-voice-form label[for="custom-voice-name"] > span {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.custom-voice-form #custom-voice-name {
+  background: var(--surface);
+  border-color: var(--line-strong);
 }
 
 .custom-voice-status {
@@ -5801,7 +5818,7 @@ html[data-theme="dark"] .agent-launcher img {
     grid-column: 1 / -1;
   }
 
-  .voice-actions button, .voice-select-row select, .voice-reload, #custom-voice-preview {
+  .voice-actions button, .voice-select-row select, .voice-select-row button, #custom-voice-preview {
     min-height: 40px;
     font-size: 13px;
   }

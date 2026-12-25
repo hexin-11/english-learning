@@ -12,7 +12,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 function element(value = "") {
   return {
     value, children: [], dataset: {}, classList: { remove() {} },
-    focus() {}, reset() {},
+    focus() {}, reset() {}, select() { this.selectedText = this.value; },
     pause() {}, load() {},
     removeAttribute(key) { delete this[key]; },
     showModal() { this.open = true; },
@@ -59,14 +59,15 @@ test("device, built-in and local voices stay distinct through import, reload and
   const settings = { rate: 0.8, accent: "en-US", voiceURI: "device0" };
   const voices = ["en-US", "en-GB", "en-AU"].map((lang, i) => ({ lang, voiceURI: "device" + i, name: lang }));
   const played = [];
+  const rates = [];
   let created = 0;
   const mockEngine = {
     stopVoice() {},
     createVoice() { created++; return { sampleRate: 24000 }; },
-    speakVoice(reference, text) { played.push([reference.preset || "custom", text]); }
+    speakVoice(reference, text, options) { rates.push(options.rate); played.push([reference.preset || "custom", text]); }
   };
 
-  async function openPage({ localStorage, indexedDB }) {
+  async function openPage({ localStorage, indexedDB }, speakOnLoad = false) {
     const nodes = {};
     const get = id => nodes[id] ||= element();
     const document = {
@@ -88,6 +89,7 @@ test("device, built-in and local voices stay distinct through import, reload and
       voiceSelect: select, accentInputs: accents, voiceLabel: get("voice-label"), reloadButton: get("reload-voices"),
       status: get("speech-status"), rateInput: element(), rateOutput: element(), stopButton: element()
     });
+    if (speakOnLoad) window.SpeechController.speak("Before storage is ready.");
     await flush();
     function checkGroups(count) {
       const groups = Object.fromEntries(select.children.map(group => [group.label, group.children.length]));
@@ -123,6 +125,7 @@ test("device, built-in and local voices stay distinct through import, reload and
   get("custom-voice-text").value = "Try another sentence.";
   await get("custom-voice-preview").emit("click");
   assert.deepEqual(played.pop(), ["custom", "Try another sentence."]);
+  assert.equal(rates.at(-1), 0.8, "dialog uses the same reading rate as the lessons");
   assert.equal(local.records.size, 0, "preview does not save the recording");
   await get("custom-voice-form").emit("submit");
   assert.equal(created, 1, "save reuses the preview");
@@ -133,7 +136,8 @@ test("device, built-in and local voices stay distinct through import, reload and
   assert.equal(settings.voiceURI, "device0", "local IDs stay out of synced settings");
 
   (await openPage(browser())).checkGroups(0);
-  const restored = await openPage(local);
+  const restored = await openPage(local, true);
+  assert.deepEqual(played.pop(), ["custom", "Before storage is ready."]);
   assert.equal(restored.select.value, "custom:sample");
   restored.choose("preset:alba");
   assert.equal(restored.get("rename-custom-voice").hidden, true);
@@ -142,7 +146,19 @@ test("device, built-in and local voices stay distinct through import, reload and
   restored.speech.speak("Read this lesson.");
   await flush();
   assert.deepEqual(played.pop(), ["custom", "Read this lesson."]);
+  assert.equal(rates.at(-1), 0.8);
+  assert.equal(restored.get("original-custom-voice").hidden, false);
+  restored.get("rename-custom-voice").emit("click");
+  const field = restored.get("custom-voice-name");
+  assert.equal(field.selectedText, "Sample");
+  field.value = "晚间听力";
+  field.emit("input");
+  await restored.get("custom-voice-form").emit("submit");
+  assert.equal(created, 1, "rename must preserve the original reference");
+  assert.equal(local.records.get("custom:sample").name, "晚间听力");
+  assert.equal((await openPage(local)).select.children[0].children[0].textContent, "晚间听力");
   restored.choose("device1");
+  assert.equal(restored.get("original-custom-voice").hidden, true);
   assert.ok(restored.accents.every(input => !input.disabled));
   assert.equal(restored.get("rename-custom-voice").hidden, true);
   restored.get("reload-voices").emit("click");
@@ -268,6 +284,52 @@ test("denying microphone permission leaves file import usable", async () => {
   await get("custom-voice-form").emit("submit");
   assert.deepEqual(extracted, input.files);
   assert.equal(voices.selected().name, "My sample");
+});
+
+test("a name typed during recording or preview survives completion, retakes and saving", async () => {
+  const { get, sessions, voices } = await recordingPage();
+  const field = get("custom-voice-name");
+  get("record-custom-voice").emit("click");
+  sessions[0].onStart();
+  assert.equal(field.disabled, false);
+  field.value = "我的晨读";
+  field.emit("input");
+  sessions[0].onFinish(sessions[0].file);
+  assert.equal(field.value, "我的晨读");
+  get("custom-voice-consent").checked = true;
+  const preview = get("custom-voice-preview").emit("click");
+  assert.equal(field.disabled, false);
+  field.value = "清晨";
+  field.emit("input");
+  await preview;
+  get("custom-voice-record").emit("click");
+  sessions[1].onStart();
+  sessions[1].onFinish(sessions[1].file);
+  assert.equal(field.value, "清晨");
+  get("custom-voice-consent").checked = true;
+  const saving = get("custom-voice-form").emit("submit");
+  assert.equal(field.disabled, false);
+  field.value = "清晨英语";
+  field.emit("input");
+  await saving;
+  assert.equal(voices.selected().name, "清晨英语");
+});
+
+test("a second take in a new voice gets a distinct name and cannot mask an existing voice", async () => {
+  const { get, sessions, t, voices } = await recordingPage();
+  const first = t("speech.recordingName");
+  for (let i = 0; i < 2; i++) {
+    get("record-custom-voice").emit("click");
+    sessions[i].onStart();
+    sessions[i].onFinish(sessions[i].file);
+    const field = get("custom-voice-name");
+    assert.equal(field.value, i ? first + " 2" : first);
+    get("custom-voice-consent").checked = true;
+    field.value = first;
+    await get("custom-voice-form").emit("submit");
+  }
+  assert.equal(get("custom-voice-status").textContent, t("speech.voiceNameTaken"));
+  assert.equal(voices.selected().name, first);
 });
 
 test("closing while waiting or recording cancels the session and ignores late audio", async () => {

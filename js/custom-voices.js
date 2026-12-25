@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const engineUrl = new URL("voice-engine.mjs?v=20261226audio", document.currentScript.src);
+  const engineUrl = new URL("voice-engine.mjs?v=20261227timbre", document.currentScript.src);
   // Names in the pinned english_2026-04 bundle. No model download on page load.
   const audioContextClass = window.AudioContext || window.webkitAudioContext;
   const supported = Boolean(audioContextClass && window.Worker && window.WebAssembly);
@@ -12,6 +12,7 @@
   const errorMessages = {
     INVALID_AUDIO: "speech.invalidAudio",
     AUDIO_TOO_SHORT: "speech.audioTooShort",
+    AUDIO_CLIPPED: "speech.audioClipped",
     AUDIO_TOO_LARGE: "speech.audioTooLarge",
     VOICE_DOWNLOAD_FAILED: "speech.voiceDownloadFailed",
     PLAYBACK_BLOCKED: "speech.playbackBlocked"
@@ -89,9 +90,10 @@
     return window.AccountWorkspace?.currentOwner() || "guest";
   }
 
-  function init({ onChange, onStatus }) {
+  function init({ onChange, onStatus, getRate }) {
     const addButton = document.getElementById("add-custom-voice");
     const renameButton = document.getElementById("rename-custom-voice");
+    const originalButton = document.getElementById("original-custom-voice");
     const dialog = document.getElementById("custom-voice-dialog");
     if (!addButton || !renameButton || !dialog) return null;
 
@@ -121,6 +123,8 @@
 
     let owner;
     let voices = [];
+    let restoring;
+    let originalSource;
     let selectedId = "";
     let editingId = "";
     let file;
@@ -128,15 +132,17 @@
     let recording;
     let sampleUrl;
     let suggestedName;
+    let nameEdited = false;
     let formVersion = 0;
     let playbackVersion = 0;
 
     const t = (key, variables) => window.SiteI18n.t(key, variables);
     const list = () => [...voices, ...presets];
     const selected = () => list().find((voice) => voice.id === selectedId);
+    const needsCustomVoice = () => selectedId.startsWith("custom:");
 
     function render() {
-      renameButton.hidden = !selected() || Boolean(selected().reference.preset);
+      originalButton.hidden = renameButton.hidden = !selected() || Boolean(selected().reference.preset);
       onChange();
     }
 
@@ -163,16 +169,15 @@
       try { selectedId = window.localStorage.getItem(selectionKey + current) || ""; } catch (_error) { /* optional */ }
       render();
 
-      let savedVoices;
-      try {
-        savedVoices = await accessVoices("readonly", (store) => store.index("owner").getAll(current));
-      } catch (_error) {
-        return;
-      }
-      if (owner !== current) return;
-      voices = savedVoices.sort((left, right) => left.createdAt - right.createdAt);
-      if (selected()) loadEngine().catch(() => {});
-      render();
+      restoring = accessVoices("readonly", (store) => store.index("owner").getAll(current)).then(savedVoices => {
+        if (owner !== current) return;
+        voices = savedVoices.sort((left, right) => left.createdAt - right.createdAt);
+        if (selected()) loadEngine().catch(() => {});
+        render();
+      }).catch(() => {
+        if (owner === current && needsCustomVoice()) onStatus("speech.voiceStorageFailed");
+      });
+      await restoring;
     }
 
     function setFormText(element, key) {
@@ -181,7 +186,8 @@
     }
 
     function setBusy(busy) {
-      submit.disabled = nameInput.disabled = preview.disabled = consent.disabled = sentence.disabled = busy;
+      submit.disabled = preview.disabled = consent.disabled = sentence.disabled = busy;
+      if (!busy) nameInput.disabled = false;
       fileInput.disabled = Boolean(editingId) || busy;
       record.disabled = busy && !recording;
       sample.hidden = Boolean(recording) || !sampleUrl;
@@ -218,6 +224,7 @@
       file = undefined;
       prepared = undefined;
       suggestedName = "";
+      nameEdited = false;
       clearSample();
       resetCapture();
       form.reset();
@@ -229,8 +236,19 @@
       setFormText(submit, voice ? "speech.saveVoiceName" : "speech.cloneSave");
       dialog.showModal();
       (voice ? nameInput : useMic ? record : fileInput).focus();
+      if (voice) nameInput.select();
       dialog.scrollTop = 0;
       if (useMic) startRecording();
+    }
+
+    function suggestName(base) {
+      const names = new Set(list().map(voice => voice.name.trim().toLowerCase()));
+      let candidate = base.slice(0, 60);
+      for (let i = 2; names.has(candidate.toLowerCase()); i++) {
+        const suffix = " " + i;
+        candidate = base.slice(0, 60 - suffix.length) + suffix;
+      }
+      return candidate;
     }
 
     function setFile(nextFile, recorded = false) {
@@ -240,8 +258,8 @@
       file = nextFile;
       consent.checked = false;
       fileName.textContent = recorded ? "" : file.name;
-      const autoName = !nameInput.value.trim() || nameInput.value === suggestedName;
-      suggestedName = recorded ? t("speech.recordingName") : file.name.replace(/\.[^.]+$/, "").trim().slice(0, 60);
+      const autoName = !nameEdited && (!nameInput.value.trim() || nameInput.value === suggestedName);
+      suggestedName = suggestName(recorded ? t("speech.recordingName") : file.name.replace(/\.[^.]+$/, "").trim());
       if (autoName) nameInput.value = suggestedName;
       if (recorded) {
         fileInput.value = "";
@@ -297,10 +315,18 @@
         : errorMessages[error?.message] || "speech.cloneUnavailable";
     }
 
+    function validName(name) {
+      const taken = list().some(voice => voice.id !== editingId && voice.name.toLowerCase() === name.toLowerCase());
+      if (name && !taken) return true;
+      status.textContent = t(taken ? "speech.voiceNameTaken" : "speech.voiceNameRequired");
+      nameInput.focus();
+      nameInput.select();
+      return false;
+    }
+
     async function submitForm(event, audition = false) {
       event.preventDefault();
       if (submit.disabled) return;
-      const name = nameInput.value.trim();
       const editing = editingId && voices.find((voice) => voice.id === editingId);
       if (!editing && !file) {
         status.textContent = t("speech.audioRequired");
@@ -312,11 +338,7 @@
         consent.focus();
         return;
       }
-      if (!audition && !name) {
-        status.textContent = t("speech.voiceNameRequired");
-        nameInput.focus();
-        return;
-      }
+      if (!audition && !validName(nameInput.value.trim())) return;
 
       const current = owner;
       const version = formVersion;
@@ -327,10 +349,7 @@
       const sampleFile = file;
       setBusy(true);
       try {
-        let voice;
-        if (editing) {
-          voice = { ...editing, name };
-        } else {
+        if (!editing) {
           if (audition) await unlockPlayback();
           if (!stillOpen()) return;
           onProgress("speech.clonePreparing");
@@ -341,13 +360,21 @@
           if (!stillOpen()) return;
           prepared = reference;
           if (audition) {
-            await runtime.speakVoice(reference, sentence.value.trim() || sentence.defaultValue, { context, onStatus: onProgress });
+            await runtime.speakVoice(reference, sentence.value.trim() || sentence.defaultValue,
+              { context, rate: getRate?.(), onStatus: onProgress });
             onProgress("speech.previewReady");
             return;
           }
-          voice = { id: `custom:${window.crypto.randomUUID()}`, owner: current, name, createdAt: Date.now(), reference };
         }
+        await restoring;
         if (!stillOpen()) return;
+        // The user may type a name while a model downloads or a preview plays.
+        const name = nameInput.value.trim();
+        if (!validName(name)) return;
+        nameInput.disabled = true;
+        const voice = editing ? { ...editing, name } : {
+          id: `custom:${window.crypto.randomUUID()}`, owner: current, name, createdAt: Date.now(), reference: prepared
+        };
         await accessVoices("readwrite", (store) => store.put(voice));
         if (owner !== current) return;
         voices = editing ? voices.map((existing) => existing.id === voice.id ? voice : existing) : [...voices, voice];
@@ -364,7 +391,39 @@
 
     function stop() {
       playbackVersion += 1;
+      if (originalSource) {
+        originalSource.stop();
+        originalSource = undefined;
+      }
       engine?.stopVoice();
+    }
+
+    async function playOriginal() {
+      const voice = selected();
+      if (!voice || voice.reference.preset) return;
+      window.speechSynthesis?.cancel();
+      stop();
+      const version = playbackVersion;
+      try {
+        await unlockPlayback();
+        if (version !== playbackVersion || selected() !== voice) return;
+        const { samples, sampleRate } = voice.reference;
+        const source = context.createBufferSource();
+        source.buffer = context.createBuffer(1, samples.length, sampleRate);
+        source.buffer.copyToChannel(samples, 0);
+        source.connect(context.destination);
+        source.onended = () => {
+          source.disconnect();
+          if (originalSource !== source) return;
+          originalSource = undefined;
+          onStatus("speech.customSelected", { name: voice.name });
+        };
+        originalSource = source;
+        source.start();
+        onStatus("speech.playOriginal", { name: voice.name });
+      } catch (error) {
+        if (version === playbackVersion) onStatus(messageFor(error));
+      }
     }
 
     async function speak(voice, text, rate) {
@@ -374,6 +433,11 @@
       };
       try {
         await unlockPlayback();
+        if (!voice) {
+          await restoring;
+          voice = selected();
+          if (!voice && playbackVersion === version) return onProgress("speech.voiceMissing");
+        }
         if (version !== playbackVersion) return;
         const runtime = engine || await loadEngine();
         if (version !== playbackVersion) return;
@@ -386,6 +450,11 @@
     }
 
     addButton.addEventListener("click", () => openForm());
+    nameInput.addEventListener("input", () => { nameEdited = true; });
+    nameInput.addEventListener("focus", () => {
+      if (!nameEdited && nameInput.value && nameInput.value === suggestedName) nameInput.select();
+    });
+    originalButton.addEventListener("click", playOriginal);
     recordButton.addEventListener("click", () => openForm(null, true));
     record.addEventListener("click", () => {
       if (!recording) startRecording();
@@ -439,7 +508,7 @@
     window.addEventListener("storage", loadWorkspace);
     loadWorkspace();
 
-    return { list, selected, select, speak, stop };
+    return { list, selected, needsCustomVoice, select, speak, stop };
   }
 
   window.CustomVoices = { init };

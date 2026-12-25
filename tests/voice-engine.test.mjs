@@ -1,7 +1,7 @@
 // Exercise sample handling and browser playback without downloading any weights.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createVoice, speakVoice, stopVoice } from "../js/voice-engine.mjs";
+import { createVoice, preparePrompt, speakVoice, stopVoice } from "../js/voice-engine.mjs";
 
 const engine = new URL("../js/voice-engine.mjs", import.meta.url);
 const path = readFileSync(engine, "utf8").match(/from "([^"]+\/pocket-tts-js\/src\/index.js[^"]*)"/)[1];
@@ -51,6 +51,7 @@ await assert.rejects(createVoice(sample(new Float32Array(rate * 4))), /INVALID_A
 assert.equal(calls.length, 0);
 
 const audio = new Float32Array(rate * 24);
+audio[100] = 0.8; // a tap long before speech must not consume the 10 s budget
 audio.fill(0.5, rate * 11);
 const reference = await createVoice(sample(audio), { onStatus });
 await speakVoice(reference, "Read this.", { context });
@@ -60,4 +61,20 @@ stopVoice();
 assert.deepEqual(calls, ["load", "extract", ["clone:1", "Read this."], "preset",
   ["builtin:alba", "Hello."], ["clone:1", "Another sentence."]]);
 assert.ok(statuses.some(([key, data]) => key === "speech.cloneDownloadProgress" && data.percent > 0));
+const quiet = new Float32Array(rate * 9);
+for (let i = rate; i < rate * 6; i++) quiet[i] = 0.012 * Math.sin(2 * Math.PI * 183 * i / rate);
+const prepared = preparePrompt(quiet, rate);
+assert.ok(prepared.length >= rate * 5 && prepared.length < rate * 5.5);
+assert.ok(prepared.some(v => v > 0.05), "raise a quiet recording");
+assert.ok(prepared.subarray(-Math.floor(0.08 * rate)).every(v => v === 0));
+assert.ok(quiet.every(v => v <= 0.0121), "do not modify the stored clip");
+assert.throws(() => preparePrompt(new Float32Array(rate * 5).fill(1), rate), /AUDIO_CLIPPED/);
+const sparse = new Float32Array(rate * 25);
+sparse.fill(0.16, 0, rate * 1.5);
+sparse.fill(0.16, rate * 22, rate * 23.5);
+assert.throws(() => preparePrompt(sparse, rate), /AUDIO_TOO_SHORT/);
+const saved = new Float32Array(rate * 10).fill(0.25);
+await speakVoice({ samples: saved, sampleRate: rate }, "From an earlier version.", { context, rate: 0.8 });
+assert.equal(saved.at(-1), 0.25);
+assert.deepEqual(calls.slice(-2), ["extract", ["clone:1", "From an earlier version."]]);
 console.log("Voice sample validation, reference reuse and synthesis routing passed.");

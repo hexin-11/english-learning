@@ -1,5 +1,6 @@
 // Pocket TTS by Kyutai (CC BY 4.0), via pocket-tts-js 0.1.0 (MIT).
-import { PocketTTS } from "../vendor/pocket-tts-js/src/index.js?v=20261226audio";
+import { PocketTTS } from "../vendor/pocket-tts-js/src/index.js?v=20261227timbre";
+import { changeTempo } from "./speech-tempo.mjs?v=20261227timbre";
 
 const MODEL_URL = "https://huggingface.co/vlapky/pocket-tts-onnx/resolve/c469236dbc5f68287fa2fbf175b66de3b80123af/onnx";
 const REFERENCE_RATE = 24000;
@@ -87,7 +88,10 @@ async function loadReference(instance, reference, onStatus) {
         handle = await withTimeout(instance.loadVoice(reference.preset), 180000, "VOICE_DOWNLOAD_FAILED");
       } else {
         onStatus?.("speech.clonePreparing");
-        handle = await withTimeout(instance.cloneVoice(reference.samples, { inputSampleRate: reference.sampleRate }),
+        // Upgrade older browser recordings in memory without overwriting them.
+        const samples = reference.prepared ? reference.samples
+          : preparePrompt(reference.samples, reference.sampleRate);
+        handle = await withTimeout(instance.cloneVoice(samples, { inputSampleRate: reference.sampleRate }),
           90000, "CLONE_UNAVAILABLE");
       }
       voiceHandles.set(reference, handle);
@@ -119,37 +123,66 @@ async function decodeReference(file) {
   }
   if (decoded.duration < 3) throw new Error("AUDIO_TOO_SHORT");
 
-  // Ignore leading silence in a voice memo. Keep a little room before the
-  // first syllable and never pass a silent or too short clip to the model.
-  const lanes = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
-  const block = Math.round(decoded.sampleRate * 0.02);
-  let first = -1;
-  let last = 0;
-  let voiced = 0;
-  for (let start = 0; start < decoded.length; start += block) {
-    let power = 0;
-    const end = Math.min(start + block, decoded.length);
-    for (let i = start; i < end; i += 1) {
-      const sample = lanes.length > 1 ? (lanes[0][i] + lanes[1][i]) / 2 : lanes[0][i];
-      power += sample * sample;
-    }
-    if (power / (end - start) < 0.000004) continue;
-    if (first < 0) first = start;
-    last = end;
-    voiced += end - start;
-  }
-  if (first < 0 || voiced < decoded.sampleRate) throw new Error("INVALID_AUDIO");
-  if (last - first < 2.5 * decoded.sampleRate) throw new Error("AUDIO_TOO_SHORT");
-  const start = Math.max(0, Math.min(first - block * 6, decoded.length - decoded.sampleRate * 3));
-  const samples = new Float32Array(Math.min(decoded.length - start, decoded.sampleRate * MAX_REFERENCE_SECONDS));
+  const mono = new Float32Array(decoded.length);
   for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) {
     const wave = decoded.getChannelData(channel);
-    for (let index = 0; index < samples.length; index += 1) {
-      samples[index] += wave[start + index] / decoded.numberOfChannels;
+    for (let i = 0; i < mono.length; i++) mono[i] += wave[i] / decoded.numberOfChannels;
+  }
+  return { samples: preparePrompt(mono, decoded.sampleRate), sampleRate: decoded.sampleRate, prepared: true };
+}
+
+// Find one continuous excerpt instead of combining different parts of a memo.
+// A tap on the microphone before a long pause must not set the start time.
+export function preparePrompt(mono, rate) {
+  const block = Math.round(rate * 0.02);
+  const energy = new Float32Array(Math.ceil(mono.length / block));
+  let loudest = 0;
+  for (let n = 0; n < energy.length; n++) {
+    const from = n * block, to = Math.min(from + block, mono.length);
+    let power = 0;
+    for (let i = from; i < to; i++) power += mono[i] * mono[i];
+    energy[n] = Math.sqrt(power / (to - from));
+    loudest = Math.max(loudest, energy[n]);
+  }
+  if (!(loudest > 0.002)) throw new Error("INVALID_AUDIO");
+  const sorted = energy.slice().sort();
+  const floor = sorted[Math.floor(sorted.length * 0.1)];
+  const threshold = Math.max(0.0008, Math.min(floor * 2.5, loudest * 0.12), loudest * 10 ** (-35 / 20));
+  // Leave 80 ms of silence at the end of the prompt, as in Pocket TTS.
+  const pause = Math.round(rate * 0.08);
+  const limit = Math.floor((rate * MAX_REFERENCE_SECONDS - pause) / block);
+  let count = 0, bestCount = 0, end = 0;
+  for (let n = 0; n < energy.length; n++) {
+    if (energy[n] >= threshold) count++;
+    if (n >= limit && energy[n - limit] >= threshold) count--;
+    if (count > bestCount) {
+      end = n + 1;
+      bestCount = count;
     }
   }
-  if (!samples.some((sample) => Math.abs(sample) > 0.002)) throw new Error("INVALID_AUDIO");
-  return { samples, sampleRate: decoded.sampleRate };
+  const earliest = Math.max(0, end - limit);
+  let first = earliest;
+  while (first < end && energy[first] < threshold) first++;
+  if (bestCount * block < 1.8 * rate || (end - first) * block < 2.5 * rate) throw new Error("AUDIO_TOO_SHORT");
+  const start = Math.max(earliest, first - 6) * block;
+  const signal = mono.subarray(start, end * block);
+  let peak = 0, power = 0, clipped = 0;
+  for (let i = 0; i < signal.length; i++) {
+    const v = Math.abs(signal[i]);
+    peak = Math.max(peak, v);
+    power += v * v;
+    if (v >= 0.999) clipped++;
+  }
+  if (clipped > signal.length * 0.02) throw new Error("AUDIO_CLIPPED");
+  // A single bounded gain preserves the speaker's own dynamics.
+  const rms = Math.sqrt(power / (bestCount * block));
+  const gain = Math.min(8, 0.95 / peak, Math.max(1, 0.075 / rms));
+  const samples = new Float32Array(signal.length + pause);
+  for (let i = 0; i < signal.length; i++) {
+    const fade = Math.min(1, (signal.length - 1 - i) / block);
+    samples[i] = signal[i] * gain * fade;
+  }
+  return samples;
 }
 
 export async function createVoice(file, { onStatus } = {}) {
@@ -194,11 +227,11 @@ export async function speakVoice(reference, text, { rate = 1, onStatus, context 
           voice,
           onChunk(samples) {
             if (playback.canceled || !samples.length) return;
-            const buffer = context.createBuffer(1, samples.length, instance.sampleRate);
-            buffer.copyToChannel(samples, 0);
+            const speech = changeTempo(samples, instance.sampleRate, playbackRate);
+            const buffer = context.createBuffer(1, speech.length, instance.sampleRate);
+            buffer.copyToChannel(speech, 0);
             const source = context.createBufferSource();
             source.buffer = buffer;
-            source.playbackRate.value = playbackRate;
             source.connect(context.destination);
             source.onended = () => {
               source.disconnect();
@@ -209,7 +242,7 @@ export async function speakVoice(reference, text, { rate = 1, onStatus, context 
             source.start(start);
             playback.sources.add(source);
             if (!playback.nextTime) onStatus?.("speech.clonePlaying");
-            playback.nextTime = start + buffer.duration / playbackRate;
+            playback.nextTime = start + buffer.duration;
           }
         }), 180000, "CLONE_UNAVAILABLE");
       } catch (error) {
