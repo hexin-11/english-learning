@@ -1,0 +1,300 @@
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"课程名\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"修改权限\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_learning_overview\",\"args\":{}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "rejected", "output": ["I don't have access to your lessons.", false, 9]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"list_lessons\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"103\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"104\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"105\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"106\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"107\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"第108课\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"109\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"110\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"111\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"112\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"113\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"114\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"银幕配音\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"海岛观测\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"急诊沟通\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"租赁合同\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"Arctic Nights\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"get_lesson_detail\",\"args\":{\"lesson\":\"A Day on Mars\"}}", false, 17]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"telescope\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"telescope\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"rehearsal\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"rehearsal\"}}", false, 16]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"compass\"}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"compass\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"rescue\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"rescue\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"on purpose\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"on purpose\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"set aside\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"set aside\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"chemist\"}}", false, 12]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"chemist\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"shelter\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"shelter\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"prism\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"prism\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"keep in touch\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"keep in touch\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"harvest\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"harvest\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"solar panel\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"solar panel\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"drizzle\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"drizzle\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"inventor\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"inventor\"}}", false, 15]}
+{"path": "tool", "output": ["{\"name\":\"search_course\",\"args\":{\"query\":\"take apart\"}}", false, 13]}
+{"path": "tool", "output": ["{\"name\":\"lookup_dictionary_word\",\"args\":{\"word\":\"take apart\"}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{\"limit\":11}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{}}", false, 11]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{\"limit\":14}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{\"limit\":16}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{\"limit\":17}}", false, 14]}
+{"path": "tool", "output": ["{\"name\":\"get_review_material\",\"args\":{\"limit\":19}}", false, 14]}
+{"path": "teacher", "output": ["He has a telescope. 主语 He 是第三人称单数，一般现在时的 have 要用 has。", false, 25]}
+{"path": "direct", "output": ["She has two violins. 主语 She 是第三人称单数，一般现在时的 have 要用 has。", false, 26]}
+{"path": "teacher", "output": ["It has sharp teeth. 主语 It 是第三人称单数，一般现在时的 have 要用 has。", false, 25]}
+{"path": "direct", "output": ["The pilot flies daily. 一般现在时，主语是第三人称单数，实义动词要用第三人称单数形式。", false, 29]}
+{"path": "teacher", "output": ["My niece watches cartoons. 一般现在时，主语是第三人称单数，实义动词要用第三人称单数形式。", false, 29]}
+{"path": "direct", "output": ["He fixes clocks. 一般现在时，主语是第三人称单数，实义动词要用第三人称单数形式。", false, 28]}
+{"path": "direct", "output": ["We have tickets. 主语 We 是复数，表示习惯时用 have。", false, 17]}
+{"path": "teacher", "output": ["They have clean towels. 主语 They 是复数，一般现在时用 have。", false, 18]}
+{"path": "direct", "output": ["The ducks are noisy. 主语 The ducks 是复数，一般现在时的 be 动词用 are。", false, 24]}
+{"path": "teacher", "output": ["Our neighbors live nearby. 一般现在时中，主语 Our neighbors 是复数，动词用原形 live。", false, 26]}
+{"path": "direct", "output": ["My cousins speak German. 一般现在时，主语是复数，实义动词用原形。", false, 24]}
+{"path": "teacher", "output": ["These gloves are soft. 主语 These gloves 是复数，一般现在时的 be 动词用 are。", false, 24]}
+{"path": "teacher", "output": ["I have a flute. 主语 I 是第一人称单数，一般现在时用 have。", false, 21]}
+{"path": "direct", "output": ["I have two passports. 主语 I 是第一人称单数，一般现在时用 have。", false, 21]}
+{"path": "teacher", "output": ["I am the captain. 主语 I 是第一人称单数，一般现在时的 be 动词用 am。", false, 26]}
+{"path": "direct", "output": ["I am a nurse. 主语 I 是第一人称单数，一般现在时用 be 动词 am。", false, 25]}
+{"path": "teacher", "output": ["I play badminton. 主语 I 是第一人称，一般现在时实义动词用原形。", false, 25]}
+{"path": "direct", "output": ["I teach art. 主语 I 是第一人称，一般现在时实义动词用原形 teach。", false, 24]}
+{"path": "direct", "output": ["We can dive. 情态动词 can 后直接用动词原形 dive。", false, 21]}
+{"path": "teacher", "output": ["He must wait. 情态动词 must 后直接用动词原形 wait。", false, 21]}
+{"path": "direct", "output": ["You should apologize. 这里的 should 是情态动词，后面直接接动词原形 apologize，不加 to。", false, 27]}
+{"path": "teacher", "output": ["She can draw well. 情态动词 can 后直接用动词原形 draw，不加 to。", false, 26]}
+{"path": "direct", "output": ["They might win. 情态动词 might 后直接用动词原形 win。", false, 21]}
+{"path": "teacher", "output": ["It may rain tonight. 情态动词后直接接动词原形，不加 to。", false, 23]}
+{"path": "teacher", "output": ["Did he see the moon? 助动词 did 已经表示过去，后面的实义动词用原形 see。", false, 27]}
+{"path": "direct", "output": ["Does she own this shop? 助动词已经体现了人称和数，后面的实义动词用原形。", false, 26]}
+{"path": "teacher", "output": ["They didn't eat dessert. 助动词 did 已经表示过去时，后面的实义动词用原形 eat。", false, 28]}
+{"path": "direct", "output": ["We don't need a guide. 助动词 do 和复数主语搭配，后面的实义动词用原形 need。", false, 29]}
+{"path": "teacher", "output": ["He doesn't drive far. 助动词已经体现了人称和数，后面的实义动词用原形。", false, 26]}
+{"path": "direct", "output": ["Did you buy silk? 助动词 did 已经表示过去，后面的实义动词用原形 buy。", false, 26]}
+{"path": "direct", "output": ["I bought socks yesterday. yesterday 表示过去的时间，肯定句用一般过去时，buy 的过去式是 bought。", false, 26]}
+{"path": "teacher", "output": ["She sent a parcel last week. last week 表示过去的时间，肯定句用一般过去时，动词要用过去式。", false, 28]}
+{"path": "direct", "output": ["They built it in 1998. 这里用一般过去时。build 的过去式是 built。", false, 25]}
+{"path": "teacher", "output": ["He rode home yesterday. yesterday 表示过去的时间，肯定句用一般过去时，动词要用过去式。", false, 25]}
+{"path": "direct", "output": ["We saw a fox last night. last night 表示过去的时间，肯定句用一般过去时，see 的过去式是 saw。", false, 29]}
+{"path": "teacher", "output": ["I wrote a poem. 这里用一般过去时，动词要用过去式。", false, 19]}
+{"path": "teacher", "output": ["She is skateboarding now. 这里用现在进行时，be 动词后接现在分词，也就是动词的 ing 形式。", false, 33]}
+{"path": "direct", "output": ["I am baking bread. 这里用现在进行时，be 动词后接现在分词，也就是动词的 ing 形式。", false, 32]}
+{"path": "teacher", "output": ["They are painting the fence. 这里用现在进行时，be 动词后接现在分词，也就是动词的 ing 形式。", false, 33]}
+{"path": "direct", "output": ["We are making soup. 这里用现在进行时，be 动词后接现在分词，也就是动词的 ing 形式。", false, 32]}
+{"path": "teacher", "output": ["He is flying a kite. 这里用现在进行时，be 动词后接现在分词，也就是动词的 ing 形式。", false, 33]}
+{"path": "direct", "output": ["The baby is crying now. 这里用现在进行时，be 动词后接现在分词，也就是动词的 ing 形式。", false, 33]}
+{"path": "direct", "output": ["I saw an owl. 后面的词以元音音素开头，所以用 an。", false, 21]}
+{"path": "teacher", "output": ["He is a pilot. 后面的词以辅音音素开头，所以用 a。", false, 21]}
+{"path": "direct", "output": ["We need an engineer. 不定冠词要看紧随其后的词的发音。engineer 以元音音素开头，所以用 an。", false, 32]}
+{"path": "teacher", "output": ["She has a uniform. 不定冠词要看紧随其后的词的发音。uniform 以辅音音素开头，所以用 a。", false, 31]}
+{"path": "direct", "output": ["I found an envelope. 不定冠词要看紧随其后的词的发音。envelope 以元音音素开头，所以用 an。", false, 32]}
+{"path": "teacher", "output": ["It is an honest mistake. 后面的词以元音音素开头，所以用 an。", false, 22]}
+{"path": "teacher", "output": ["We bought three scarves. 数量大于一，可数名词要用复数。", false, 18]}
+{"path": "direct", "output": ["She owns two ponies. two 表示不止一个，后面的可数名词 pony 要用复数 ponies。", false, 27]}
+{"path": "teacher", "output": ["There are five boxes. 数量大于一，可数名词要用复数。", false, 17]}
+{"path": "direct", "output": ["He has four teeth. 数量大于一，可数名词要用复数。", false, 17]}
+{"path": "teacher", "output": ["I saw two mice. two 表示不止一个，可数名词 mouse 要用复数 mice。", false, 24]}
+{"path": "direct", "output": ["They have six children. 数量大于一，可数名词要用复数。", false, 17]}
+{"path": "direct", "output": ["I visited the museum yesterday.", false, 6]}
+{"path": "teacher", "output": ["They bought a piano last week.", false, 7]}
+{"path": "teacher", "output": ["We saw stars last night.", false, 6]}
+{"path": "direct", "output": ["She is watering the flowers now.", false, 7]}
+{"path": "teacher", "output": ["I'm going to see the dentist tomorrow.", false, 9]}
+{"path": "teacher", "output": ["My sister plays the violin.", false, 6]}
+{"path": "direct", "output": ["He takes the subway to work every day.", false, 9]}
+{"path": "teacher", "output": ["She doesn't eat meat.", false, 6]}
+{"path": "teacher", "output": ["Can you close that window?", false, 6]}
+{"path": "direct", "output": ["We need two chairs.", false, 5]}
+{"path": "teacher", "output": ["I left my wallet in the taxi.", false, 8]}
+{"path": "teacher", "output": ["When were you born?", false, 5]}
+{"path": "direct", "output": ["No smoking here.", false, 4]}
+{"path": "teacher", "output": ["How much is this scarf?", false, 6]}
+{"path": "teacher", "output": ["I've never been to Italy.", false, 7]}
+{"path": "direct", "output": ["I'm waiting for my dad.", false, 7]}
+{"path": "teacher", "output": ["What did you have for dinner?", false, 7]}
+{"path": "teacher", "output": ["I'd like a bowl of soup.", false, 8]}
+{"path": "direct", "output": ["It snowed yesterday.", false, 5]}
+{"path": "teacher", "output": ["I'm afraid of spiders.", false, 6]}
+{"path": "teacher", "output": ["我们的航班被取消了。", false, 6]}
+{"path": "direct", "output": ["我丢了我的雨伞。", false, 6]}
+{"path": "teacher", "output": ["我可以刷信用卡吗？", false, 5]}
+{"path": "teacher", "output": ["牛奶坏了。", false, 3]}
+{"path": "direct", "output": ["他忘记锁门了。", false, 6]}
+{"path": "teacher", "output": ["面包店在银行对面。", false, 6]}
+{"path": "teacher", "output": ["在拐角处向左转。", false, 8]}
+{"path": "direct", "output": ["我们没赶上末班火车。", false, 7]}
+{"path": "teacher", "output": ["你介意我坐在这里吗？", false, 8]}
+{"path": "teacher", "output": ["会议在中午开始。", false, 5]}
+{"path": "direct", "output": ["我喉咙痛。", false, 4]}
+{"path": "teacher", "output": ["她每周跑两次。", false, 5]}
+{"path": "teacher", "output": ["请保留收据。", false, 5]}
+{"path": "direct", "output": ["不要喂动物。", false, 4]}
+{"path": "teacher", "output": ["我叔叔是一名消防员。", false, 6]}
+{"path": "teacher", "output": ["这个湖有多深？", false, 5]}
+{"path": "direct", "output": ["电梯坏了。", false, 3]}
+{"path": "teacher", "output": ["我出生在三月。", false, 6]}
+{"path": "teacher", "output": ["那不关你的事。", false, 6]}
+{"path": "direct", "output": ["我宁愿走路。", false, 4]}
+{"path": "teacher", "output": ["patient 表示耐心的。I'm patient with you. 我对你很有耐心。", false, 19]}
+{"path": "direct", "output": ["crowded 表示人多的。The room was crowded with people.", false, 16]}
+{"path": "teacher", "output": ["Could you please open the door? 请打开门好吗？", false, 13]}
+{"path": "direct", "output": ["The vase is fragile. 脆弱的。", false, 11]}
+{"path": "teacher", "output": ["brave 表示勇敢的。The brave soldier saved the child. 这里的 brave 是形容词，意思是勇敢的。", false, 27]}
+{"path": "direct", "output": ["I'm curious about your plans for the weekend. 我对这个周末的计划很好奇。", false, 20]}
+{"path": "teacher", "output": ["The ancient city was built in the 1st century. 这座古城建于公元1世纪。", false, 22]}
+{"path": "direct", "output": ["narrow 表示狭窄的。The road was narrow. 这条路很窄。", false, 20]}
+{"path": "teacher", "output": ["The music was so loud that it was noisy. 音乐太大声了，几乎听不见。", false, 21]}
+{"path": "direct", "output": ["huge 表示巨大的。The house was huge. 这座房子很大。", false, 17]}
+{"path": "teacher", "output": ["despite 在这里表示尽管。Despite the rain, we went out. 尽管下雨，我们还是出去了。", false, 25]}
+{"path": "direct", "output": ["I bought a new bike instead of a car. 我买了一辆新自行车而不是一辆汽车。", false, 21]}
+{"path": "teacher", "output": ["as soon as 表示一……就……。I'll go out as soon as it stops raining. 天一停雨我就出去。", false, 30]}
+{"path": "direct", "output": ["during 在这里表示在……期间。I'll be away during the holidays. 节假日期间我将不在家。", false, 27]}
+{"path": "teacher", "output": ["nearly 表示几乎。The train nearly missed the station. 火车几乎没赶上车站。", false, 23]}
+{"path": "direct", "output": ["rarely 表示很少。I rarely eat out. 我很少在外面吃饭。", false, 19]}
+{"path": "teacher", "output": ["together 表示一起。Let's go together. 我们一起走吧。", false, 19]}
+{"path": "direct", "output": ["without 在这里表示没有。Without water, we would die. 没有水，我们会死。", false, 22]}
+{"path": "teacher", "output": ["at least 在这里表示至少。How many students are there at least? 有多少学生？", false, 19]}
+{"path": "direct", "output": ["obviously 表示明显地。The weather is obviously bad. 天气显然不好。", false, 20]}
+{"path": "direct", "output": ["far 的比较级是 farther。farther 表示更远。", false, 15]}
+{"path": "direct", "output": ["break 的过去式和过去分词都是 broke。", false, 11]}
+{"path": "direct", "output": ["goose 的复数是 geese。The geese are honking.", false, 16]}
+{"path": "direct", "output": ["city 的复数是 cities。以辅音字母加 y 结尾的可数名词，变复数时把 y 变成 i，再加 es。", false, 35]}
+{"path": "direct", "output": ["lend 表示借出。borrow 表示借入。", false, 15]}
+{"path": "direct", "output": ["在周日前用介词 On。On Sunday. 在五月前用介词 In。In May.", false, 23]}
+{"path": "direct", "output": ["be 的一般过去时有两种形式：was 和 were。", false, 12]}
+{"path": "direct", "output": ["cheap 的比较级是 cheaper，最高级是 cheapest。", false, 12]}
+{"path": "direct", "output": ["英语被动语态表示动作的承受者。The book was read by me. 这里的 was read 是过去被动语态。", false, 28]}
+{"path": "direct", "output": ["thank 和 appreciate 都可以表示感谢。Thank you. I appreciate it.", false, 16]}
+{"path": "teacher", "output": ["好的，不读第127课。", false, 10]}
+{"path": "teacher", "output": ["好的，不查词典。", false, 7]}
+{"path": "teacher", "output": ["好的，不查询。", false, 5]}
+{"path": "teacher", "output": ["好的，我不会动你的错题本，也不会给你出题。", false, 15]}
+{"path": "teacher", "output": ["好的，我不会导出教材。", false, 8]}
+{"path": "teacher", "output": ["好的，我不会查询课程。", false, 7]}
+{"path": "teacher", "output": ["好的，不移动 compass。", false, 6]}
+{"path": "rejected", "output": ["Okay, I won't read lesson 125.", false, 12]}
+{"path": "teacher", "output": ["好的，我不会查看你的评论。", false, 8]}
+{"path": "teacher", "output": ["Okay, I won't fetch your vocabulary statistics yet.", false, 11]}
+{"path": "teacher", "output": ["gently", false, 2]}
+{"path": "teacher", "output": ["I read the book in silent.", false, 7]}
+{"path": "teacher", "output": ["recently 表示最近。I recently bought a new bike.", false, 14]}
+{"path": "teacher", "output": ["She was generous with her time.", false, 7]}
+{"path": "teacher", "output": ["The colorful flowers brightened the garden.", false, 8]}
+{"path": "teacher", "output": ["We can't use the Internet.", false, 7]}
+{"path": "teacher", "output": ["The room was dusty.", false, 5]}
+{"path": "teacher", "output": ["sometimes 表示有时。Sometimes I go to the park.", false, 13]}
+{"path": "teacher", "output": ["I'll see you above.", false, 6]}
+{"path": "teacher", "output": ["I bought an orange for my friend.", false, 8]}
+{"path": "teacher", "output": ["Don't delete this lesson.", false, 6]}
+{"path": "teacher", "output": ["Please turn off the lights.", false, 6]}
+{"path": "teacher", "output": ["查看我的笔记。", false, 4]}
+{"path": "teacher", "output": ["Delete my account.", false, 4]}
+{"path": "teacher", "output": ["take 的过去分词是 taken。", false, 8]}
+{"path": "teacher", "output": ["children", false, 1]}
+{"path": "direct", "output": ["第133课出现了 quilt，意思是被子。", false, 12]}
+{"path": "direct", "output": ["第140课出现了 pebble，意思是卵石。", false, 13]}
+{"path": "direct", "output": ["第147课出现了 cello，意思是大提琴。", false, 14]}
+{"path": "direct", "output": ["第154课出现了 coupon，意思是优惠券。", false, 12]}
+{"path": "direct", "output": ["第161课出现了 nursery，意思是托儿所。", false, 13]}
+{"path": "direct", "output": ["第168课出现了 turnip，意思是芜菁。", false, 13]}
+{"path": "direct", "output": ["第175课出现了 ladder，意思是梯子。", false, 12]}
+{"path": "direct", "output": ["第182课出现了 saddle，意思是马鞍。", false, 12]}
+{"path": "direct", "output": ["第189课出现了 ribbon，意思是丝带。", false, 12]}
+{"path": "direct", "output": ["第196课出现了 spade，意思是铁锹。", false, 13]}
+{"path": "direct", "output": ["本次课程搜索没有找到 metronome。", false, 9]}
+{"path": "direct", "output": ["本次课程搜索没有找到 typewriter。", false, 8]}
+{"path": "direct", "output": ["本次课程搜索没有找到 vineyard。", false, 8]}
+{"path": "direct", "output": ["本次课程搜索没有找到 headlight。", false, 8]}
+{"path": "direct", "output": ["本次课程搜索没有找到 ankle。", false, 7]}
+{"path": "direct", "output": ["23", false, 2]}
+{"path": "direct", "output": ["843", false, 3]}
+{"path": "direct", "output": ["已掌握的词数是 251。", false, 11]}
+{"path": "direct", "output": ["67", false, 2]}
+{"path": "direct", "output": ["85", false, 2]}
+{"path": "direct", "output": ["《水下考古》。", false, 6]}
+{"path": "direct", "output": ["第213课的标题是《穿越沙丘》。", false, 14]}
+{"path": "direct", "output": ["第214课的标题是《城市雕塑》。", false, 13]}
+{"path": "direct", "output": ["第215课的标题是《林间小径》。", false, 15]}
+{"path": "direct", "output": ["《无人机摄影》。", false, 5]}
+{"path": "direct", "output": ["第233课出现了 mist，意思是薄雾。", false, 12]}
+{"path": "direct", "output": ["apron", false, 2]}
+{"path": "direct", "output": ["cabbage 表示卷心菜。", false, 9]}
+{"path": "direct", "output": ["bat 表示球棒。", false, 7]}
+{"path": "direct", "output": ["第237课出现了 match，意思是火柴。", false, 12]}
+{"path": "teacher", "output": ["Thursday.", false, 2]}
+{"path": "teacher", "output": ["Tuesday.", false, 2]}
+{"path": "teacher", "output": ["傍晚。", false, 2]}
+{"path": "teacher", "output": ["九月。", false, 3]}
+{"path": "teacher", "output": ["二十分钟。", false, 3]}
+{"path": "teacher", "output": ["六个。", false, 2]}
+{"path": "teacher", "output": ["十二句。", false, 3]}
+{"path": "teacher", "output": ["五篇。", false, 3]}
+{"path": "teacher", "output": ["89", false, 2]}
+{"path": "teacher", "output": ["第259课。", false, 6]}
+{"path": "teacher", "output": ["英式。", false, 3]}
+{"path": "teacher", "output": ["中文。", false, 2]}
+{"path": "teacher", "output": ["写作。", false, 2]}
+{"path": "teacher", "output": ["托福。", false, 2]}
+{"path": "teacher", "output": ["阅览室。", false, 3]}
+{"path": "teacher", "output": ["火山。", false, 2]}
+{"path": "teacher", "output": ["雪山。", false, 2]}
+{"path": "teacher", "output": ["修车厂。", false, 4]}
+{"path": "teacher", "output": ["维也纳。", false, 4]}
+{"path": "teacher", "output": ["蓝鲸", false, 2]}
+{"path": "teacher", "output": ["Mira.", false, 3]}
+{"path": "teacher", "output": ["Eden.", false, 3]}
+{"path": "teacher", "output": ["Dublin.", false, 3]}
+{"path": "teacher", "output": ["Oslo.", false, 3]}
+{"path": "teacher", "output": ["Orbit.", false, 3]}
+{"path": "teacher", "output": ["dentist", false, 2]}
+{"path": "teacher", "output": ["F62.", false, 4]}
+{"path": "teacher", "output": ["V83.", false, 4]}
+{"path": "teacher", "output": ["helmet", false, 2]}
+{"path": "teacher", "output": ["Wild Echo.", false, 3]}

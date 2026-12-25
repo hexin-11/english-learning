@@ -1,0 +1,25 @@
+{"path": "direct", "output": ["The smell of roasted almonds fills the courtyard every Friday. every Friday 表示习惯。一般现在时主语 The smell of roasted almonds 是第三人称单数，fill 要用 fills。", false, 41]}
+{"path": "direct", "output": ["The two drawers in my desk stick in wet weather. 主语 The two drawers in my desk 是复数，一般现在时的动词用原形 stick。", false, 34]}
+{"path": "direct", "output": ["Each of the tour guides carries a first-aid kit. each 表示任一，不计数量。one of 后面用可数名词复数。", false, 35]}
+{"path": "direct", "output": ["Mila and her brother take turns watering the ferns. 一般现在时，主语是复数，实义动词用原形。", false, 31]}
+{"path": "direct", "output": ["A pair of binoculars hangs by the back window.\nbinoculars 是可数名词，表示不止一个，后面的数词用复数 hanging by 表示动作正在进行，现在进行时用 be 加现在分词，are 后要用 hanging。", false, 54]}
+{"path": "direct", "output": ["The number of evening classes varies each term. each term 指每个学期。一般现在时主语 The number of evening classes 是第三人称单数，vary 要用 varies。", false, 40]}
+{"path": "direct", "output": ["A number of street vendors accept payment by card. 不定数量的街头小贩接受卡支付。主语 A number of street vendors 是复数，一般现在时的动词用 accept。", false, 41]}
+{"path": "direct", "output": ["The ferry that carries the cyclists leaves the east bank at noon. 一般现在时中，主语 The ferry 是第三人称单数，leave 要用 leaves。", false, 36]}
+{"path": "direct", "output": ["The keys inside this pouch were missing at noon yesterday. 这里的 were 是过去式，主语 The keys 是复数，一般过去时的 be 动词用 were。", false, 38]}
+{"path": "direct", "output": ["Should Mia bring a helmet to practice? 助动词 should 要求用动词原形 bring。", false, 24]}
+{"path": "direct", "output": ["Did the night watchman see the fox? 助动词 did 已经表示过去时，后面的实义动词用原形 see。", false, 31]}
+{"path": "direct", "output": ["The river froze over last January. last January 指过去的时间，肯定句用一般过去时，freeze 的过去式是 froze。", false, 29]}
+{"path": "direct", "output": ["At dawn yesterday, Owen was tying his boots by the stove. 过去进行时中，主语 Owen 是第三人称单数，tie 的过去进行时是 was tying。", false, 38]}
+{"path": "direct", "output": ["a 后面接单数名词，Tuesday 表示星期，用 this。This Tuesday, Lila booked a MRI scan. 这周二，莉拉预约了 MRI 扫描。", false, 41]}
+{"path": "direct", "output": ["Six shelves were built into the alcove. 数量大于一，可数名词要用复数。", false, 21]}
+{"path": "direct", "output": ["The mechanic has already torn up the old invoice.\n现在完成时用过去分词。", false, 18]}
+{"path": "direct", "output": ["原句正确。The label on these jars says to refrigerate after opening. 后面的动词 to 要求用动词原形 open。", false, 34]}
+{"path": "direct", "output": ["原句正确。Does that box of spare bulbs belong to you? 助动词已经体现了人称和数，后面的实义动词用原形 belong。", false, 35]}
+{"path": "direct", "output": ["原句正确。a USB cable 表示可数名词单数，前面用不定冠词 a，且以辅音音素开头，所以用 a。", false, 35]}
+{"path": "direct", "output": ["reliable 表示可信赖的。The car is reliable. 这辆车很可靠。", false, 20]}
+{"path": "direct", "output": ["light 在这里表示轻的。The suitcase is light. 行李箱很轻。", false, 19]}
+{"path": "direct", "output": ["bark 在这里表示树皮。The tree has a thick bark. 这棵树树皮很厚。", false, 23]}
+{"path": "direct", "output": ["hardly 表示几乎不。I hardly ever go out. 我几乎不出门。", false, 20]}
+{"path": "direct", "output": ["put off 在这里表示推迟。We have put off the meeting. 我们推迟了会议。put off 是动词 put 的过去式和过去分词。", false, 35]}
+{"path": "direct", "output": ["The ink ran out of the pen.\n墨水用完了。\n短语作主语时，用第三人称单数。", false, 26]}

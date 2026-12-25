@@ -97,11 +97,66 @@ const exportLesson = (lesson) => ({ name: "export_lesson", args: { lesson, forma
   const addWord = { name: "edit_lesson", args: { lesson: "1", operation: "add_word", english: "traveler" } };
   assert.equal(tools.actionPolicy(addWord, "向第一课添加单词 traveler").lesson.id, "airport");
   assert.equal(tools.actionPolicy(addWord, "向第一课添加句子").error, "TARGET_MISMATCH");
+  // A new title or a sentence may itself mention a different lesson.
+  // Neither the destination nor an explicit edit value can be substituted.
+  const edit = (lesson, operation, content) => ({ name: "edit_lesson", args: { lesson, operation,
+    [operation === "rename" ? "title" : "english"]: content } });
+  for (const [request, operation, content] of [
+    ["请把第1课改名为「第2课复习」", "rename", "第2课复习"],
+    ["把第1课改名为'第2课复习'", "rename", "第2课复习"],
+    ["请把第1课改名为候机吧", "rename", "候机"],
+    ["把第一课改成第二课复习", "rename", "第二课复习"],
+    ["把《机场英语》改名为“酒店英语”", "rename", "酒店英语"],
+    ["把《机场英语》重命名为“候机，登机”", "rename", "候机，登机"],
+    ["Rename lesson 1 to Lesson 2 review.", "rename", "Lesson 2 review"],
+    ["请向第一课添加例句 “Please open lesson 2.”", "add_sentence", "Please open lesson 2."],
+    ["向第一课添加例句 We want to go to lesson 2.", "add_sentence", "We want to go to lesson 2."],
+    ["Add the sentence 'Review lesson 2.' to lesson 1.", "add_sentence", "Review lesson 2."],
+    ["Add apple to lesson 1.", "add_word", "apple"],
+    ["请帮我把apple添加到第一课", "add_word", "apple"],
+    ["向第一课添加一个单词 apple（苹果）", "add_word", "apple"],
+    ["把单词 traveler 添加到第一课", "add_word", "traveler"],
+    ["向第一课添加单词 traveler", "add_word", "traveler"]
+  ]) {
+    const requested = edit("airport", operation, content);
+    const otherLesson = edit("hotel", operation, content);
+    const otherValue = edit("airport", operation, "Unexpected");
+    assert.equal(tools.actionPolicy(requested, request).lesson?.id, "airport", request);
+    assert.equal(tools.requiresConfirmation(requested, request), true);
+    const mismatched = await run(request, [otherLesson, otherValue]);
+    assert.deepEqual(Array.from(mismatched, (entry) => entry.result.error), ["TARGET_MISMATCH", "TARGET_MISMATCH"], request);
+    assert.equal((await tools.execute(otherValue, { message: request, approved: true })).error, "TARGET_MISMATCH");
+  }
+  assert.equal(tools.actionPolicy(rename, "把第一课改名为候机，别把第二课改名为「第一课」").lesson?.id, "airport");
+  assert.equal(tools.actionPolicy(addWord, "向第一课添加例句“Please spell the word traveler.”").error, "TARGET_MISMATCH");
+  assert.equal(tools.actionPolicy(addWord, "请向第一课添加一个旅游相关的单词").lesson?.id, "airport");
+  assert.equal(tools.actionPolicy(rename, "请帮第一课改名").lesson?.id, "airport");
+  assert.equal(tools.actionPolicy(rename, "请把当前课改名为候机").error, "TARGET_MISMATCH");
+  const pair = "把第1课改名为候机，然后把第2课改名为入住";
+  assert.equal(tools.actionPolicy(edit("airport", "rename", "入住"), pair).error, "TARGET_MISMATCH");
+  assert.equal(tools.actionPolicy(edit("hotel", "rename", "入住"), pair).lesson?.id, "hotel");
   assert.equal(tools.actionPolicy({ name: "navigate_to_page", args: { page: "favorites" } }, "别打开收藏").error, "ACTION_NOT_REQUESTED");
   assert.equal(tools.actionPolicy({ name: "navigate_to_page", args: { page: "favorites" } }, "打开首页").error, "TARGET_MISMATCH");
   assert.equal(tools.actionPolicy({ name: "navigate_to_page", args: { page: "favorites" } }, "打开收藏夹").error, undefined);
   assert.deepEqual(writes, []);
   assert.deepEqual(confirmations, []);
+
+  const edits = page();
+  edits.window.LessonEditor.rename = (lesson, title) => {
+    edits.writes.push([lesson.id, title]);
+    const original = edits.window.ENGLISH_LESSONS.find((item) => item.id === lesson.id);
+    return Object.assign(original, { title });
+  };
+  edits.answers.push(true);
+  const change = "把第一课改名为「第2课复习」";
+  const updated = await edits.run(change, [
+    edit("hotel", "rename", "第2课复习"), edit("airport", "rename", "无关标题"), edit("1", "rename", "第2课复习")
+  ]);
+  assert.equal(updated[2].result.verification.verified, true);
+  assert.equal(edits.confirmations.length, 1);
+  assert.match(edits.confirmations[0], /第1课《机场英语》.*《第2课复习》/);
+  assert.deepEqual(edits.writes, [["airport", "第2课复习"]]);
+  assert.equal(edits.tools.actionPolicy(rename, "把《第2课复习》改名为候机").lesson?.id, "airport");
 
   // Only a direct, unambiguous favorite request skips confirmation.
   assert.equal(tools.matchDirectCommand("favorite it").length, 0);

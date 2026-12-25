@@ -19,7 +19,7 @@ loadLocalEnv(path.join(ROOT, ".env.local"));
 const PORT = numberInRange(process.env.PORT, 8787, 1, 65535);
 const LOCAL = process.argv.includes("--local-tutor");
 const HOST = LOCAL ? "127.0.0.1" : String(process.env.HOST || "0.0.0.0").trim();
-const embeddings = pythonService(["server/embedding.py"]);
+const embeddings = pythonService(["server/embedding.py"], { startupTimeout: 120000 });
 const localModel = ["dual-r7", "dual-r6", "dual"].find((name) => process.argv.includes("--" + name));
 const profile = tutorProfile(LOCAL && localModel ? { XIAOHE_TUTOR_MODEL: localModel } : process.env);
 const tutor = pythonService(profile.args);
@@ -452,7 +452,7 @@ async function createAgentReply({ message, history, context, trace, finalOnly },
           : 502;
       throw error;
     }
-    const toolCalls = agentTools.extractToolCalls(payload);
+    const toolCalls = finalOnly ? [] : agentTools.extractToolCalls(payload);
     if (toolCalls.length) return { toolCalls, requestId };
     const reply = outputText(payload);
     if (!reply) {

@@ -1,0 +1,24 @@
+{"messages": [{"role": "user", "content": "用 patient 编一句英文，再给中文意思。"}], "output": ["The patient waited calmly for the doctor to come.\n译文：病人耐心地等待医生来。", false, 20]}
+{"messages": [{"role": "user", "content": "crowded 怎么用？举个例句，配中文释义。"}], "output": ["例句：The room was crowded with people.\n译文：房间里挤满了人。", false, 18]}
+{"messages": [{"role": "user", "content": "写一个含 polite 的英语句子并译成中文。"}], "output": ["The polite man always speaks to others with respect.\n译文：那个有礼貌的人总是以尊重的态度与他人交谈。", false, 25]}
+{"messages": [{"role": "user", "content": "用 fragile 编一句英文，再给中文意思。"}], "output": ["The delicate vase is fragile.\n这个精致的花瓶很脆弱。", false, 14]}
+{"messages": [{"role": "user", "content": "brave 怎么用？举个例句，配中文释义。"}], "output": ["例句：He is brave enough to face the challenge.\n译文：他勇敢地面对挑战。", false, 21]}
+{"messages": [{"role": "user", "content": "写一个含 curious 的英语句子并译成中文。"}], "output": ["例句：I am curious about the history of this city.\n译文：我对这个城市的来历感到好奇。", false, 23]}
+{"messages": [{"role": "user", "content": "用 ancient 编一句英文，再给中文意思。"}], "output": ["Ancient ruins are quiet.\n古代遗迹很安静。", false, 11]}
+{"messages": [{"role": "user", "content": "narrow 怎么用？举个例句，配中文释义。"}], "output": ["例句：The hallway is narrow.\n译文：走廊很窄。", false, 15]}
+{"messages": [{"role": "user", "content": "写一个含 noisy 的英语句子并译成中文。"}], "output": ["The noisy street kept me awake all night.\n译文：吵闹的街道整夜让我无法入睡。", false, 22]}
+{"messages": [{"role": "user", "content": "用 huge 编一句英文，再给中文意思。"}], "output": ["例句：The huge house has many rooms.\n译文：这座大房子有很多房间。", false, 19]}
+{"messages": [{"role": "user", "content": "despite 怎么用？举个例句，配中文释义。"}], "output": ["例句：Despite the rain, we went for a walk.\n译文：尽管下雨了，我们还是去散步了。", false, 26]}
+{"messages": [{"role": "user", "content": "写一个含 instead of 的英语句子并译成中文。"}], "output": ["例句：I would rather stay at home instead of going out.\n译文：我宁愿待在家里也不愿出去。", false, 25]}
+{"messages": [{"role": "user", "content": "用 as soon as 编一句英文，再给中文意思。"}], "output": ["例句：I will go to the park as soon as I finish my homework.\n译文：我一完成作业就去公园。", false, 28]}
+{"messages": [{"role": "user", "content": "during 怎么用？举个例句，配中文释义。"}], "output": ["例句：I will be away during the holiday.\n译文：假期期间我会不在家。", false, 20]}
+{"messages": [{"role": "user", "content": "写一个含 nearly 的英语句子并译成中文。"}], "output": ["例句：The nearly empty room was quiet.\n译文：几乎空无一人的房间很安静。", false, 22]}
+{"messages": [{"role": "user", "content": "用 rarely 编一句英文，再给中文意思。"}], "output": ["例句：I rarely go out on weekends.\n译文：我很少在周末外出。", false, 19]}
+{"messages": [{"role": "user", "content": "together 怎么用？举个例句，配中文释义。"}], "output": ["例句：We can work together to solve this problem.\n译文：我们可以一起解决这个问题。", false, 20]}
+{"messages": [{"role": "user", "content": "写一个含 without 的英语句子并译成中文。"}], "output": ["例句：I went to the library without my notebook.\n译文：我带着笔记本去了图书馆。", false, 21]}
+{"messages": [{"role": "user", "content": "用 at least 编一句英文，再给中文意思。"}], "output": ["At least ten people were injured in the accident.\n至少有十个人在事故中受伤。", false, 19]}
+{"messages": [{"role": "user", "content": "obviously 怎么用？举个例句，配中文释义。"}], "output": ["例句：It is obviously a bad idea to drive in the rain.\n译文：很明显，在雨中开车是个坏主意。", false, 27]}
+{"messages": [{"role": "user", "content": "reliable 作形容词是什么意思？请用这个词写一个英语例句，并翻译整句话。"}], "output": ["例句：The new car is reliable.\n译文：这辆新车很可靠。", false, 18]}
+{"messages": [{"role": "user", "content": "bark 用在介绍树木的文章里是什么意思？请写一个包含这个词的英文例句，再翻译成中文。"}], "output": ["例句：The tree's bark is rough and textured.\n译文：这棵树的树皮粗糙且有质感。", false, 25]}
+{"messages": [{"role": "user", "content": "请用 put off 写一个表示推迟某项活动的英语句子，给出整句中文意思，再解释这个短语。"}], "output": ["例句：The meeting was put off until next week.\n译文：会议被推迟到下周。\n解释：\"put off\" 是一个动词短语，表示推迟或延期某项活动或计划。在这个例句中，\"put off\" 后面接了宾语 \"the meeting\"，表示会议被推迟。", false, 70]}
+{"messages": [{"role": "user", "content": "run out of 怎么用？想表达家里的某样东西用完了，请给一句英语例句、中文翻译和短语释义。"}], "output": ["例句：We have run out of milk.\n译文：我们牛奶用完了。\n释义：run out of 是一个固定短语，表示“用完，耗尽”。在这个例句中，\"run out of\" 后面接了名词 \"milk\"，表示牛奶用完了。", false, 64]}

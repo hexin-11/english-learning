@@ -5,7 +5,7 @@ const vm = require("node:vm");
 const XiaoHeContext = require("../js/agent-context.js");
 const XiaoHeToolContext = require("../js/agent-tool-context.js");
 
-function page(endpoint, fetch) {
+function page(endpoint, fetch, clock = Date) {
   const records = new Map();
   const window = {
     XiaoHeContext, XiaoHeToolContext, APP_CONFIG: { agentApiBase: endpoint },
@@ -21,11 +21,11 @@ function page(endpoint, fetch) {
       { number: 3, id: "c", title: "Time", words: [{ english: "yesterday" }] }
     ]
   };
-  const sandbox = vm.createContext({ window, fetch, AbortController, TextDecoder, CustomEvent: class {},
+  const sandbox = vm.createContext({ window, fetch, Date: clock, AbortController, TextDecoder, CustomEvent: class {},
     document: { readyState: "loading", addEventListener() {}, querySelector: () => null } });
-  for (const name of ["agent-memory", "agent-tools", "agent-retrieval", "agent"]) {
+  for (const name of ["agent-memory", "agent-tools", "agent-retrieval", "agent-team", "agent"]) {
     let script = fs.readFileSync(path.resolve(__dirname, "../js", name + ".js"), "utf8");
-    if (name === "agent") script = script.replace(/\}\)\(\);\s*$/, "Object.assign(window,{newToolTask,runToolTask});})();");
+    if (name === "agent") script = script.replace(/\}\)\(\);\s*$/, "Object.assign(window,{newToolTask,runToolTask,loadPendingTask});})();");
     vm.runInContext(script, sandbox, { filename: name });
   }
   return window;
@@ -44,6 +44,69 @@ function longHistory() {
       content: (index % 2 ? "好的，我们聊聊今天的天气。" : "我今天又去了图书馆看书。").repeat(9)
     }))
   ];
+}
+
+function revisedHistory() {
+  const statements = [
+    "练习时间是什么时候？",
+    "请记住：我的练习时间是周一下午。",
+    "听力时间是周六早上。",
+    "更正，练习时间改为周三早上。",
+    "听力时间改到周日中午。",
+    "请把我的练习时间从周三早上改到周四中午。",
+    "练习时间改到周五晚上。练习时间改为周二上午。"
+  ];
+  const turns = statements.flatMap((content) => [
+    { role: "user", content }, { role: "assistant", content: "收到。" }
+  ]);
+  return [...turns, ...longHistory().slice(6)];
+}
+
+async function checkRevisions() {
+  const w = page("https://worker.test");
+  const history = revisedHistory();
+  const saved = JSON.stringify(history);
+  w.XiaoHeMemory.remember("facts", "练习时间是周三早上。");
+  assert.ok(XiaoHeContext.jsonBytes(history) > XiaoHeContext.HISTORY_BUDGET_BYTES);
+  const focus = async (query, turns, status, expected) => {
+    const result = await w.XiaoHeRetrieval.prepare(query, turns);
+    const entries = (result.context.historySummary || []).filter((item) => item.status);
+    assert.deepEqual(Array.from(entries, (item) => item.status), [status], JSON.stringify(entries));
+    assert.match(entries[0].text, expected);
+    return result;
+  };
+  const original = await focus("练习时间最初是什么时候？", history, "original", /周一下午/);
+  assert.doesNotMatch(JSON.stringify(original), /周三早上|周四中午|周五晚上/);
+  const current = await focus("练习时间现在是什么时候？", history, "latest", /周二上午/);
+  assert.doesNotMatch(JSON.stringify(current), /周一下午|周三早上|周四中午|周五晚上/);
+  await focus("听力时间最初是什么时候？", history, "original", /周六早上/);
+  await focus("听力时间现在是什么时候？", history, "latest", /周日中午/);
+  const restored = [...history, { role: "user", content: "练习时间改回周一下午。" }];
+  await focus("练习时间现在是什么时候？", restored, "latest", /改回周一下午/);
+  await focus("练习时间最初是什么时候？", restored, "original", /练习时间是周一下午/);
+  assert.equal(JSON.stringify(history), saved);
+  assert.match(w.XiaoHeMemory.context().facts[0], /周三早上/);
+  const english = ["My lesson time is Monday.", "My lesson time is now Wednesday.",
+    "My lesson time was changed to Friday."].map((content) => ({ role: "user", content }));
+  await focus("What was my original lesson time?", english, "original", /Monday/);
+  await focus("When is my lesson time?", english, "latest", /Friday/);
+  const turns = (...values) => values.map((content) => ({ role: "user", content }));
+  const from = turns("练习时间从周一改为周三。", "练习时间改到周五。");
+  await focus("最初的练习时间是什么时候？", from, "original", /周一$/);
+  const unknown = await w.XiaoHeRetrieval.prepare("最初的练习时间是什么时候？",
+    turns("练习时间改到周三。", "练习时间改到周五。"));
+  assert.ok(!unknown.context.historySummary?.some((item) => item.status));
+  const separate = turns("假设，练习时间是周四。", "练习时间是周一。", "口语练习时间是周三。",
+    "练习时间改到周五。", "口语练习时间改为周日。", "别把练习时间改为周六。");
+  await focus("练习时间最初是什么时候？", separate, "original", /周一/);
+  await focus("口语练习时间最初是什么时候？", separate, "original", /周三/);
+  await focus("口语练习时间现在是什么时候？", separate, "latest", /周日/);
+  const combined = await w.XiaoHeRetrieval.prepare("练习时间和口语练习时间分别定在什么时候？", separate);
+  assert.deepEqual(Array.from(combined.context.historySummary.filter((item) => item.status), (item) => item.text),
+    ["练习时间改到周五。", "口语练习时间改为周日。"]);
+  const ignored = await w.XiaoHeRetrieval.prepare("不要用历史，练习时间是什么时候？", history);
+  assert.equal(ignored.history.length, 0);
+  assert.equal(ignored.context.historySummary, undefined);
 }
 
 async function recall(window) {
@@ -68,6 +131,7 @@ async function recall(window) {
 }
 
 async function test() {
+  await checkRevisions();
   const calls = [];
   const messages = [];
   const window = page("https://worker.test", async (url, { body }) => {
@@ -150,5 +214,5 @@ async function test() {
   console.log("Semantic retrieval, history, privacy and lexical fallback tests passed.");
 }
 
-module.exports = { page, longHistory, recall };
+module.exports = { page, longHistory, revisedHistory, recall };
 if (require.main === module) test().catch((error) => { console.error(error); process.exitCode = 1; });

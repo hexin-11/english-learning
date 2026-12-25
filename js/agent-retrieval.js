@@ -5,7 +5,7 @@
   const endpoint = String(window.APP_CONFIG?.agentApiBase || "").replace(/\/$/, "");
   const local = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(endpoint);
   const owner = () => window.AccountWorkspace?.currentOwner?.() || "guest";
-  const correction = /改为|改成|更正|换成|改用|改到|纠正|取消原|\b(?:actually|instead|correction|is now|changed to)\b/i;
+  const correction = /改为|改成|更正|换成|改用|改到|改回|纠正|取消原|\b(?:actually|instead|correction|is now|changed to)\b/i;
   const important = /记住|目标|偏好|必须|以后|每天|不要|决定|计划|约定|截止|\b(?:remember|prefer|always|never|must|deadline|goal)\b/i;
   // Keep embeddings in this tab only. Rejoin by exact text against fresh, visible records.
   const vectors = new Map();
@@ -204,37 +204,53 @@
   function resolveRevisions(history, query) {
     const original = /原来|原定|原本|最初|最早|(?:更改|修改|调整|改动|改)前|改之前|original(?:ly)?|before (?:the |i |we )?change/i.test(query);
     const revisions = new Map();
-    const clauses = (text) => text.replace(/([。！？!?；;])/gu, "$1\n").split(/[\n，,]/u).map((s) => s.trim()).filter(Boolean);
-    const key = (value) => value.trim().replace(/^(?:请记住|记住|我的|更正|纠正|现在|请把|把|将|my |the |correction[: ]+)[:：\s]*/i, "").toLowerCase();
-    for (let i = history.length - 1; i >= 0; i--) {
+    const clauses = (text) => text.replace(/([。！？!?；;]|\.(?=\s+[A-Z]))/gu, "$1\n").split(/[\n，,]/u).map((s) => s.trim()).filter(Boolean);
+    const key = (value) => value.trim().replace(/^(?:(?:请记住|记住|我的|更正|纠正|现在|请把|把|将|(?:please\s+)?remember\b|my\b|the\b|correction\b)[:：\s]*)+/i, "").toLowerCase();
+    const revision = /^(.{2,40}?)(?:从(.{1,25}?))?(?:改为|改成|改回到?|改到|换成|改用|\s+(?:is now|changed to|was changed to)\s+)(.+?)[.。!！]*$/i;
+    const notAssertion = /[“”「」『』"？?]|(?:吗|么)[。！!]*$/;
+    // Walk forwards so the last change wins even within one user message.
+    for (let i = 0; i < history.length; i++) {
       const { content, role } = history[i];
       if (role !== "user" || !correction.test(content) || window.XiaoHeTools.isNonAction?.(content)) continue;
-      for (const statement of clauses(content)) {
-        const match = statement.match(/^(.{2,40}?)(?:从.{1,25}?)?(?:改为|改成|改到|换成|改用|\s+(?:is now|changed to|was changed to)\s+)(.+?)[.。!！]*$/i);
-        if (!match || /[“”「」"？?]/.test(statement) || sensitive.test(statement)) continue;
+      for (const [position, statement] of clauses(content).entries()) {
+        const match = statement.match(revision);
+        if (!match || notAssertion.test(statement) || sensitive.test(statement)) continue;
         const topic = key(match[1]);
-        if (topic.length < 2 || revisions.has(topic)) continue;
-        revisions.set(topic, { index: i, value: match[2], text: statement });
+        if (topic.length < 2) continue;
+        const first = revisions.get(topic)?.first || { index: i, position,
+          text: match[2] ? topic + "是" + match[2] : "" };
+        revisions.set(topic, { index: i, position, value: match[3], text: statement, first });
       }
     }
     if (!revisions.size) return { history, obsolete: () => false, focus: [] };
-    function superseded(statement, index) {
+    function superseded(statement, index, position) {
+      if (notAssertion.test(statement)) return null;
+      const normalized = key(statement);
+      const change = correction.test(statement) && statement.match(revision);
+      const changedTopic = change && key(change[1]);
       for (const [topic, latest] of revisions) {
-        if (index >= latest.index || statement.includes(latest.value)) continue;
-        const normalized = key(statement);
-        if (normalized.startsWith(topic) && /^(?:是|为|定在|在|改为|改成|改到|换成|改用|[:：]|\s+(?:is|was|changed to)\b)/i.test(normalized.slice(topic.length))) return true;
+        if (index > latest.index || (index === latest.index && position >= latest.position)) continue;
+        // A saved fact can still be current. In conversation, an earlier
+        // occurrence of the same value is evidence of the original agreement.
+        if (index === -1 && statement.includes(latest.value)) continue;
+        if (changedTopic === topic || (normalized.startsWith(topic)
+          && /^(?:是|为|定在|在|[:：]|\s+(?:is|was)\b)/i.test(normalized.slice(topic.length)))) return topic;
       }
-      return false;
+      return null;
     }
-    const focus = [];
+    const earliest = new Map();
     let skipAnswer = false;
     const resolved = history.map((message, index) => ({ ...message, order: index + 1 })).flatMap((message, index) => {
       if (message.role !== "user") return skipAnswer ? [] : [message];
       skipAnswer = false;
       const parts = clauses(message.content);
-      const keep = parts.filter((part) => {
-        if (!superseded(part, index)) return true;
-        if (original && relevance(part, query)) focus.push({ role: "user", order: index + 1, text: part, status: "original" });
+      const keep = parts.filter((part, position) => {
+        const topic = superseded(part, index, position);
+        if (!topic || window.XiaoHeTools.isNonAction?.(message.content)) return true;
+        const { first } = revisions.get(topic);
+        if (original && !earliest.has(topic) && (index < first.index || (index === first.index && position < first.position))) {
+          earliest.set(topic, { index, text: part });
+        }
         return false;
       });
       if (keep.length === parts.length) return [message];
@@ -242,11 +258,22 @@
       const content = keep.filter((part) => !/^(?:请记住|记住|更正)$/.test(part)).join("，");
       return content ? [{ ...message, content }] : [];
     });
-    if (!original || !focus.length) {
-      for (const [topic, item] of revisions) {
-        if (relevance(topic, query)) focus.push({ role: "user", order: item.index + 1, text: item.text, status: "latest" });
-      }
-    }
+    // An exact subject outranks other subjects sharing words such as "时间".
+    const topics = [...revisions.keys()];
+    let remaining = query.toLowerCase();
+    const named = topics.sort((a, b) => b.length - a.length).filter((topic) => {
+      if (!remaining.includes(topic)) return false;
+      remaining = remaining.replaceAll(topic, " ");
+      return true;
+    });
+    const relevant = named.length ? named : topics.filter((topic) => relevance(topic, query));
+    const focus = relevant.flatMap((topic) => {
+      const latest = revisions.get(topic);
+      // An explicit "from X to Y" supplies X. Otherwise a change alone
+      // cannot tell us what the learner agreed to before the first change.
+      const item = original ? (earliest.get(topic) || latest.first) : latest;
+      return item.text ? [{ role: "user", order: item.index + 1, text: item.text, status: original ? "original" : "latest" }] : [];
+    });
     return { history: resolved, obsolete: (text) => clauses(text).some((part) => superseded(part, -1)), focus };
   }
 

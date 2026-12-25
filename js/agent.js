@@ -35,6 +35,8 @@
       explain: "解释单词",
       grammar: "解析语法",
       presentation: "制作 PPT",
+      team: "协作学习",
+      teamPrompt: "协作学习：请讲解一般过去时，再出两道填空题，先不给答案。",
       attach: "添加图片",
       removeImage: "移除图片",
       imageOptimizing: "正在优化图片，保留文字与细节…",
@@ -107,6 +109,8 @@
       explain: "Explain a word",
       grammar: "Analyse grammar",
       presentation: "Create PPT",
+      team: "Team study",
+      teamPrompt: "Team study: Explain the simple past, then give me two fill-in-the-blank exercises without answers.",
       attach: "Add an image",
       removeImage: "Remove image",
       imageOptimizing: "Optimising the image while keeping text and details…",
@@ -179,6 +183,8 @@
       explain: "단어 설명",
       grammar: "문법 분석",
       presentation: "PPT 만들기",
+      team: "협력 학습",
+      teamPrompt: "협력 학습: 영어 단순과거를 설명하고 빈칸 문제 두 개를 내 주세요. 정답은 아직 보여 주지 마세요.",
       attach: "이미지 추가",
       removeImage: "이미지 제거",
       imageOptimizing: "글자와 세부 정보를 유지하며 이미지를 최적화하는 중…",
@@ -251,6 +257,8 @@
       explain: "単語を説明",
       grammar: "文法を解析",
       presentation: "PPTを作成",
+      team: "チーム学習",
+      teamPrompt: "チーム学習：英語の過去形を説明してから穴埋めの練習問題を2問出してください。答えはまだ見せないでください。",
       attach: "画像を追加",
       removeImage: "画像を削除",
       imageOptimizing: "文字と細部を保ちながら画像を最適化しています…",
@@ -307,6 +315,9 @@
     }
   };
 
+  // Compare against the last successful local read/write. The in-memory
+  // conversation may also contain image previews or turns that did not fit.
+  let historySnapshot;
   const state = {
     historyOwner: taskOwner(),
     messages: loadHistory(),
@@ -401,6 +412,9 @@
       continuationProvider: "",
       pauseReason: "taskInterrupted"
     };
+    if (!attachment && window.XiaoHeTeam?.plan(message, window.XiaoHeTools)) {
+      task.team = { version: 2, completed: [] };
+    }
     originalHistories.set(task, history);
     return task;
   }
@@ -447,9 +461,10 @@
     });
   }
 
-  function loadHistory() {
+  function loadHistory(raw) {
     try {
-      const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]");
+      historySnapshot = raw === undefined ? window.localStorage.getItem(STORAGE_KEY) : raw;
+      const parsed = JSON.parse(historySnapshot || "[]");
       if (!Array.isArray(parsed)) return [];
       return parsed.flatMap((item) => {
         const role = item?.role === "assistant" ? "assistant" : item?.role === "user" ? "user" : "";
@@ -463,6 +478,15 @@
     }
   }
 
+  function refreshStoredHistory() {
+    if (state.busy || state.historyOwner !== taskOwner()) return;
+    let raw;
+    try { raw = window.localStorage.getItem(STORAGE_KEY); } catch { return; }
+    if (raw === historySnapshot) return;
+    state.messages = loadHistory(raw);
+    renderHistory();
+  }
+
   function saveHistory() {
     const storedMessages = state.messages.map((message) => ({
       role: message.role,
@@ -471,13 +495,16 @@
     }));
     try {
       const storage = window.localStorage;
+      let snapshot = JSON.stringify(storedMessages);
       try {
-        storage.setItem(STORAGE_KEY, JSON.stringify(storedMessages));
+        storage.setItem(STORAGE_KEY, snapshot);
       } catch (error) {
         if (error?.name !== "QuotaExceededError" && error?.name !== "NS_ERROR_DOM_QUOTA_REACHED") throw error;
         const previous = storage.getItem(STORAGE_KEY) || "[]";
-        storage.setItem(STORAGE_KEY, JSON.stringify(fitStoredHistory(storedMessages, previous)));
+        snapshot = JSON.stringify(fitStoredHistory(storedMessages, previous));
+        storage.setItem(STORAGE_KEY, snapshot);
       }
+      historySnapshot = snapshot;
       window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key: STORAGE_KEY } }));
     } catch (_error) {
       // 对话仍可继续，只是不再持久保存。
@@ -1070,12 +1097,13 @@
     return { trace, earlierSteps };
   }
 
-  async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false }) {
+  async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false, specialist }) {
     if (!apiBase()) throw new Error("NO_BACKEND");
-    const { message, continuationProvider } = task;
+    const message = specialist?.message || task.message;
+    const continuationProvider = specialist ? "" : task.continuationProvider;
     const started = Date.now();
-    const progress = modelTaskHistory(task, stalled);
-    const options = { provider: continuationProvider || "browser", image: Boolean(attachment), hasTrace: task.trace.length > 0 };
+    const progress = specialist ? { trace: [], earlierSteps: "", finalOnly: true } : modelTaskHistory(task, stalled);
+    const options = { provider: continuationProvider || "browser", image: Boolean(attachment), hasTrace: !specialist && task.trace.length > 0 };
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
@@ -1083,12 +1111,12 @@
     const timer = window.setTimeout(abort, Math.min(REQUEST_TIMEOUT_MS, remaining));
     try {
       const original = originalHistories.get(task) || completedConversationHistory(state.messages);
-      const sources = window.XiaoHeRetrieval
+      const sources = specialist ? { history: specialist.history, context: {} } : window.XiaoHeRetrieval
         ? await window.XiaoHeRetrieval.prepare(message, original.length ? original : task.history, {
           ...options, signal: controller.signal, continued: options.hasTrace, scope: task
         }) : { history: task.history, context: window.XiaoHeTools?.context?.(message) || {} };
       assertTaskOwner(task);
-      if (window.XiaoHeRetrieval) updateSemanticButton();
+      if (!specialist && window.XiaoHeRetrieval) updateSemanticButton();
       const { history, context, trace, earlierSteps } = window.XiaoHeToolContext.budgetContext(
         { ...sources, ...progress }, message, options);
       const url = `${apiBase()}/api/chat/stream`;
@@ -1101,7 +1129,8 @@
         earlierSteps: earlierSteps || undefined,
         continuationProvider: trace.length ? continuationProvider : undefined,
         requestBudgetMs: Math.max(1, Math.min(60000, remaining - (Date.now() - started) - 1000)),
-        finalOnly: false
+        teamRole: specialist?.role,
+        finalOnly: Boolean(specialist)
       });
       const tutorResponse = attachment ? null : await window.CloudAuth?.postTutorChat?.(url, task.owner, body, controller.signal);
       assertTaskOwner(task);
@@ -1141,6 +1170,7 @@
         if (done) break;
       }
       const payload = completed || {};
+      if (specialist && payload.toolCalls?.length) throw new Error("TEAM_TOOL_DENIED");
       const toolCalls = Array.isArray(payload.toolCalls) ? payload.toolCalls.slice(0, 6).filter((call) => {
         return call && typeof call.name === "string" && call.args && typeof call.args === "object";
       }) : [];
@@ -1350,10 +1380,16 @@
     }), { completed: 0, total: 0 });
   }
 
+  function teamProgress(task, plan) {
+    const completed = taskCounts(task.trace).completed + task.team.completed.length;
+    return { completed, total: plan.calls.length + plan.roles.length };
+  }
+
   function renderPausedTask(reason) {
     const task = state.pendingTask;
     if (!task || state.busy) return;
-    state.taskProgress = taskCounts(task.trace);
+    const plan = task.team && window.XiaoHeTeam?.plan(task.message, window.XiaoHeTools, { resuming: true });
+    state.taskProgress = plan && Array.isArray(task.team.completed) ? teamProgress(task, plan) : taskCounts(task.trace);
     const detail = [text(reason || task.pauseReason || "taskInterrupted")];
     if (task.trace.some((round) => round.results.some((entry) => entry?.result?.actionMayHaveRun))) detail.push(text("taskUnverified"));
     if (task.needsImage && !state.taskImage && !state.attachment) detail.push(text("taskImageNeeded"));
@@ -1372,9 +1408,11 @@
   }
 
   function adoptStoredTask() {
-    if (state.busy || (state.pendingTask?.owner === taskOwner() && !state.taskStored)) return;
+    if (state.busy || state.historyOwner !== taskOwner()
+      || (state.pendingTask?.owner === state.historyOwner && !state.taskStored)) return;
     const saved = loadPendingTask();
     if (saved?.id !== state.pendingTask?.id) {
+      refreshStoredHistory();
       state.taskImage = null;
       clearAttachment();
     }
@@ -1386,17 +1424,118 @@
   }
 
   async function withTaskLock(owner, action) {
+    // A background tab may wake before it receives another tab's storage events.
+    // Get the latest turns inside the lock before appending a question or answer.
+    const run = () => {
+      if (owner !== taskOwner() || state.busy) return;
+      refreshStoredHistory();
+      return action();
+    };
     const locks = window.navigator?.locks;
-    if (!locks) return action();
+    if (!locks) return run();
     return locks.request(`${TASK_STORAGE_KEY}:${owner}`, { ifAvailable: true }, (lock) => {
-      if (lock) return action();
+      if (lock) return run();
       adoptStoredTask();
       renderPausedTask("taskOtherTab");
     });
   }
 
+  async function runStudyTeam(task, deadline, signal) {
+    const agents = window.XiaoHeTeam;
+    const plan = agents?.plan(task.message, window.XiaoHeTools, { resuming: true });
+    const team = task.team;
+    const checkActive = () => {
+      assertTaskOwner(task);
+      if (signal?.aborted) throw new Error("TASK_INTERRUPTED");
+    };
+    const canContinue = () => !signal?.aborted && Date.now() < deadline;
+    const checkpoint = () => { checkActive(); checkpointTask(task); };
+    checkActive();
+    // Recreate the read-only plan on resume. A checkpoint never grants a tool permission.
+    let round = task.trace[0];
+    // An older read-only plan combined the entire lesson with all mistakes.
+    // Its evidence and drafts cannot be reused for a lesson-specific request.
+    if (plan?.legacyCalls && team.version === 1 && task.trace.length === 1
+      && round.calls.length === plan.legacyCalls.length && round.results.length === round.calls.length
+      && round.calls.every((call, i) => toolExecutionKey(call) === toolExecutionKey(plan.legacyCalls[i]))) {
+      task.trace.length = 0;
+      team.completed = [];
+      round = null;
+    }
+    // Earlier plans sometimes assigned a teacher instead of the requested
+    // exercises. Keep matching steps and discard drafts for superseded roles.
+    if (plan && team.version === 1 && Array.isArray(team.completed)) {
+      const mismatch = team.completed.findIndex((step, i) => step?.role !== plan.roles[i]);
+      if (mismatch >= 0) team.completed.length = mismatch;
+      team.version = 2;
+    }
+    if (!plan || task.needsImage || team.version !== 2 || !Array.isArray(team.completed)
+      || team.completed.length > plan.roles.length || team.completed.some((step, i) =>
+        step?.role !== plan.roles[i] || typeof step.reply !== "string" || !step.reply.trim())
+      || task.trace.length > 1 || (round && (round.calls.length !== plan.calls.length
+        || round.results.length !== plan.calls.length || round.calls.some((call, i) =>
+          toolExecutionKey(call) !== toolExecutionKey(plan.calls[i]))))) throw new Error("INVALID_TEAM_TASK");
+    task.pauseReason = "taskInterrupted";
+    state.taskProgress = teamProgress(task, plan);
+    const show = (role) => {
+      const title = agents.label(role, locale());
+      updateTypingStatus(title);
+      renderTaskProgress(text("team"), title);
+    };
+    checkpoint();
+    let evidence = [];
+    if (plan.calls.length) {
+      const research = round || { calls: plan.calls, results: plan.calls.map(() => null) };
+      if (!round) task.trace.push(research);
+      if (research.results.some((result) => !result)) {
+        show("research");
+        checkpoint();
+        await executeToolCalls(plan.calls, toolCaches([]), { results: research.results, message: task.message,
+          checkpoint, checkActive, canContinue, retrieval: { scope: task, signal } });
+        checkActive();
+        if (!canContinue()) return { paused: "taskBudget" };
+      }
+      evidence = agents.material(plan, research.results);
+      if (evidence.some((source) => !source)) return { reply: agents.label("empty", locale()) };
+    }
+    const drafts = {};
+    for (const [i, role] of plan.roles.entries()) {
+      checkActive();
+      if (!team.completed[i]) {
+        if (!canContinue()) return { paused: "taskBudget" };
+        show(role);
+        const exercise = role === "practice" && agents.vocabularyPractice(plan, evidence);
+        let result;
+        if (exercise) {
+          // A checked vocabulary drill needs no model. A separate teaching
+          // draft still goes through the reviewer, including after a resume.
+          if (i === 0) return { reply: cleanAssistantText(exercise), provider: "browser" };
+          result = { reply: exercise, provider: "browser" };
+        } else {
+          const specialist = agents.assignment(role, plan, evidence, drafts, task.history);
+          try {
+            result = await requestReply(task, null, { specialist, signal, remaining: deadline - Date.now() });
+          } catch (error) {
+            if (!canContinue() && error?.code === "TIMEOUT") return { paused: "taskBudget" };
+            throw error;
+          }
+        }
+        checkActive();
+        const reply = role === "reviewer" ? result.reply : agents.prepareDraft(plan, result.reply, role, evidence);
+        if (!reply) throw new Error("EMPTY_TEAM_ANSWER");
+        team.completed.push({ role, reply, provider: result.provider });
+        checkpoint();
+        completeTaskStep(agents.label(role, locale()));
+      }
+      if (role !== "reviewer") drafts[role] = team.completed[i].reply;
+    }
+    const review = team.completed.at(-1);
+    return { reply: cleanAssistantText(agents.finalize(plan, drafts, review.reply, locale(), evidence)), provider: review.provider };
+  }
+
   async function runToolTask(task, attachment, { onDelta, onTools, signal }) {
     const deadline = Date.now() + TASK_BUDGET_MS;
+    if (task.team) return runStudyTeam(task, deadline, signal);
     const caches = toolCaches(task.trace, task.message);
     const lastRound = task.trace.at(-1);
     let round = lastRound?.calls.some((_call, index) => !lastRound.results[index]) ? lastRound : null;
@@ -1603,8 +1742,10 @@
       if (managed) clearPendingTask(task);
       renderHistory();
       finishTaskProgress();
-      if (provider) state.checked = true;
-      setStatus("online", provider);
+      if (provider !== "browser") {
+        if (provider) state.checked = true;
+        setStatus("online", provider);
+      }
       refreshAfterTools();
     } catch (error) {
       if (task.owner !== taskOwner()) return;
@@ -1686,8 +1827,15 @@
       }
     };
     window.addEventListener("storage", (event) => {
-      if (event.key === TASK_STORAGE_KEY) adoptStoredTask();
       if (!event.key || event.key === "hexin-active-workspace:v1") refreshOwner();
+      if (!event.key || event.key === STORAGE_KEY) refreshStoredHistory();
+      if (!event.key || event.key === TASK_STORAGE_KEY) adoptStoredTask();
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      refreshOwner();
+      refreshStoredHistory();
+      adoptStoredTask();
     });
     window.addEventListener("hexin:auth-changed", refreshOwner);
     $("#agent-clear").addEventListener("click", async () => {

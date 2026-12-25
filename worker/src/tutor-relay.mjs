@@ -103,8 +103,8 @@ async function isOwner(request, env) {
 }
 
 async function infer(env, task, context, timeout) {
-  const { history, trace, earlierSteps, finalOnly } = context;
-  const body = { message: task, history, trace, context: context.context, earlierSteps, finalOnly };
+  const { history, trace, earlierSteps, finalOnly, teamRole } = context;
+  const body = { message: task, history, trace, context: context.context, earlierSteps, finalOnly, teamRole };
   const response = await relay(env).fetch("https://tutor.internal/infer", {
     method: "POST", body: JSON.stringify({ task, body, timeout })
   });

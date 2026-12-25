@@ -1,0 +1,24 @@
+{"path": "direct", "output": ["The milk in these bottles is fresh. 一般现在时，主语是第三人称单数，be 动词用 is。", false, 28]}
+{"path": "direct", "output": ["Tom and his cousin walk to school together every day. 主语 Tom and his cousin 是复数，一般现在时的实义动词用原形 walk。", false, 34]}
+{"path": "direct", "output": ["Each of the players has a blue cap. 主语 Each of the players 是第三人称单数，一般现在时的 have 要用 has。", false, 32]}
+{"path": "direct", "output": ["Where are my glasses? 这里用复数。Where is my glass? my 后面要用可数名词的复数。", false, 29]}
+{"path": "direct", "output": ["原句正确。A pair of shoes costs thirty dollars. 数量大于一，可数名词要用复数。", false, 24]}
+{"path": "direct", "output": ["Do your father cook dinner on Sundays? 助动词 do 已经体现了人称和数，后面的实义动词用原形 cook。", false, 32]}
+{"path": "direct", "output": ["Ben and I were late for class yesterday. 这里描述过去的情况，主语 Ben and I 是复数，一般过去时的 be 动词用 were。", false, 36]}
+{"path": "direct", "output": ["The children need more time to finish the game. 主语 The children 是复数，一般现在时的实义动词用原形 need。", false, 31]}
+{"path": "direct", "output": ["I have two boxes of crayons. 数量大于一，可数名词要用复数。", false, 20]}
+{"path": "direct", "output": ["Mom gave me a warm coat. 不定冠词要看紧随其后的词的发音。warm 以辅音音素开头，所以用 a。", false, 33]}
+{"path": "direct", "output": ["We have a music lesson on Friday afternoon. on Friday afternoon 表示星期几用 on。", false, 20]}
+{"path": "direct", "output": ["My bike is newer than yours. 后面的词 yours 是名词，要用形容词 new。", false, 21]}
+{"path": "direct", "output": ["Please listen to me carefully. 后面的词是 to。listen 是动词，要用 to 加名词或动词原形。", false, 29]}
+{"path": "direct", "output": ["We have lived here for three years. for three years 是 for 加一段时间。since three years 要用 since 加现在时。", false, 28]}
+{"path": "direct", "output": ["原句正确。How much water do you drink every day? 这里用 how much 提问可数名词时，后面要接不可数名词。", false, 33]}
+{"path": "direct", "output": ["I went home after class. 后面的词是 I。主语 I 是第一人称，一般过去时用 went。", false, 28]}
+{"path": "direct", "output": ["run 的现在分词是 running。run 的过去式和现在分词一样，都是 running。", false, 21]}
+{"path": "direct", "output": ["potato 的复数是 potatoes。potato 是不规则名词，其复数形式是 potatoes。", false, 22]}
+{"path": "direct", "output": ["nice 的比较级是 nicer。nice 以不发音的 e 开头，去掉 e 加 -i-。", false, 24]}
+{"path": "direct", "output": ["I spend an hour doing my homework every day. 我每天花一个小时做作业。", false, 18]}
+{"path": "direct", "output": ["Please turn off the light before you leave the room.\n请在离开房间前关灯。", false, 19]}
+{"path": "direct", "output": ["The library is between the park and the school.\n图书馆在公园和学校之间。", false, 17]}
+{"path": "direct", "output": ["Would you like to come to my birthday party? 你想来参加我的生日聚会吗？", false, 19]}
+{"path": "direct", "output": ["He is looking for his keys. 他正在找他的钥匙。", false, 14]}

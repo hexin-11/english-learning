@@ -602,7 +602,7 @@ async function createAgentReply(env, message, history, image, context, trace, fi
       if (response.ok) {
         const finishReason = payload?.candidates?.[0]?.finishReason;
         if (finishReason && finishReason !== "STOP") throw publicError("EMPTY_RESPONSE", 502);
-        const toolCalls = extractToolCalls(payload);
+        const toolCalls = finalOnly ? [] : extractToolCalls(payload);
         if (toolCalls.length) return { toolCalls, requestId, model, reasoningMode: profile.mode };
         const reply = outputText(payload);
         if (!reply) throw publicError("EMPTY_RESPONSE", 502, response.status);
@@ -668,7 +668,7 @@ async function createGroqReply(env, message, history, context, trace, finalOnly,
       throw publicError("UPSTREAM_UNAVAILABLE", 502, response.status);
     }
     const output = payload?.choices?.[0]?.message || {};
-    const toolCalls = groqToolCalls(output.tool_calls);
+    const toolCalls = finalOnly ? [] : groqToolCalls(output.tool_calls);
     const reply = cleanAssistantText(output.content || "");
     if (!reply && !toolCalls.length) throw publicError("EMPTY_RESPONSE", 502);
     return { reply, toolCalls, requestId, model, provider: "groq", reasoningMode: profile.mode };
@@ -782,7 +782,7 @@ async function createAgentStream(env, message, history, image, context, trace, f
           });
         });
         if (finishReason !== "STOP") throw publicError("EMPTY_RESPONSE", 502);
-        const toolCalls = extractToolCalls({ candidates: [{ content: { parts } }] });
+        const toolCalls = finalOnly ? [] : extractToolCalls({ candidates: [{ content: { parts } }] });
         const reply = cleanAssistantText(rawReply);
         if (!reply && !toolCalls.length) throw publicError("EMPTY_RESPONSE", 502);
         streamController.enqueue(encoder.encode(streamLine({
@@ -896,9 +896,9 @@ async function createGroqStream(env, message, history, context, trace, finalOnly
         if ((!sawDone && !finishReason) || (finishReason && !["stop", "tool_calls"].includes(finishReason))) {
           throw publicError("EMPTY_RESPONSE", 502);
         }
-        const toolCalls = groqToolCalls([...pendingCalls.values()]);
+        const toolCalls = finalOnly ? [] : groqToolCalls([...pendingCalls.values()]);
         const reply = cleanAssistantText(rawReply);
-        if ((finishReason === "tool_calls" && !toolCalls.length) || (!reply && !toolCalls.length)) throw publicError("EMPTY_RESPONSE", 502);
+        if ((!finalOnly && finishReason === "tool_calls" && !toolCalls.length) || (!reply && !toolCalls.length)) throw publicError("EMPTY_RESPONSE", 502);
         streamController.enqueue(encoder.encode(streamLine({
           type: "done", reply, toolCalls, provider: "groq", model, reasoningMode: profile.mode
         })));

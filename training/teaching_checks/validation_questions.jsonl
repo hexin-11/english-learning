@@ -1,0 +1,24 @@
+{"id":1,"category":"agreement","question":"下面这句话有一处语法错误。请写出正确的句子，再解释你改了哪里。The milk in these bottles are fresh.","criteria":"把 are 改为 is。说明主语的中心词是不可数名词 milk，谓语用单数形式。bottles 是复数，但这里说的是牛奶。"}
+{"id":2,"category":"agreement","question":"请帮我改正这句话中的一处错误，并告诉我这样改的理由。Tom and his cousin walks to school together every day.","criteria":"把 walks 改为 walk。说明 Tom 和他的表亲是两个人，由 and 连接后作复数主语，一般现在时用动词原形。"}
+{"id":3,"category":"agreement","question":"这句话里有一个词用错了。请写出改好的句子，并解释原因。Each of the players have a blue cap.","criteria":"把 have 改为 has。说明 Each of the players 强调每一名队员，主语按第三人称单数处理。"}
+{"id":4,"category":"agreement","question":"我想用英语问眼镜在哪里。请改正这个问句中的一处错误，并说明理由。Where is my glasses?","criteria":"把 is 改为 are。说明 glasses 表示眼镜时用复数形式，疑问句中的 be 动词也要与 my glasses 一致。"}
+{"id":5,"category":"agreement","question":"下面的句子可能本来就对。请判断是否需要修改，有错就改正，并解释你的判断。A pair of shoes costs thirty dollars.","criteria":"原句正确，保留 costs。说明主语的中心词是单数 pair，虽然 shoes 是复数，但这里说的是一双鞋。"}
+{"id":6,"category":"agreement","question":"请找出这个问句中的一处错误，写出正确的问句并说明原因。Do your father cook dinner on Sundays?","criteria":"把句首 Do 改为 Does，保留 cook。说明主语 your father 是第三人称单数，一般现在时的一般疑问句要用助动词 does。"}
+{"id":7,"category":"agreement","question":"下面这句话有一处错误。请改正后解释一下，为什么要用你选的那个词？Ben and I was late for class yesterday.","criteria":"把 was 改为 were。说明 Ben and I 是复数主语，相当于 we，过去时的 be 动词要用 were。"}
+{"id":8,"category":"agreement","question":"请把这句话里唯一的语法错误改好，并用中文讲清楚原因。The children needs more time to finish the game.","criteria":"把 needs 改为 need。说明 children 是 child 的复数形式，所以一般现在时的谓语动词用原形。"}
+{"id":9,"category":"grammar","question":"这句话中有一处错误。请写出正确的句子，并说说你是怎么判断的。I have two box of crayons.","criteria":"把 box 改为 boxes。说明 two 后的可数名词要用复数，box 以 x 结尾，复数加 es。"}
+{"id":10,"category":"grammar","question":"我想说妈妈给了我一件暖和的外套。请改正英文中的一处错误，并说明原因。Mom gave I a warm coat.","criteria":"把 I 改为 me。说明这里的我表示收到外套的人，作 gave 的宾语，要用宾格。改写成 Mom gave a warm coat to me. 并说明宾格用法也可以。"}
+{"id":11,"category":"grammar","question":"请把下面这句话中的一处错误改正，再讲讲相关的用法。We have a music lesson in Friday afternoon.","criteria":"将 in 改成 on。说明表示具体某一天的下午通常用 on。若省略介词并正确解释这种用法，也可接受。"}
+{"id":12,"category":"grammar","question":"请帮我检查这句英语，改正里面的一处错误，并说明理由。My bike is newer than your.","criteria":"把 your 改为 yours，或在 your 后补上 bike。说明 your 后要接名词，yours 可以单独代替 your bike。"}
+{"id":13,"category":"grammar","question":"下面这句话漏了一个词。请补全句子，再解释为什么需要这个词。Please listen me carefully.","criteria":"在 listen 和 me 之间补上 to。说明表示听某人说话时用 listen to somebody，listen 不能直接接这里的 me。"}
+{"id":14,"category":"grammar","question":"我想说我们已经在这里住了三年。请改正下面句子中的一处错误，并解释用法。We have lived here since three years.","criteria":"把 since 改为 for，说明 three years 表示一段时间，用 for。也可在 three years 后加 ago，并说明 since 后接过去的时间点。"}
+{"id":15,"category":"grammar","question":"这个问句可能没有错误。请判断它是否正确，如果有错就改正，并说明理由。How much water do you drink every day?","criteria":"原问句正确，保留 How much。说明 water 在这里是不可数名词，询问喝水的量用 how much。"}
+{"id":16,"category":"grammar","question":"这句话里多了一个词。请删掉它，写出完整的正确句子，并解释为什么要删。I went to home after class.","criteria":"删掉 to，得到 I went home after class. 说明这里的 home 作地点副词，表示回家时用 go home，不加 to。"}
+{"id":17,"category":"vocabulary","question":"run 在现在进行时中要写成什么形式？请写出这个词的现在分词，并说明末尾字母的拼写规则。","criteria":"写出 running。说明 run 是重读闭音节，结尾是一个短元音后跟一个辅音字母，要双写 n 再加 ing。接受意思准确的通俗解释。"}
+{"id":18,"category":"vocabulary","question":"potato 表示土豆时，复数怎么拼？请说明这个词从单数变成复数的规则。","criteria":"写出 potatoes。说明 potato 的复数是在原词末尾加 es。无需列举其他单词，不能说所有以 o 结尾的名词都必须加 es。"}
+{"id":19,"category":"vocabulary","question":"形容词 nice 的比较级是什么？请说说它在变成比较级时遵循哪条拼写规则。","criteria":"写出 nicer。说明 nice 已经以不发音的 e 结尾，变比较级时直接加 r。说成去掉末尾的 e 再加 er 也可接受。"}
+{"id":20,"category":"vocabulary","question":"请用 spend 写一个完整的英文句子，说说你每天花多长时间做作业。再把这句话完整地译成中文。","criteria":"用第一人称写出每天做作业所花的时间，正确使用 spend 加时间再接 doing homework 或 on homework 等自然表达。中文译文应保留具体时长、每天和做作业等信息。"}
+{"id":21,"category":"vocabulary","question":"请用 turn off 写一句英文，提醒别人离开房间前关灯，并给出这句提醒的完整中文翻译。","criteria":"正确使用 turn off 表达关灯，交代在离开房间前关灯。接受祈使句或其他自然的提醒方式，turn off the light 和 turn the light off 等均可。中文译文要保留提醒的完整意思。"}
+{"id":22,"category":"vocabulary","question":"请用 between 造一个英文句子，介绍图书馆位于哪两个地方之间，并写出整句的中文意思。","criteria":"句子完整，用 between 和两个明确的地点说明图书馆的位置，例如使用 between A and B 的结构。中文译文应准确对应图书馆和另外两个地点的位置关系。"}
+{"id":23,"category":"vocabulary","question":"请用 invite 写一句英语，表达你想邀请一名朋友来参加你的生日聚会。写完后请翻译整个句子。","criteria":"正确使用 invite，表达自己想邀请朋友参加自己的生日聚会。接受 invite someone to my birthday party 或 invite someone to come to my birthday party 等表达。中文译文应完整传达邀请意愿、对象和活动。"}
+{"id":24,"category":"vocabulary","question":"请用 look for 造一个完整的英文句子，描述一个人正在找什么东西，并把整句话译成中文。","criteria":"用现在进行时正确表达某人正在寻找具体物品，be 的形式与主语一致，使用 looking for。中文译文应写清谁正在找什么，并区分寻找和找到。"}

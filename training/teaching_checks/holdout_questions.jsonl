@@ -1,0 +1,24 @@
+{"id":1,"category":"agreement","question":"请改正这句话中的一处错误，并解释原因。My brother play football every Saturday.","criteria":"把 play 改为 plays。说明这是一般现在时，主语 My brother 是第三人称单数，所以动词要用第三人称单数形式。"}
+{"id":2,"category":"agreement","question":"请改正这句话中的一处错误，并说明理由。The books on my desk is new.","criteria":"把 is 改为 are。指出主语的中心词是复数 books，on my desk 中的 desk 不决定动词的形式。"}
+{"id":3,"category":"agreement","question":"这句话有一处错误，请改正并解释为什么。There is a few apples in the bowl.","criteria":"把 is 改为 are。说明在这个 there be 句子里，a few apples 表示几个苹果，是复数。"}
+{"id":4,"category":"agreement","question":"这句话可能是正确的。请判断，有错就改正，没有错就保留原句，并解释理由。Everyone in our class likes music.","criteria":"判断原句正确，保留 likes。说明 everyone 虽然指班里每个人，但在语法上按第三人称单数处理。"}
+{"id":5,"category":"agreement","question":"请找出这句话中的一处错误，改正后说明原因。One of my friends live near the park.","criteria":"把 live 改为 lives。说明 One of my friends 指朋友中的一个人，谓语用单数形式。"}
+{"id":6,"category":"agreement","question":"请改正这句话中的一处错误，并解释为什么要这样改。My parents goes to work by bus every day.","criteria":"把 goes 改为 go。说明 parents 是复数主语，在一般现在时中动词用原形。"}
+{"id":7,"category":"agreement","question":"这句话有一处错误，请改正并说明理由。Reading before bed help me relax.","criteria":"把 help 改为 helps。说明 Reading before bed 整体作主语，表示一项活动，谓语按单数处理。"}
+{"id":8,"category":"agreement","question":"请改正这句话中的一处错误，并解释原因。My sister don't eat eggs.","criteria":"把 don't 改为 doesn't 或 does not，保留 eat 的原形。说明 My sister 是第三人称单数，所以一般现在时的否定句要用助动词 does。"}
+{"id":9,"category":"grammar","question":"这句话有一处错误，请改正并说明原因。We go to the zoo yesterday.","criteria":"把 go 改为 went。说明 yesterday 表示过去的时间，描述昨天发生的事要用一般过去时，go 的过去式是 went。"}
+{"id":10,"category":"grammar","question":"请改正这句话中的一处错误，并解释理由。I want buy a new notebook.","criteria":"在 buy 前加 to。说明想做某事用 want to do something，to 后接动词原形。"}
+{"id":11,"category":"grammar","question":"请找出这句话中的一处错误，改正并说明为什么。She can sings very well.","criteria":"把 sings 改为 sing。说明情态动词 can 后面接动词原形，即使主语是 she 也一样。"}
+{"id":12,"category":"grammar","question":"这句话有一处错误，请改正并解释原因。He ate a apple after lunch.","criteria":"把 a 改为 an。指出 apple 以元音音素开头，所以用 an。理由应以发音为依据。"}
+{"id":13,"category":"grammar","question":"请把这句话中的一处错误改正，并说明理由。Lily is read a book right now.","criteria":"把 is read 改为 is reading。说明此处讲的是莉莉此刻正在做的事，现在进行时用 be 动词加动词的现在分词。"}
+{"id":14,"category":"grammar","question":"这句话可能是正确的。请判断，有错就改正，没有错就保留原句，并说明原因。I enjoyed playing basketball after school yesterday.","criteria":"判断原句正确，保留 enjoyed playing。说明 enjoy 后接动词时要用动词的 ing 形式，过去的时间由 enjoyed 表示。"}
+{"id":15,"category":"grammar","question":"请改正这个问句中的一处错误，并解释原因。Did you saw my bag this morning?","criteria":"把 saw 改为 see。说明助动词 Did 已经表示过去，后面的实义动词用原形。"}
+{"id":16,"category":"grammar","question":"这句话有一处错误，请改正并说明为什么。This bag is more cheaper than mine.","criteria":"去掉 more，保留 cheaper。说明 cheaper 已经是 cheap 的比较级，不能再在前面加 more 表示比较级。"}
+{"id":17,"category":"vocabulary","question":"动词 study 的一般现在时第三人称单数形式怎么写？请说明拼写规则。","criteria":"写出 studies。说明 study 以辅音字母加 y 结尾，要把 y 变成 i 再加 es。说成把 y 换成 ies 也可以。"}
+{"id":18,"category":"vocabulary","question":"child 表示孩子时，复数形式是什么？它是按普通规则加 s 变化的吗？","criteria":"写出 children，并指出这是不规则复数，不能直接在 child 后加 s。"}
+{"id":19,"category":"vocabulary","question":"write 的一般过去时形式是什么？请说明它属于规则变化还是不规则变化。","criteria":"写出 wrote，并说明属于不规则变化。若同时提到过去分词 written，应清楚区分两者。"}
+{"id":20,"category":"vocabulary","question":"请用 borrow 造一个向同学借东西的完整英文句子，并把整句翻译成中文。","criteria":"提供语法正确的完整英文句子，能看出是向同学借入物品。接受合理的时态变化和问句。中文译文应包含整句意思，借入和借出的方向要正确。"}
+{"id":21,"category":"vocabulary","question":"请用 be good at 造一个英文句子，说说某人擅长哪项运动，并给出整句中文翻译。","criteria":"句子完整，be 的形式与主语和时态一致，at 后接运动名称或表示运动的动名词。中文译文应准确说明谁擅长哪项运动。"}
+{"id":22,"category":"vocabulary","question":"请用 take care of 造一个照顾宠物的完整英文句子，并把整句翻译成中文。","criteria":"句子完整且正确使用 take care of 表示照顾宠物，允许按语境改变 take 的形式。中文译文应准确表达照顾者和宠物等句中信息。"}
+{"id":23,"category":"vocabulary","question":"请用 arrive 造一个英文句子，说明某人几点到学校，并给出整句中文翻译。","criteria":"句子完整，arrive 的形式符合语境，能清楚表达具体到校时间。可用 arrive at school 等自然表达。中文译文应与英文中的人物、时间和地点一致。"}
+{"id":24,"category":"vocabulary","question":"请用 look forward to 造一个英文句子，表达期待做某件事的心情，并把整句翻译成中文。","criteria":"句子完整，正确使用 look forward to，后接动名词表达期待做的事。允许按主语和语境变化 look 的形式。中文译文应准确表达谁期待做什么。"}

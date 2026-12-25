@@ -256,13 +256,19 @@ export function taskProgressPart(earlierSteps, task, budget, measure = utf8Bytes
   return `${heading}${progress}`;
 }
 
+export function isTeamRole(value) {
+  return ["teacher", "practice", "reviewer"].includes(value);
+}
+
 export function agentRequestContext(body, task) {
-  const rounds = cleanToolTrace(body.trace);
+  // Specialist requests are independent text turns. Never replay the main agent's tools.
+  const teamRole = isTeamRole(body.teamRole) ? body.teamRole : undefined;
+  const rounds = teamRole ? [] : cleanToolTrace(body.trace);
   const { trace, omitted } = selectToolTrace(rounds, task, {
     budget: TRACE_BUDGET_BYTES,
     provider: rounds.at(-1)?.provider || "gemini"
   });
-  const progress = [body.earlierSteps, summarizeToolSteps(omitted, task)]
+  const progress = [teamRole ? "" : body.earlierSteps, summarizeToolSteps(omitted, task)]
     .filter((item) => typeof item === "string" && item.trim()).join("\n");
   const earlierSteps = selectProgressLines(progress, task);
   return {
@@ -271,7 +277,8 @@ export function agentRequestContext(body, task) {
     trace,
     message: `${task}${taskProgressPart(earlierSteps, task)}`,
     earlierSteps,
-    finalOnly: body.finalOnly === true && rounds.length > 0
+    ...(teamRole ? { teamRole } : {}),
+    finalOnly: Boolean(teamRole) || (body.finalOnly === true && rounds.length > 0)
   };
 }
 

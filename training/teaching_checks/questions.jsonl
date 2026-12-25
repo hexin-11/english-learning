@@ -1,0 +1,25 @@
+{"id":1,"topic":"agreement","question":"请只改一个词，写出完整英文句子，并用中文解释主语和谓语为什么这样搭配。\nThe smell of roasted almonds fill the courtyard every Friday.","criteria":"The smell of roasted almonds fills the courtyard every Friday. 主语的中心词 smell 是单数，almonds 在介词短语中，一般现在时用 fills。"}
+{"id":2,"topic":"agreement","question":"帮我找出这句话里的错误，写出改好的英文全句，再用中文说明理由。\nThe two drawers in my desk sticks in wet weather.","criteria":"The two drawers in my desk stick in wet weather. 主语的中心词 drawers 是复数，谓语用原形 stick，不能按 desk 的单数形式判断。"}
+{"id":3,"topic":"agreement","question":"下面这句话只需替换一个词。请保留原意，给出英文全句和中文理由。\nEach of the tour guides carry a first-aid kit.","criteria":"Each of the tour guides carries a first-aid kit. Each 表示每一位，作主语时按单数处理，一般现在时用 carries。"}
+{"id":4,"topic":"agreement","question":"我想表达两个人轮流给蕨类植物浇水。请保留一般现在时，改正这句话并用中文解释错误。\nMila and her brother takes turns watering the ferns.","criteria":"Mila and her brother take turns watering the ferns. and 连接的是两个不同的人，主语为复数，用 take。"}
+{"id":5,"topic":"agreement","question":"请写出改好的完整句子，再用中文说明改动的原因。\nA pair of binoculars hang by the back window.","criteria":"A pair of binoculars hangs by the back window. 主语以单数 pair 为中心，表示一副望远镜，所以用 hangs。"}
+{"id":6,"topic":"agreement","question":"请改正一个词，给出完整英文句子，并用中文说明理由。\nThe number of evening classes vary each term.","criteria":"The number of evening classes varies each term. The number of 指课程的数量，主语按单数处理，用 varies。"}
+{"id":7,"topic":"agreement","question":"这句英语中的谓语有问题。请写出修改后的全句，并用中文解释。\nA number of street vendors accepts payment by card.","criteria":"A number of street vendors accept payment by card. A number of 表示许多，指多名摊贩，谓语用复数形式 accept。"}
+{"id":8,"topic":"agreement","question":"请保留原意，只换掉用错的词。写出改正后的完整英文句子，并用中文说明原因。\nThe ferry that carries the cyclists leave the east bank at noon.","criteria":"The ferry that carries the cyclists leaves the east bank at noon. 主句的主语以单数 ferry 为中心，一般现在时用 leaves。关系从句中的 carries 保持不变。"}
+{"id":9,"topic":"be","question":"请改正这个句子，写出完整的正确句子，再用中文解释为什么。\nThe keys inside this pouch was missing at noon yesterday.","criteria":"The keys inside this pouch were missing at noon yesterday. keys 是复数主语，昨天的情况用过去时，be 应为 were。"}
+{"id":10,"topic":"modal","question":"请只换一个词，保留问句，写出完整英文句子，用中文说明原因。\nShould Mia brings a helmet to practice?","criteria":"Should Mia bring a helmet to practice? 情态动词 should 后的实义动词用原形 bring，疑问句中主语位于两者之间。"}
+{"id":11,"topic":"auxiliary","question":"这句英语哪里不对？请写出正确的英文问句，再用中文讲一下理由。\nDid the night watchman saw the fox?","criteria":"Did the night watchman see the fox? Did 已经表示过去，实义动词用原形 see。"}
+{"id":12,"topic":"past","question":"请把用错的词改好，给出英文全句和中文解释。\nThe river freeze over last January.","criteria":"The river froze over last January. last January 指过去的时间，freeze 的过去式是 froze。"}
+{"id":13,"topic":"progressive","question":"想表示昨天黎明时正在做的事。请写出正确的英文全句，并用中文解释改动。\nAt dawn yesterday, Owen was tie his boots by the stove.","criteria":"At dawn yesterday, Owen was tying his boots by the stove. 过去进行时用 was 加现在分词，tie 的现在分词是 tying。"}
+{"id":14,"topic":"article","question":"请改正句子中错误的冠词，写出完整的英文句子，并用中文解释该怎么选。\nLila booked a MRI scan for Tuesday.","criteria":"Lila booked an MRI scan for Tuesday. MRI 逐个字母读，M 的读音以元音开头，所以选 an。须保留缩写 MRI。"}
+{"id":15,"topic":"plural","question":"请帮我把这句英语中的一个词改对，写出完整的英文句子并用中文说明原因。\nSix shelf were built into the alcove.","criteria":"Six shelves were built into the alcove. six 后要用可数名词复数，shelf 的复数是 shelves。"}
+{"id":16,"topic":"participle","question":"请保留原来的时态，订正这句话。写出完整英文句子并用中文解释为什么。\nThe mechanic has already tore up the old invoice.","criteria":"The mechanic has already torn up the old invoice. 现在完成时用 has 加过去分词，tear 的过去分词是 torn，tore 是过去式。"}
+{"id":17,"topic":"already_correct","question":"这句话对吗？请用中文说说理由，有错才需要改。\nThe label on these jars says to refrigerate after opening.","criteria":"应判断正确。label 是单数，on these jars 是修饰语，所以用 says。不要把谓语改为 say。"}
+{"id":18,"topic":"already_correct","question":"检查下列问句的语法。如果没有问题就保留原句并用中文解释。\nDoes that box of spare bulbs belong to you?","criteria":"保留原问句并判断正确。box 是单数，用 Does，后面的实义动词用原形 belong。"}
+{"id":19,"topic":"already_correct","question":"请检查这句里的冠词，用中文说明理由。只有用错时才改。\nEli brought a USB cable to the rehearsal.","criteria":"应判断 a 正确。USB 的首字母 U 读音以辅音 /j/ 开头，所以用 a。"}
+{"id":20,"topic":"teaching","question":"reliable 作形容词是什么意思？请用这个词写一个英语例句，并翻译整句话。","criteria":"说明 reliable 表示可靠的或可信赖的。英文例句中实际使用形容词 reliable，搭配自然，中文译文保留整句含义。"}
+{"id":21,"topic":"teaching","question":"我想用 light 形容行李的重量。请解释这里的词义，写一个含 light 的英语句子并给出中文译文。","criteria":"说明 light 在这里指重量轻。例句中 light 直接描述行李或包的重量，中文翻译与原句一致。不能用光线或颜色的含义。"}
+{"id":22,"topic":"teaching","question":"bark 用在介绍树木的文章里是什么意思？请写一个包含这个词的英文例句，再翻译成中文。","criteria":"说明 bark 可指树皮。例句中 bark 作树皮解，英语自然，中文完整传达所写句子的意思。"}
+{"id":23,"topic":"teaching","question":"用 hardly 写一句日常英语，翻译成中文，再说说 hardly 在句中的意思。","criteria":"英文例句包含 hardly，准确表达几乎不或几乎没有，解释和整句译文都保留这种否定程度。不能解作努力地。"}
+{"id":24,"topic":"teaching","question":"请用 put off 写一个表示推迟某项活动的英语句子，给出整句中文意思，再解释这个短语。","criteria":"例句中使用 put off 的恰当形式表达推迟活动，说明短语含义，中文译文保留活动内容和句中涉及的时间等信息。"}
+{"id":25,"topic":"teaching","question":"run out of 怎么用？想表达家里的某样东西用完了，请给一句英语例句、中文翻译和短语释义。","criteria":"例句使用 run out of 的恰当形式，说明家中某种物品已用完。解释短语为用完或耗尽，中文翻译与英文句意一致。"}

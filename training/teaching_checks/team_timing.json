@@ -1,0 +1,293 @@
+[
+  {
+    "question": "用第1课的两个单词出两道填空题。",
+    "optimized": false,
+    "run": 1,
+    "ms": 1421.72,
+    "usage": [
+      {
+        "role": "practice",
+        "inputTokens": 215,
+        "outputTokens": 25
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 241,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "1. The color of the apple is （　） (red).\n2. The color of the grass is （　） (green)."
+  },
+  {
+    "question": "用第1课的单词出两道填空题，先不要答案。",
+    "optimized": false,
+    "run": 1,
+    "ms": 1627.77,
+    "usage": [
+      {
+        "role": "practice",
+        "inputTokens": 228,
+        "outputTokens": 25
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 250,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "1. The color of the apple is （　）.\n2. The color of the sky is （　）."
+  },
+  {
+    "question": "讲解第1课的两个单词，再出两道填空题，先不要答案。",
+    "optimized": false,
+    "run": 1,
+    "ms": 2031.96,
+    "usage": [
+      {
+        "role": "teacher",
+        "inputTokens": 171,
+        "outputTokens": 11
+      },
+      {
+        "role": "practice",
+        "inputTokens": 244,
+        "outputTokens": 21
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 282,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "英语讲解\ngreen 绿色\nThe grass is green.\n\n出题练习\n1. The sky is （　） (red) red.\n2. The leaves are （　） (green) green."
+  },
+  {
+    "question": "用第1课的两个单词出两道填空题。",
+    "optimized": true,
+    "run": 1,
+    "ms": 0.37,
+    "usage": [],
+    "reply": "根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色\n\n参考答案：green、red"
+  },
+  {
+    "question": "用第1课的单词出两道填空题，先不要答案。",
+    "optimized": true,
+    "run": 1,
+    "ms": 0.3,
+    "usage": [],
+    "reply": "根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色"
+  },
+  {
+    "question": "讲解第1课的两个单词，再出两道填空题，先不要答案。",
+    "optimized": true,
+    "run": 1,
+    "ms": 865.21,
+    "usage": [
+      {
+        "role": "teacher",
+        "inputTokens": 171,
+        "outputTokens": 11
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 294,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "英语讲解\ngreen 绿色\nThe grass is green.\nred 表示红色。\n\n出题练习\n根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色"
+  },
+  {
+    "question": "用第1课的两个单词出两道填空题。",
+    "optimized": true,
+    "run": 2,
+    "ms": 0.34,
+    "usage": [],
+    "reply": "根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色\n\n参考答案：green、red"
+  },
+  {
+    "question": "用第1课的单词出两道填空题，先不要答案。",
+    "optimized": true,
+    "run": 2,
+    "ms": 0.27,
+    "usage": [],
+    "reply": "根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色"
+  },
+  {
+    "question": "讲解第1课的两个单词，再出两道填空题，先不要答案。",
+    "optimized": true,
+    "run": 2,
+    "ms": 1048.14,
+    "usage": [
+      {
+        "role": "teacher",
+        "inputTokens": 171,
+        "outputTokens": 11
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 294,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "英语讲解\ngreen 绿色\nThe grass is green.\nred 表示红色。\n\n出题练习\n根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色"
+  },
+  {
+    "question": "用第1课的两个单词出两道填空题。",
+    "optimized": false,
+    "run": 2,
+    "ms": 1338.14,
+    "usage": [
+      {
+        "role": "practice",
+        "inputTokens": 215,
+        "outputTokens": 25
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 241,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "1. The color of the apple is （　） (red).\n2. The color of the grass is （　） (green)."
+  },
+  {
+    "question": "用第1课的单词出两道填空题，先不要答案。",
+    "optimized": false,
+    "run": 2,
+    "ms": 1368.59,
+    "usage": [
+      {
+        "role": "practice",
+        "inputTokens": 228,
+        "outputTokens": 25
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 250,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "1. The color of the apple is （　）.\n2. The color of the sky is （　）."
+  },
+  {
+    "question": "讲解第1课的两个单词，再出两道填空题，先不要答案。",
+    "optimized": false,
+    "run": 2,
+    "ms": 2758.11,
+    "usage": [
+      {
+        "role": "teacher",
+        "inputTokens": 171,
+        "outputTokens": 11
+      },
+      {
+        "role": "practice",
+        "inputTokens": 244,
+        "outputTokens": 21
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 282,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "英语讲解\ngreen 绿色\nThe grass is green.\n\n出题练习\n1. The sky is （　） (red) red.\n2. The leaves are （　） (green) green."
+  },
+  {
+    "question": "用第1课的两个单词出两道填空题。",
+    "optimized": false,
+    "run": 3,
+    "ms": 1707.78,
+    "usage": [
+      {
+        "role": "practice",
+        "inputTokens": 215,
+        "outputTokens": 25
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 241,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "1. The color of the apple is （　） (red).\n2. The color of the grass is （　） (green)."
+  },
+  {
+    "question": "用第1课的单词出两道填空题，先不要答案。",
+    "optimized": false,
+    "run": 3,
+    "ms": 1354.79,
+    "usage": [
+      {
+        "role": "practice",
+        "inputTokens": 228,
+        "outputTokens": 25
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 250,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "1. The color of the apple is （　）.\n2. The color of the sky is （　）."
+  },
+  {
+    "question": "讲解第1课的两个单词，再出两道填空题，先不要答案。",
+    "optimized": false,
+    "run": 3,
+    "ms": 2021.1,
+    "usage": [
+      {
+        "role": "teacher",
+        "inputTokens": 171,
+        "outputTokens": 11
+      },
+      {
+        "role": "practice",
+        "inputTokens": 244,
+        "outputTokens": 21
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 282,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "英语讲解\ngreen 绿色\nThe grass is green.\n\n出题练习\n1. The sky is （　） (red) red.\n2. The leaves are （　） (green) green."
+  },
+  {
+    "question": "用第1课的两个单词出两道填空题。",
+    "optimized": true,
+    "run": 3,
+    "ms": 0.42,
+    "usage": [],
+    "reply": "根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色\n\n参考答案：green、red"
+  },
+  {
+    "question": "用第1课的单词出两道填空题，先不要答案。",
+    "optimized": true,
+    "run": 3,
+    "ms": 0.23,
+    "usage": [],
+    "reply": "根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色"
+  },
+  {
+    "question": "讲解第1课的两个单词，再出两道填空题，先不要答案。",
+    "optimized": true,
+    "run": 3,
+    "ms": 1058.39,
+    "usage": [
+      {
+        "role": "teacher",
+        "inputTokens": 171,
+        "outputTokens": 11
+      },
+      {
+        "role": "reviewer",
+        "inputTokens": 294,
+        "outputTokens": 2
+      }
+    ],
+    "reply": "英语讲解\ngreen 绿色\nThe grass is green.\nred 表示红色。\n\n出题练习\n根据中文填写英文单词。\n1. （　） 绿色\n2. （　） 红色"
+  }
+]

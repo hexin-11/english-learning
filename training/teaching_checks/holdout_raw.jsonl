@@ -1,0 +1,24 @@
+{"path": "direct", "output": ["My brother plays football every Saturday. 主语 My brother 是第三人称单数，一般现在时的 play 要用 plays。", false, 28]}
+{"path": "direct", "output": ["The books on my desk are new. 主语 The books 是复数，一般现在时的 be 动词用 are。", false, 27]}
+{"path": "direct", "output": ["There are a few apples in the bowl. 后面的词以辅音音素开头，所以用 a。", false, 25]}
+{"path": "direct", "output": ["原句正确。Everyone in our class likes music. 不定冠词看后面紧跟的词的发音。like 以辅音音素开头，前面用 a。", false, 36]}
+{"path": "direct", "output": ["One of my friends lives near the park. 一般现在时，主语是第三人称单数，实义动词要用第三人称单数形式。", false, 33]}
+{"path": "direct", "output": ["My parents go to work by bus every day. 主语 My parents 是复数，表示习惯时用一般现在时，实义动词用原形 go。", false, 35]}
+{"path": "direct", "output": ["Reading before bed helps me relax. 一般现在时中，主语 Reading before bed 是第三人称单数，动词用 helps。", false, 29]}
+{"path": "direct", "output": ["My sister doesn't eat eggs. 主语 My sister 是第三人称单数，否定用 doesn't，后接动词原形。", false, 29]}
+{"path": "direct", "output": ["We went to the zoo yesterday. yesterday 表示过去的时间，肯定句用一般过去时，动词要用过去式。", false, 27]}
+{"path": "direct", "output": ["I want to buy a new notebook. 这里用到一般现在时，主语是 I，想要做某事用 want to do sth。", false, 33]}
+{"path": "direct", "output": ["She can sing very well. 情态动词 can 后直接用动词原形 sing，不加 to。", false, 27]}
+{"path": "direct", "output": ["He ate an apple after lunch. 后面的词以元音音素开头，所以用 an。", false, 23]}
+{"path": "direct", "output": ["Lily is reading a book right now. right now 表示动作正在进行。现在进行时用 be 加现在分词，is 后要用 reading。", false, 33]}
+{"path": "direct", "output": ["原句正确。I enjoyed playing basketball after school yesterday. yesterday 表示过去的时间，肯定句用一般过去时，动词要用过去式。enjoy 的过去式是 enjoyed。", false, 40]}
+{"path": "direct", "output": ["Did you see my bag this morning? 这里用一般过去时，动词 see 要用 saw。", false, 25]}
+{"path": "direct", "output": ["This bag is more cheap. more 后面直接接形容词原形 cheap。", false, 18]}
+{"path": "direct", "output": ["study 的一般现在时第三人称单数形式是 studies。study 的复数主语用 do。", false, 22]}
+{"path": "direct", "output": ["child 的复数是 children。child 不是不规则动词，复数直接加 s。", false, 21]}
+{"path": "direct", "output": ["write 的一般过去时是 wrote。这里出现了过去式。", false, 13]}
+{"path": "direct", "output": ["Could I borrow your pen? 我能用一下你的钢笔吗？", false, 16]}
+{"path": "direct", "output": ["He is good at playing basketball. 他擅长打篮球。", false, 13]}
+{"path": "direct", "output": ["I take care of my dog. 我照顾我的狗。", false, 13]}
+{"path": "direct", "output": ["He arrives at school at 8:00 a.m. 他早上八点到学校。", false, 21]}
+{"path": "direct", "output": ["I look forward to seeing you. 我期待见到你。", false, 13]}

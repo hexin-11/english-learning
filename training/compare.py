@@ -30,8 +30,8 @@ def last_logits_only(model):
 
 
 @torch.inference_mode()
-def generate(tokenizer, model, cases, limit):
-    prefixes = [lora.encode(tokenizer, prompt(messages, SIGNATURES if allowed else []))
+def generate(tokenizer, model, cases, limit, *, render=prompt):
+    prefixes = [lora.encode(tokenizer, render(messages, SIGNATURES if allowed else []))
                 for _, messages, _, allowed in cases]
     order = sorted(range(len(cases)), key=lambda i: len(prefixes[i]))
     results = [None] * len(cases)

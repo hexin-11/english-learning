@@ -173,17 +173,29 @@
 
   function reviewMaterial(args = {}) {
     const limit = Math.max(1, Math.min(50, Number(args.limit) || 20));
-    const state = window.LearningStorage?.getState?.() || {};
+    const scope = args.mistakeLessons;
+    let selected = lessons();
+    if (scope !== undefined) {
+      if (!Array.isArray(scope) || !scope.length || scope.some((n) => !Number.isSafeInteger(n) || n < 1)) {
+        return { ok: false, error: "INVALID_ARGUMENT" };
+      }
+      selected = selected.filter((lesson) => scope.includes(Number(lesson.number)));
+      if (scope.some((n) => selected.filter((lesson) => Number(lesson.number) === n).length !== 1)) {
+        return { ok: false, error: "LESSON_NOT_FOUND" };
+      }
+    }
+    const state = scope ? {} : window.LearningStorage?.getState?.() || {};
     const mastered = new Set(Array.isArray(state.mastered) ? state.mastered : []);
     const review = new Set(Array.isArray(state.review) ? state.review : []);
     const mistakes = readSpellingMistakes();
     const wordQuestions = [];
     const sentenceQuestions = [];
 
-    lessons().forEach((lesson) => {
+    selected.forEach((lesson) => {
       (lesson.words || []).forEach((word, index) => {
         const itemId = `${lesson.id}:${word._id || index}`;
         const spellingId = `word:${itemId}`;
+        if (scope && !mistakes.word.has(spellingId)) return;
         wordQuestions.push({
           id: itemId,
           english: cleanText(word.english, 160),
@@ -195,6 +207,7 @@
           status: review.has(itemId) ? "review" : mastered.has(itemId) ? "mastered" : "unmastered"
         });
       });
+      if (scope && args.wordsOnly) return;
       spellingSentences(lesson).forEach((sentence, index) => {
         const spellingId = `sentence:${lesson.id}:${sentence._id || index}`;
         if (!mistakes.sentence.has(spellingId)) return;
@@ -207,6 +220,13 @@
       });
     });
 
+    // The study team applies its own token budget after narrowing by lesson.
+    // Do not let the general review limit or unmastered words displace matches.
+    if (scope) return {
+      ok: true, mistakeLessons: scope,
+      priorityWords: wordQuestions.map(({ english, chinese }) => ({ english, chinese, spellingMistake: true })),
+      sentenceMistakes: sentenceQuestions.map(({ english, chinese }) => ({ english, chinese }))
+    };
     const priorityWords = wordQuestions
       .filter((item) => item.spellingMistake || item.status === "review" || item.status === "unmastered")
       .sort((left, right) => Number(right.spellingMistake) - Number(left.spellingMistake)
@@ -235,9 +255,11 @@
   }
 
   // Only unquoted verbs can express a request. The quoted text may be a title or a word.
+  const quotedText = /“[^”]*”|「[^」]*」|『[^』]*』|《[^》]*》|‘[^’]*’|"[^"]*"|(^|[^a-z])'[^']*'|\x60[^\x60]*\x60/gi;
+
   function commandText(value) {
     return String(value || "").normalize("NFKC")
-      .replace(/“[^”]*”|「[^」]*」|『[^』]*』|《[^》]*》|‘[^’]*’|"[^"]*"|(^|[^a-z])'[^']*'|\x60[^\x60]*\x60/gi, (match) => " ".repeat(match.length))
+      .replace(quotedText, (match, prefix = "") => prefix + " ".repeat(match.length - prefix.length))
       .replace(/[’‘]/g, "'");
   }
 
@@ -365,13 +387,13 @@
 
   function exclusions(query) {
     const clauses = commandText(query).split(/[,。;!\n]|\bbut\b/i).filter((item) =>
-      /(?:不要|不用|不必|别|禁止|无需|先不)(?:再)?(?:查|看|搜|翻|读|访问|调用|使用|参考|用|回顾|依据|根据|检索)|\b(?:don't|do not|never|without|avoid)\s+(?:check|search|look|use|using|call|read|access|consult|refer)/i.test(item));
+      /(?:不要|不用|不必|不需要|不想|别|禁止|无需|先不|不准|不允许|不)(?:再)?(?:查|看|搜|翻|读|访问|调用|使用|参考|用|回顾|依据|根据|检索|结合)|\b(?:don't|do not|never|without|avoid)\s+(?:check|search|look|use|using|call|read|access|consult|refer)|(?:오답|틀린 단어|수업|제\s*\d+\s*과).{0,20}(?:말아|마세요|않)|(?:間違えた単語|授業|第\s*\d+\s*課).{0,20}(?:ないで|ずに)/i.test(item));
     const has = (pattern) => clauses.some((part) => pattern.test(part));
     return {
       tools: has(/工具|\btools?\b/i),
       memory: has(/记忆|历史|以往|聊天记录|对话记录|\b(?:memory|memories|history|previous chats?)\b/i),
-      lessons: has(/课程|课文|教材|第.{1,6}课|\b(?:lessons?|courses?)\b/i),
-      review: has(/错词|错题|复习|\b(?:review|mistakes?)\b/i),
+      lessons: has(/课程|课文|教材|第.{1,8}[课課]|\b(?:lessons?|courses?)\b|수업|제\s*\d+\s*과|授業/i),
+      review: has(/错词|拼错|错题|拼写错误|错单词|复习|\b(?:review|mistakes?|misspelled words?)\b|오답|틀린 단어|間違えた単語/i),
       dictionary: has(/字典|词典|查词|联网|\b(?:dictionary|online)\b/i)
     };
   }
@@ -387,7 +409,7 @@
     };
   }
 
-  function lessonDetail(reference) {
+  function lessonDetail(reference, includeExamples = false) {
     const lesson = findLesson(reference);
     if (!lesson) return { ok: false, error: "LESSON_NOT_FOUND" };
     return {
@@ -406,7 +428,10 @@
         notes: (lesson.studyNotes || []).slice(0, 40).map((note) => ({
           title: cleanText(note.title, 180),
           description: cleanText(note.description, 600),
-          structures: (note.structures || []).slice(0, 20).map((item) => cleanText(item, 300))
+          structures: (note.structures || []).slice(0, 20).map((item) => cleanText(item, 300)),
+          ...(includeExamples ? { examples: (note.examples || []).slice(0, 20).map((example) => ({
+            english: cleanText(example.english, 500), chinese: cleanText(example.chinese, 500)
+          })) } : {})
         }))
       }
     };
@@ -655,18 +680,89 @@
       || /(?:这|该|当前)(?:节|门)?课|\b(?:this|current) (?:lesson|course)\b/i.test(value);
   }
 
+  function explicitItem(text) {
+    const item = text.trim().replace(/^(?:请|帮我|给我|麻烦|小何)*\s*(?:把|将)\s*/, "");
+    const label = /^(?:(?:一个|一条|一句|个)?(?:单词|生词|词汇|短语|句子|例句|英文句)|(?:the\s+)?(?:word|sentence|phrase)\b)\s*:?\s*/i.exec(item);
+    const literal = item.slice(label?.[0].length || 0).trim()
+      .replace(/\s*\([^()]*[\u4e00-\u9fff][^()]*\)\s*$/, "").trim();
+    const quote = literal.match(quotedText)?.[0];
+    if (quote && literal.startsWith(quote)) return quote.slice(1, -1);
+    // A prompt like "添加一个旅游相关的单词" leaves the choice to the tutor.
+    if (!label && text.trim() === item && !/^[a-z][a-z'’-]*$/i.test(literal)) return "";
+    if (/^(?:about|using|with|related to)\s/i.test(literal)) return "";
+    return /^[a-z][a-z0-9'’ .?!-]*$/i.test(literal) ? literal : "";
+  }
+
+  // Keep the lesson being edited separate from a new title or example.
+  // Locate the boundary on the masked command, then read the original text.
+  function editParts(value, operation) {
+    const visible = commandText(value);
+    let target = value;
+    let content = "";
+    if (operation === "rename") {
+      const marker = /(?:改名|重命名|改课名|改标题|修改课名|改)\s*(?:为|成|叫|:)|\brename\b.*?\b(?:to|as)\b/i.exec(visible);
+      if (marker) {
+        const end = marker.index + marker[0].length;
+        target = value.slice(0, end);
+        content = value.slice(end).trim().replace(/(?:吧|吗|\?)$/, "").trim();
+        const quote = content.match(quotedText)?.[0];
+        if (quote && content.startsWith(quote)) content = quote.slice(1, -1);
+      }
+    } else {
+      const verb = /加入|新增|添加|补充|加上|放进|\b(?:add|append|insert)\b/i.exec(visible);
+      if (verb) {
+        const end = verb.index + verb[0].length;
+        const suffix = visible.slice(end);
+        const destination = /^[a-z]/i.test(verb[0])
+          ? [...suffix.matchAll(/\b(?:to|into|in)\s+(?=(?:the\s+)?(?:lesson|course)\b)/gi)].at(-1)
+          : /^\s*(?:到|至|进)/.exec(suffix);
+        if (destination) {
+          target = value.slice(end + destination.index + destination[0].length);
+          content = destination.index ? value.slice(end, end + destination.index) : value.slice(0, verb.index);
+        } else {
+          target = value.slice(0, verb.index);
+          content = value.slice(end);
+        }
+        content = explicitItem(content);
+      }
+    }
+    return { target, content };
+  }
+
+  function refersToEditTarget(target, lesson, blocked = false) {
+    const visible = commandText(target);
+    const numbers = visible.match(/第\s*(?:\d+|[一二三四五六七八九十]+)\s*课|\b(?:lesson|course)\s+\d+\b/gi);
+    if (numbers) return numbers.some((name) => lessonForAction(name)?.id === lesson.id);
+    const [quoted] = target.matchAll(quotedText);
+    if (quoted) return lessonForAction(quoted[0].slice((quoted[1]?.length || 0) + 1, -1))?.id === lesson.id;
+    if (blocked) return refersToLesson(target, lesson);
+    const name = visible.trim().replace(/^(?:(?:请|帮我|给我|把|将|向|给|在|往|麻烦|小何|(?:please|rename|the)\b)\s*)+/i, "")
+      .replace(/\s*(?:(?:的)?(?:改名|重命名|改课名|改标题|修改课名|改)(?:为|成|叫|:)?|\b(?:to|as))\s*$/i, "");
+    return lessonForAction(name)?.id === lesson.id;
+  }
+
   function matchesLessonOperation(call, value, lesson) {
     if (call.name === "delete_lesson") return deleteTarget(value)?.id === lesson.id;
-    if (!refersToLesson(value, lesson)) return false;
     const args = call.args;
     if (call.name === "export_lesson") {
+      if (!refersToLesson(value, lesson)) return false;
       const format = value.match(/pdf|word/ig);
       return !format || format.some((name) => name.toLowerCase() === args.format);
     }
-    if (args.operation === "rename") return Boolean(cleanText(args.title));
-    if (!cleanText(args.english)) return false;
-    const sentence = /句子|例句|英文句|\bsentences?\b/i.test(value);
-    const word = /单词|生词|词汇|短语|\b(?:words?|phrases?)\b/i.test(value);
+    const { target, content } = editParts(value, args.operation);
+    if (!refersToEditTarget(target, lesson)) return false;
+    const rename = args.operation === "rename";
+    const proposed = rename ? args.title : args.english;
+    const limit = rename ? 180 : args.operation === "add_word" ? 160 : 1200;
+    if (typeof proposed !== "string" || !proposed.trim() || proposed.trim().length > limit) return false;
+    const normalize = (text) => text.normalize("NFKC").trim().replace(/\s+/g, " ").replace(/[’‘]/g, "'");
+    // Clause splitting removes an unquoted sentence's final period.
+    if (content && normalize(content) !== normalize(proposed)
+      && !(args.operation === "add_sentence" && normalize(content) + "." === normalize(proposed))) return false;
+    if (rename) return true;
+    const instruction = commandText(value);
+    const sentence = /句子|例句|英文句|\bsentences?\b/i.test(instruction);
+    const word = /单词|生词|词汇|短语|\b(?:words?|phrases?)\b/i.test(instruction);
     return sentence === word || sentence === (args.operation === "add_sentence");
   }
 
@@ -720,7 +816,10 @@
     if (["edit_lesson", "delete_lesson", "export_lesson"].includes(call.name)) {
       const lesson = lessonForAction(args.lesson);
       if (!lesson) return { error: "TARGET_MISMATCH" };
-      if (clauses.some(({ value, blocked }) => blocked && refersToLesson(value, lesson))) return { error: "ACTION_NOT_REQUESTED" };
+      const denied = clauses.some(({ value, blocked }) => blocked && (call.name === "edit_lesson"
+        ? refersToEditTarget(editParts(value, args.operation).target, lesson, true)
+        : refersToLesson(value, lesson)));
+      if (denied) return { error: "ACTION_NOT_REQUESTED" };
       if (!positive.some(({ value }) => matchesLessonOperation(call, value, lesson))) {
         return { error: "TARGET_MISMATCH" };
       }
@@ -974,7 +1073,7 @@
     const handlers = {
       get_learning_overview: () => ({ ok: true, ...learningOverview() }),
       list_lessons: () => ({ ok: true, lessons: lessons().map(lessonSummary) }),
-      get_lesson_detail: () => lessonDetail(args.lesson),
+      get_lesson_detail: () => lessonDetail(args.lesson, args.includeExamples === true),
       search_course: () => searchCourse(args.query, checkActive, retrieval),
       lookup_dictionary_word: () => lookupDictionaryWord(args),
       get_review_material: () => reviewMaterial(args),
@@ -1003,6 +1102,8 @@
 
   window.XiaoHeTools = Object.freeze({
     context,
+    requestIntent,
+    commandText,
     exclusions,
     lessons,
     lessonSummary,

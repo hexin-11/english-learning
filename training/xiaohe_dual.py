@@ -77,8 +77,9 @@ def dispatch(request, run):
 
 class DualTutor:
     """One serial worker. Stage the two largest 7B matrices on the host for 2B turns."""
-    def __init__(self, teacher=large.ADAPTER):
+    def __init__(self, teacher=large.ADAPTER, *, coaching=False):
         self.teacher = teacher
+        self.coaching = coaching
         self.small = self.big = self.active = None
         self.events = []
 
@@ -125,7 +126,8 @@ class DualTutor:
     def run(self, name, request):
         tokenizer, model = self.activate(name)
         with last_logits_only(model):
-            return core.infer(tokenizer, model, request, stop_factory=selector_stop if name == "2b" else None)
+            return core.infer(tokenizer, model, request, stop_factory=selector_stop if name == "2b" else None,
+                              coaching=self.coaching and name == "7b")
 
     def infer(self, request):
         return dispatch(request, self.run)
@@ -141,5 +143,5 @@ if __name__ == "__main__":
                          help="use the round-seven teacher")
     parser.set_defaults(teacher=large.ADAPTER)
     options = parser.parse_args()
-    tutor = DualTutor(options.teacher)
+    tutor = DualTutor(options.teacher, coaching=options.teacher == RETAINED)
     core.serve(None, None, handler=lambda _t, _m, req: tutor.infer(req))

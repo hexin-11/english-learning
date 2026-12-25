@@ -1,0 +1,72 @@
+{"path": "teacher", "output": ["I have a spare key to the boathouse. 主语 I 是第一人称单数，一般现在时用 have。", false, 27]}
+{"path": "direct", "output": ["Nora feeds the pigeons in the square every morning. every morning 表示习惯。一般现在时主语 Nora 是第三人称单数，feed 要用 feeds。", false, 38]}
+{"path": "teacher", "output": ["The last bus leaves the harbor at nine every evening. at nine 表示习惯。主语 The last bus 是第三人称单数，一般现在时的谓语用 leaves。", false, 38]}
+{"path": "direct", "output": ["My two cousins keep bees on their roof. 一般现在时中，主语是复数，实义动词用原形。", false, 29]}
+{"path": "teacher", "output": ["He carries a folding stool to every parade. 一般现在时，主语是第三人称单数，实义动词要用第三人称单数形式。", false, 33]}
+{"path": "direct", "output": ["The only key to the cabinets hangs beside the door. 不定冠词看后面紧跟的词的发音。hang 以元音音素开头，所以用0音素，即 an。", false, 41]}
+{"path": "teacher", "output": ["Marcus and Eve collect old postcards. 助动词已经体现了人称和数，后面的实义动词用原形。", false, 28]}
+{"path": "direct", "output": ["She washes the clay off her tools after each class. 一般现在时，主语是 she，用 wash。", false, 25]}
+{"path": "teacher", "output": ["I am in the recording booth right now. right now 表示动作正在进行。现在进行时用 be 加现在分词，am，is，are 后接可数名词单数或不可数名词。", false, 45]}
+{"path": "direct", "output": ["The two lanterns above the gate are on right now.\n主语 The two lanterns above the gate 是复数，一般现在时的 be 动词用 are。", false, 36]}
+{"path": "teacher", "output": ["This violin is over a century old. 主语 This violin 是第三人称单数，一般现在时的 be 动词用 is。", false, 29]}
+{"path": "direct", "output": ["You are next in line now. 一般现在时，主语是 you，be 动词用 are。", false, 24]}
+{"path": "direct", "output": ["That pier was empty at dawn yesterday. 这里的 was 是过去式，主语 That pier 是第三人称单数，一般过去时的 be 动词用 was。", false, 37]}
+{"path": "teacher", "output": ["Both elevators were out of service last night.\n主语 Both elevators 是复数，一般过去时的 be 动词用 were。", false, 30]}
+{"path": "direct", "output": ["I was at the planetarium last Saturday. last Saturday 指过去的时间，肯定句用一般过去时，be 动词要用过去式 was。", false, 33]}
+{"path": "teacher", "output": ["You were the first guest to arrive yesterday. 这里描述过去的情况，主语 you 是第二人称，be 动词用 were。", false, 31]}
+{"path": "direct", "output": ["This tiny robot can climb stairs.\n情态动词 can 后直接用动词原形 climb。", false, 22]}
+{"path": "teacher", "output": ["All visitors must show their badges at the entrance. must 后接动词原形 show。", false, 20]}
+{"path": "direct", "output": ["The ferry will dock at the north pier tomorrow. 这里的 dock 是动词，意思是到达。", false, 21]}
+{"path": "teacher", "output": ["You should sift the flour before mixing it in. should 情态动词，后面直接接动词原形，不加 to。", false, 30]}
+{"path": "direct", "output": ["At age five, Lena could juggle three balls at once. 情态动词 could 后直接用动词原形 juggle，不加 to。", false, 35]}
+{"path": "teacher", "output": ["The ink might soak through this thin paper. might 是情态动词，后面直接接动词原形 soak，不加 to。", false, 29]}
+{"path": "direct", "output": ["Passengers may bring one small bag on board. 情态动词后直接接动词原形，不加 to。", false, 28]}
+{"path": "teacher", "output": ["Would you hold the ladder for me? 助动词 would 后直接接动词原形 hold，不加 to。", false, 27]}
+{"path": "teacher", "output": ["Do your neighbors sell eggs at the market? 助动词 do 要求用行为动词原形 sell。", false, 26]}
+{"path": "direct", "output": ["Does Rachel print her own maps? 助动词 does 已经体现了第三人称单数，后面的实义动词用原形 print。", false, 31]}
+{"path": "teacher", "output": ["Did the goalkeeper catch the ball? 助动词 did 已经表示过去时，后面的实义动词用原形 catch。", false, 29]}
+{"path": "direct", "output": ["We do not buy bottled water. 助动词 do 和复数主语搭配，后面的实义动词用原形 buy。", false, 29]}
+{"path": "teacher", "output": ["The oven does not heat up evenly. 助动词 does 和不配搭，改用 do。", false, 22]}
+{"path": "direct", "output": ["I did not leave the lens cap on. 助动词 did 已经表示过去时，后面的实义动词用原形 leave。", false, 31]}
+{"path": "teacher", "output": ["Does this trail lead to the waterfall? 助动词已经体现了人称和数，后面的实义动词用原形。", false, 28]}
+{"path": "direct", "output": ["They did not choose a name for their kayak. 助动词 did 已经表示过去时，后面的实义动词用原形 choose。", false, 32]}
+{"path": "teacher", "output": ["Last Friday, a gust of wind blew my hat into the river. last Friday 指过去的时间，肯定句用一般过去时，动词要用过去式。", false, 35]}
+{"path": "direct", "output": ["My aunt taught math in a mountain village in 2015. in 2015 指明了过去的时间。这是一般过去时的肯定句，teach 的过去式是 taught。", false, 46]}
+{"path": "teacher", "output": ["We rode the cable car to the summit yesterday. yesterday 表示过去的时间，肯定句用一般过去时，动词要用过去式。", false, 30]}
+{"path": "direct", "output": ["The stage lights went out during the play last night. last night 表示过去的时间，肯定句用一般过去时，动词要用过去式。", false, 32]}
+{"path": "direct", "output": ["I dropped my camera on the platform yesterday morning. yesterday morning 指过去的时间，肯定句用一般过去时，动词要用过去式。", false, 31]}
+{"path": "teacher", "output": ["The courier delivered our parcel two hours ago. two hours ago 表示过去的时间，肯定句用一般过去时，动词要用过去式。", false, 31]}
+{"path": "direct", "output": ["We tried a new recipe for pumpkin soup last weekend. last weekend 指过去的时间，肯定句用一般过去时，try 的过去式是 tried。", false, 33]}
+{"path": "teacher", "output": ["I bought this wool blanket at a fair last April. last April 指过去的时间，肯定句用一般过去时，buy 的过去式是 bought。", false, 33]}
+{"path": "direct", "output": ["I am drawing a map of the orchard right now. right now 表示动作正在进行。现在进行时用 be 加现在分词，am 后要用 drawing。", false, 36]}
+{"path": "teacher", "output": ["Our neighbors are building a tree house right now. right now 表示动作正在进行。现在进行时用 be 加现在分词，are 后要用 building。", false, 34]}
+{"path": "direct", "output": ["The puppy is running in circles at the moment. at the moment 表示动作正在进行。现在进行时用 be 加现在分词，is 后要用 running。", false, 35]}
+{"path": "teacher", "output": ["At noon yesterday, Sam was writing a letter to his coach. 这里用过去进行时，be 动词后接过去词，write 的过去式是 wrote。", false, 37]}
+{"path": "direct", "output": ["We were playing chess when the lights went out. 这里用过去进行时，be 动词后接现在分词，也就是动词的 ing 形式。", false, 37]}
+{"path": "teacher", "output": ["The cat is lying on my keyboard right now. right now 表示动作正在进行。现在进行时用 be 加现在分词，is 后要用 lying。", false, 34]}
+{"path": "direct", "output": ["Two otters were swimming beside our boat when I took the photo. 这里的过去进行时体现了动作发生时的另一动作正在进行。", false, 29]}
+{"path": "teacher", "output": ["The chef is making fresh pasta as we speak. as we speak 表示动作正在进行。现在进行时用 be 加现在分词，is 后要用 making。", false, 35]}
+{"path": "teacher", "output": ["I packed an orange apron for the workshop. 后面的词以元音音素开头，所以用 an。", false, 26]}
+{"path": "direct", "output": ["The repair took an hour. 不定冠词看后面紧跟的词的发音。hour 以元音音素开头，所以用 an。", false, 31]}
+{"path": "teacher", "output": ["We met a university student on the train. 不定冠词看后面紧跟的词的发音。university 以辅音音素开头，所以用 a。", false, 35]}
+{"path": "direct", "output": ["Mina bought a one-way ticket to Bristol. 后面的词以辅音音素开头，所以用 a。", false, 26]}
+{"path": "teacher", "output": ["The reporter asked for an honest answer. 不定冠词看后面紧跟的词的发音。honest 以元音音素开头，所以用 an。", false, 34]}
+{"path": "direct", "output": ["A compass is a useful tool for hikers. 后面的词是不定冠词。不定冠词用在可数名词前，表示泛指时用 a，发音以元音音素开头的可数名词前用 an。", false, 52]}
+{"path": "teacher", "output": ["The hikers sent a distress signal. 这里的 distress signal 表示求救信号。", false, 20]}
+{"path": "direct", "output": ["Ava found a wooden whistle in the attic. 不定冠词看后面紧跟的词的发音。wooden 以辅音音素开头，所以用 a。", false, 36]}
+{"path": "teacher", "output": ["There are four benches along the canal. 数量大于一，可数名词要用复数。", false, 20]}
+{"path": "direct", "output": ["I saved six strawberries for the cake. 数量大于一，可数名词要用复数。", false, 20]}
+{"path": "teacher", "output": ["The recipe calls for three ripe tomatoes. 数量大于一，可数名词要用复数。", false, 20]}
+{"path": "direct", "output": ["Two children were flying kites on the beach. 数量大于一，可数名词要用复数。", false, 22]}
+{"path": "direct", "output": ["The dancer landed on both feet. 后面的词是复数，主语 The dancer 是第三人称单数，一般现在时用肯定句时，动词要用原形。", false, 40]}
+{"path": "teacher", "output": ["Three mice ran out of the grain bin. three mouse 不可数，用复数 mice。", false, 20]}
+{"path": "direct", "output": ["The twins lost two baby teeth last month. two 表示不止一个，可数名词 tooth 要用复数 teeth。", false, 28]}
+{"path": "teacher", "output": ["We need eight spoons for the picnic. 数量大于一，可数名词要用复数。", false, 21]}
+{"path": "direct", "output": ["I have already written the address on the envelope. write 的现在完成时是 have/ has written。", false, 21]}
+{"path": "teacher", "output": ["She has never flown in a helicopter. 这里用现在完成时，助动词 has 要搭配过去分词 flown。", false, 29]}
+{"path": "direct", "output": ["We have eaten all the peaches in the basket. 这里用现在完成时，助动词 have 或 has 后接过去分词。", false, 32]}
+{"path": "teacher", "output": ["The guide has just given us a trail map. 这里用现在完成时，助动词 has 或 have 后接过去分词。", false, 31]}
+{"path": "direct", "output": ["My brothers have taken the tent down. 这里用现在完成时，助动词 have 或 has 后接过去分词。", false, 29]}
+{"path": "teacher", "output": ["The storm has broken several branches off the oak tree. 这里用现在完成时，助动词 have 或 has 后接过去分词。", false, 32]}
+{"path": "direct", "output": ["You have chosen a quiet spot for the picnic. 这里的现在完成时用 have 加过去分词，have 后接过去分词 chosen。", false, 32]}
+{"path": "teacher", "output": ["The school bell has rung twice so far today. 这里用现在完成时，助动词 has 要和过去分词搭配，ring 的过去分词是 rung。", false, 41]}

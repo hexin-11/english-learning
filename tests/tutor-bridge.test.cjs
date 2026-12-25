@@ -115,6 +115,7 @@ async function test() {
   const [socket] = sockets;
   assert.equal(socket.url, "wss://xiaohe-english-agent-hexin11.hexin20021111.workers.dev/api/tutor/connect");
   assert.equal(socket.options.headers.Authorization, "Bearer " + key);
+  assert.equal(socket.options.agent, require("node:https").globalAgent);
   assert.equal(socket.options.followRedirects, false);
   assert.equal(socket.options.maxPayload, 512 * 1024);
   socket.open();

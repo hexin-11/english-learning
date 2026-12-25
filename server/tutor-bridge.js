@@ -1,6 +1,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const https = require("node:https");
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
@@ -11,15 +12,16 @@ const ENDPOINT = "wss://xiaohe-english-agent-hexin11.hexin20021111.workers.dev/a
 const MAX_BYTES = 512 * 1024;
 const HEARTBEAT_MS = 30000;
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-const FIELDS = new Set(["message", "history", "context", "trace", "earlierSteps", "finalOnly"]);
+const FIELDS = new Set(["message", "history", "context", "trace", "earlierSteps", "finalOnly", "teamRole"]);
 const READ = new Set(["get_learning_overview", "list_lessons", "get_lesson_detail",
   "search_course", "lookup_dictionary_word", "get_review_material"]);
 
-function validRequest({ task, body, timeout }) {
+function validRequest({ task, body, timeout }, isTeamRole) {
   return typeof task === "string" && task.trim() && task.length <= 2000
     && Number.isSafeInteger(timeout) && timeout > 0
     && body && typeof body === "object" && !Array.isArray(body)
     && Object.keys(body).every((key) => FIELDS.has(key))
+    && (body.teamRole === undefined || isTeamRole(body.teamRole))
     && (body.message === undefined || body.message === task)
     && (body.history === undefined || (Array.isArray(body.history) && body.history.every((entry) =>
       ["user", "assistant"].includes(entry?.role) && typeof entry.content === "string")))
@@ -36,7 +38,7 @@ async function startBridge(config, {
   const secret = /^TUTOR_RELAY_SECRET=([0-9A-Fa-f]{64})(?:\r?\n)?$/.exec(config)?.[1];
   if (!secret) throw new Error("INVALID_BRIDGE_KEY");
   if (!service) {
-    const profile = tutorProfile();
+    const profile = tutorProfile(process.argv.includes("--dual-r7") ? { XIAOHE_TUTOR_MODEL: "dual-r7" } : process.env);
     if (profile.adapters && !hasTutorAdapters(profile)) throw new Error("LOCAL_MODEL_UNAVAILABLE");
     service = pythonService(profile.args);
   }
@@ -59,7 +61,7 @@ async function startBridge(config, {
   async function submit(socket, request) {
     const { id, body, task, timeout } = request;
     const fail = () => send(socket, JSON.stringify({ id, error: "UNAVAILABLE" }));
-    if (active || !validRequest(request)) return fail();
+    if (active || !validRequest(request, tools.isTeamRole)) return fail();
     active = socket;
     try {
       const result = await tutorReply(service, tools, body, task, Math.min(timeout, 45000));
@@ -84,6 +86,8 @@ async function startBridge(config, {
     let socket;
     try {
       socket = new Socket(ENDPOINT, {
+        // Use the same Node HTTPS proxy settings as the authenticated check.
+        agent: https.globalAgent,
         headers: { Authorization: "Bearer " + secret }, followRedirects: false,
         handshakeTimeout: 12000, maxPayload: MAX_BYTES, perMessageDeflate: false
       });

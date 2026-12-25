@@ -8,9 +8,9 @@ const worker = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev";
 const token = "fixture.owner.only";
 const source = (name) => fs.readFileSync(path.join(__dirname, "../js", name), "utf8");
 
-function page() {
+function page(stored = new Map()) {
   const sent = [];
-  const stored = new Map();
+  const listeners = new Map();
   const fixture = {
     owner: "alice", userId: "alice", ownsPrivateLessons: true, roleStatus: "ready",
     provider: "gemini", language: "zh", sessions: 0,
@@ -27,12 +27,14 @@ function page() {
       setItem: (key, value) => stored.set(key, value),
       removeItem: (key) => stored.delete(key)
     },
+    addEventListener: (name, listener) => listeners.set(name, listener),
     dispatchEvent() {}, requestAnimationFrame() {}, setTimeout, clearTimeout
   };
   const elements = new Map();
   const document = {
     readyState: "loading", addEventListener() {}, querySelectorAll: () => [],
-    createElement: () => ({ dataset: {}, classList: { toggle() {} }, setAttribute() {}, append() {},
+    createElement: () => ({ dataset: {}, style: {}, classList: { toggle() {} }, setAttribute() {}, append() {},
+      removeAttribute() {}, addEventListener() {},
       replaceChildren() {}, querySelector: () => null, focus() {} }),
     querySelector(selector) {
       if (!elements.has(selector)) elements.set(selector, this.createElement());
@@ -43,6 +45,7 @@ function page() {
     window, document, fixture, AbortController, TextDecoder, CustomEvent: class {},
     async fetch(url, options) {
       sent.push({ url, options });
+      if (fixture.offline) throw new Error("offline");
       return new Response(JSON.stringify({ type: "done", provider: fixture.provider, reply: "OK" }) + "\n");
     }
   });
@@ -56,15 +59,86 @@ function page() {
     window.setUser();
   })();`), sandbox);
   vm.runInContext(source("agent.js").replace(/\}\)\(\);\s*$/, `
-    Object.assign(window, { newToolTask, runConversation, requestReply });
+    Object.assign(window, { newToolTask, runConversation, requestReply, sendMessage, resumePendingTask,
+      endPendingTask, init, conversation: () => state.messages });
   })();`), sandbox);
   const task = () => window.newToolTask("How do I say hello?", [], null);
   const ask = (image = null) => window.requestReply(task(), image, { remaining: 60000 });
   const chat = () => window.runConversation(task(), null);
-  return { fixture, window, sent, ask, chat, stored, status: document.querySelector("#agent-status") };
+  function open() {
+    document.querySelector("#agent-panel").hidden = true;
+    window.setTimeout = () => 0; // Skip the background health check.
+    window.init();
+    window.setTimeout = setTimeout;
+  }
+  const emit = (name, event) => listeners.get(name)?.(event);
+  return { fixture, window, sent, ask, chat, stored, open, emit, status: document.querySelector("#agent-status") };
+}
+
+async function checkTabRecovery() {
+  const historyKey = "hexin-xiaohe-chat:v1";
+  const taskKey = "hexin-xiaohe-task:v1";
+  const first = "请记住，我在练习一般过去时。";
+  const followup = "用刚才的时态给我出一道填空题。";
+  for (const action of ["resume", "end", "send"]) {
+    const a = page();
+    const b = page(a.stored);
+    a.open();
+    b.open();
+    await a.window.sendMessage(first);
+    if (action === "send") {
+      // A suspended tab can acquire the lock before delayed storage events arrive.
+      b.window.navigator = { locks: { request: (_name, _options, callback) => callback({}) } };
+      await b.window.sendMessage(followup);
+      assert.equal(JSON.parse(b.sent[0].options.body).history[0]?.content, first);
+    } else {
+      a.fixture.offline = true;
+      await a.window.sendMessage(followup);
+      assert.ok(a.stored.has(taskKey));
+      b.emit("storage", { key: taskKey });
+      assert.equal(b.window.conversation().at(-1)?.content, followup);
+      if (action === "resume") await b.window.resumePendingTask();
+      else await b.window.endPendingTask();
+      assert.equal(b.sent.length, action === "resume" ? 1 : 0);
+    }
+    const history = JSON.parse(a.stored.get(historyKey));
+    assert.deepEqual(history.slice(0, 3).map((item) => item.content), [first, "OK", followup], action);
+    assert.equal(history.length, 4);
+    assert.equal(history[3].role, "assistant");
+    assert.equal(a.stored.has(taskKey), false);
+    a.emit("pageshow", { persisted: true });
+    assert.deepEqual(Array.from(a.window.conversation(), (item) => item.content), history.map((item) => item.content));
+    a.fixture.offline = false;
+    await a.window.sendMessage("再练一道。");
+    assert.equal(JSON.parse(a.stored.get(historyKey)).length, 6);
+    b.emit("storage", { key: historyKey });
+    assert.equal(b.window.conversation().length, 6);
+    a.stored.delete(historyKey);
+    b.emit("storage", { key: historyKey });
+    assert.equal(b.window.conversation().length, 0, "a cleared chat must stay cleared in the other tab");
+  }
+
+  const local = page();
+  local.open();
+  const write = local.window.localStorage.setItem;
+  local.window.localStorage.setItem = (key, value) => {
+    if (key === historyKey) throw new Error("storage unavailable");
+    write(key, value);
+  };
+  await local.window.sendMessage(first);
+  local.emit("pageshow", { persisted: true });
+  await local.window.sendMessage(followup);
+  assert.equal(JSON.parse(local.sent.at(-1).options.body).history[0]?.content, first);
+  local.fixture.owner = "bob";
+  local.stored.set(historyKey, JSON.stringify([{ role: "user", content: "Other workspace" }]));
+  local.emit("storage", { key: historyKey });
+  assert.equal(local.window.conversation()[0].content, first, "do not load a different owner's chat before the switch");
+  local.emit("storage", { key: "hexin-active-workspace:v1" });
+  assert.deepEqual(Array.from(local.window.conversation(), (item) => item.content), ["Other workspace"]);
 }
 
 (async () => {
+  await checkTabRecovery();
   const { fixture, window, sent, ask, chat, status, stored } = page();
   fixture.provider = "local-qwen";
   await chat();
@@ -125,5 +199,5 @@ function page() {
     await assert.rejects(p.ask(), /TASK_OWNER_CHANGED/);
     assert.equal(p.sent.length, 0);
   }
-  console.log("Mobile tutor authorization and model status tests passed.");
+  console.log("Mobile tutor authorization, model status and cross-tab recovery tests passed.");
 })().catch((error) => { console.error(error); process.exitCode = 1; });
