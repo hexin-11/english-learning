@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="light dark">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
-  <link rel="stylesheet" href="css/style.css?v=20261227timbre">
+  <link rel="stylesheet" href="css/style.css?v=20261227inline">
   <link rel="stylesheet" href="css/cat-motion.css?v=20261206cat">
   <script src="data/lessons.js?v=20260722b" defer></script>
   <script src="js/course-privacy.js?v=20260722a" defer></script>
@@ -16,12 +16,13 @@
   <script src="js/account-workspace.js?v=20261206resumable" defer></script>
   <script src="js/storage.js?v=20260723dictionaryfavorites" defer></script>
   <script src="js/voice-recorder.js?v=20261226mic" defer></script>
-  <script src="js/custom-voices.js?v=20261227timbre" defer></script>
-  <script src="js/speech.js?v=20261227timbre" defer></script>
+  <script src="js/custom-voices.js?v=20261227inline" defer></script>
+  <script src="js/voice-picker.js?v=20261227inline" defer></script>
+  <script src="js/speech.js?v=20261227inline" defer></script>
   <script src="js/dictionary.js?v=20260723d" defer></script>
   <script src="js/images.js?v=20260723e" defer></script>
   <script src="js/importer.js?v=20260731visionfast" defer></script>
-  <script src="js/i18n.js?v=20261227timbre" defer></script>
+  <script src="js/i18n.js?v=20261227inline" defer></script>
   <script src="js/profile.js?v=20260722e" defer></script>
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20261217recall" defer></script>
@@ -142,10 +143,19 @@
       <div class="control-field voice-field">
         <label id="voice-label" for="voice-select">英语声音</label>
         <div class="voice-select-row">
-          <select id="voice-select">
-            <option>正在载入设备英语声音…</option>
-          </select>
-          <button class="voice-action" id="rename-custom-voice" type="button" data-i18n="speech.renameVoice" aria-haspopup="dialog" aria-controls="custom-voice-dialog" hidden>改名</button>
+          <div class="voice-picker" id="voice-picker">
+            <select id="voice-select">
+              <option>正在载入设备英语声音…</option>
+            </select>
+            <button type="button" id="voice-picker-trigger" aria-haspopup="listbox" aria-expanded="false"
+                    aria-controls="voice-picker-list" aria-labelledby="voice-label voice-current-name" hidden>
+              <span id="voice-current-name"></span>
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <div id="voice-picker-list" role="listbox" aria-labelledby="voice-label" hidden></div>
+          </div>
           <button class="voice-reload" id="reload-voices" type="button" data-i18n="speech.reload" data-i18n-aria="speech.reloadVoices" aria-label="重新载入设备英语声音">刷新</button>
         </div>
         <div class="voice-actions">

@@ -74,8 +74,10 @@ test("device, built-in and local voices stay distinct through import, reload and
       currentScript: { src: "https://example.invalid/js/custom-voices.js" },
       getElementById: get, createElement: () => element(), addEventListener() {}
     };
+    let customVoices;
     const window = {
       localStorage, indexedDB, crypto: { randomUUID: () => "sample" },
+      VoicePicker: { init({ custom }) { customVoices = custom; } },
       AudioContext: class { state = "running"; }, Worker: class {}, WebAssembly,
       addEventListener() {}, setTimeout: queueMicrotask, clearTimeout() {},
       speechSynthesis: { getVoices: () => voices, cancel() {} },
@@ -100,14 +102,14 @@ test("device, built-in and local voices stay distinct through import, reload and
       assert.deepEqual(get("voice-label").textContent.match(/\d+/g), ["3", "8", String(count)]);
     }
     function choose(value) { select.value = value; select.emit("change"); }
-    return { get, select, accents, choose, checkGroups, t: window.SiteI18n.t, speech: window.SpeechController };
+    return { get, select, accents, choose, customVoices, checkGroups, t: window.SiteI18n.t, speech: window.SpeechController };
   }
 
   const local = browser();
   const page = await openPage(local);
   page.checkGroups(0);
   page.choose("preset:alba");
-  assert.equal(page.get("rename-custom-voice").hidden, true);
+  assert.equal(await page.customVoices.rename("preset:alba", "Test"), "speech.voiceMissing");
   assert.ok(page.accents.every(input => input.disabled));
   page.speech.speak("New words");
   await flush();
@@ -131,7 +133,6 @@ test("device, built-in and local voices stay distinct through import, reload and
   assert.equal(created, 1, "save reuses the preview");
   page.checkGroups(1);
   assert.equal(page.select.value, "custom:sample");
-  assert.equal(get("rename-custom-voice").hidden, false);
   assert.equal(get("voice-model-hint").textContent, page.t("speech.localHint"));
   assert.equal(settings.voiceURI, "device0", "local IDs stay out of synced settings");
 
@@ -140,27 +141,27 @@ test("device, built-in and local voices stay distinct through import, reload and
   assert.deepEqual(played.pop(), ["custom", "Before storage is ready."]);
   assert.equal(restored.select.value, "custom:sample");
   restored.choose("preset:alba");
-  assert.equal(restored.get("rename-custom-voice").hidden, true);
+  assert.equal(await restored.customVoices.rename("custom:sample", "  "), "speech.voiceNameRequired");
+  assert.equal(await restored.customVoices.rename("custom:sample", "Alba"), "speech.voiceNameTaken");
+  const reference = local.records.get("custom:sample").reference;
+  assert.equal(await restored.customVoices.rename("custom:sample", "  晚间听力  "), "");
+  assert.equal(local.records.get("custom:sample").reference, reference);
+  assert.equal(restored.select.value, "preset:alba", "renaming a different row must not switch voices");
+  assert.equal(created, 1, "rename must not run synthesis");
+  assert.equal(local.records.get("custom:sample").name, "晚间听力");
+  assert.equal((await openPage(local)).select.children[0].children[0].textContent, "晚间听力");
   restored.choose("custom:sample");
-  assert.equal(restored.get("rename-custom-voice").hidden, false);
   restored.speech.speak("Read this lesson.");
   await flush();
   assert.deepEqual(played.pop(), ["custom", "Read this lesson."]);
   assert.equal(rates.at(-1), 0.8);
   assert.equal(restored.get("original-custom-voice").hidden, false);
-  restored.get("rename-custom-voice").emit("click");
-  const field = restored.get("custom-voice-name");
-  assert.equal(field.selectedText, "Sample");
-  field.value = "晚间听力";
-  field.emit("input");
-  await restored.get("custom-voice-form").emit("submit");
-  assert.equal(created, 1, "rename must preserve the original reference");
-  assert.equal(local.records.get("custom:sample").name, "晚间听力");
-  assert.equal((await openPage(local)).select.children[0].children[0].textContent, "晚间听力");
+  assert.equal(await restored.customVoices.rename("custom:sample", "早读"), "");
+  assert.equal(restored.select.value, "custom:sample");
+  assert.equal(restored.select.children[0].children[0].textContent, "早读");
   restored.choose("device1");
   assert.equal(restored.get("original-custom-voice").hidden, true);
   assert.ok(restored.accents.every(input => !input.disabled));
-  assert.equal(restored.get("rename-custom-voice").hidden, true);
   restored.get("reload-voices").emit("click");
   await flush();
   restored.checkGroups(1);

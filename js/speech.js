@@ -4,6 +4,7 @@
   const speechState = {
     voices: [],
     voiceSelect: null,
+    picker: null,
     voiceLabel: null,
     reloadButton: null,
     accentInputs: [],
@@ -177,6 +178,7 @@
     speechState.accentInputs.forEach((input) => { input.disabled = !window.speechSynthesis || Boolean(customSelected); });
     speechState.voiceSelect.disabled = !window.speechSynthesis && !customVoices.length;
     if (customSelected) speechState.voiceSelect.value = customSelected.id;
+    speechState.picker?.sync();
   }
 
   function loadVoices(options = {}) {
@@ -318,6 +320,7 @@
     });
     if (speechState.custom?.selected()) speechState.custom.select("");
     if (voice && speechState.voiceSelect) speechState.voiceSelect.value = voice.voiceURI;
+    speechState.picker?.sync();
     setStatus(normalizedAccent === "en-GB" ? "已切换为英式发音" : "已切换为美式发音");
   }
 
@@ -378,6 +381,9 @@
       getRate,
       onStatus: (key, variables) => setStatus(t(key, variables))
     });
+    speechState.picker = window.VoicePicker?.init({
+      select: speechState.voiceSelect, custom: speechState.custom, loadVoices, t
+    });
     renderVoiceOptions();
     document.getElementById?.("preview-voice")?.addEventListener("click", () => {
       speak("Good morning! Let's practice English together.");
@@ -413,7 +419,10 @@
 
     speechState.voiceSelect.addEventListener("pointerdown", () => loadVoices());
     speechState.voiceSelect.addEventListener("focus", () => loadVoices());
-    speechState.voiceSelect.addEventListener("change", handleVoiceSelection);
+    speechState.voiceSelect.addEventListener("change", () => {
+      handleVoiceSelection();
+      speechState.picker?.sync();
+    });
 
     if (speechState.reloadButton) {
       speechState.reloadButton.addEventListener("click", () => {

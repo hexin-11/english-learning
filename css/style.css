@@ -658,19 +658,175 @@ html[data-theme="dark"] .theme-icon-moon {
   width: 100%;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-auto-flow: column;
   gap: 6px;
 }
 
-#rename-custom-voice {
-  font-weight: 650;
-  background: var(--surface-soft);
+.voice-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.voice-select-row select,
+#voice-picker-trigger,
+#voice-inline-name {
+  width: 100%;
+  min-width: 0;
+}
+
+#voice-picker-trigger,
+#voice-inline-name {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--ink);
+  text-align: left;
+}
+
+#voice-picker-trigger,
+#voice-picker-list [role="option"] {
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#voice-current-name,
+#voice-picker-list [role="option"] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#voice-picker-trigger svg {
+  flex: none;
+}
+
+#voice-picker-trigger[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+#voice-picker-trigger:is(:hover, [aria-expanded="true"]) {
   border-color: var(--line-strong);
 }
 
-.voice-select-row select {
-  width: 100%;
-  min-width: 0;
+#voice-picker-trigger:focus-visible,
+#voice-inline-name:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+#voice-picker-list {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 5px) 0 auto;
+  max-height: min(465px, 55vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--popover-shadow);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+#voice-picker-list.opens-above {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+
+.voice-picker-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+  padding: 7px 9px 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.voice-picker-heading span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+#voice-picker-list [role="group"] + [role="group"] {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+}
+
+#voice-picker-list [role="option"] {
+  position: relative;
+  padding: 8px 30px 8px 16px;
+  border-radius: 6px;
+}
+
+#voice-picker-list [role="option"]:is(:hover, :focus-visible) {
+  background: var(--surface-hover);
+}
+
+#voice-picker-list [aria-selected="true"] {
+  background: var(--surface-soft);
+  font-weight: 600;
+}
+
+#voice-picker-list [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  right: 14px;
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+
+#voice-picker-list [aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+}
+
+#voice-picker-list .voice-inline-editor {
+  padding: 3px;
+}
+
+#voice-inline-name {
+  font-size: 16px;
+}
+
+.voice-inline-editor small:not(:empty) {
+  display: block;
+  margin: 5px 2px 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  #voice-picker-list [role="option"] {
+    padding-block: 12px;
+  }
+
+  #voice-inline-name, #voice-picker-trigger {
+    min-height: 42px;
+    font-size: 14px;
+  }
+
+  #voice-inline-name {
+    font-size: 16px;
+  }
 }
 
 .voice-reload,
