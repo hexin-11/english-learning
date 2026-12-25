@@ -172,8 +172,9 @@
     if (speechState.voiceLabel) speechState.voiceLabel.textContent = voiceCounts();
     const hint = document.getElementById?.("voice-model-hint");
     if (hint) {
-      hint.hidden = !customSelected;
-      hint.textContent = !customSelected ? "" : t(customSelected.reference?.preset ? "speech.presetHint" : "speech.localHint");
+      const preset = customSelected?.reference?.preset;
+      hint.hidden = !customSelected || (!preset && speechState.custom?.desktopEnabled?.());
+      hint.textContent = hint.hidden ? "" : t(preset ? "speech.presetHint" : "speech.localHint");
     }
     speechState.accentInputs.forEach((input) => { input.disabled = !window.speechSynthesis || Boolean(customSelected); });
     speechState.voiceSelect.disabled = !window.speechSynthesis && !customVoices.length;

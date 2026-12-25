@@ -885,6 +885,27 @@ html[data-theme="dark"] .theme-icon-moon {
   line-height: 1.45;
 }
 
+.voice-desktop {
+  display: grid;
+  gap: 2px;
+}
+
+.voice-desktop .voice-consent {
+  width: fit-content;
+  min-height: 32px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.voice-desktop .voice-consent input {
+  margin: 0;
+}
+
+#custom-voice-transcript-text {
+  overflow-wrap: anywhere;
+}
+
 #add-custom-voice {
   background: var(--ink);
   color: var(--surface);

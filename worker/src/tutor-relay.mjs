@@ -1,4 +1,7 @@
 import config from "../../js/config.js";
+import {
+  VOICE_TIMEOUT, VOICE_REQUEST_BYTES, VOICE_REPLY_BYTES, validVoiceRequest, validVoiceResult
+} from "./voice-protocol.mjs";
 
 const READ = new Set(["get_learning_overview", "list_lessons", "get_lesson_detail",
   "search_course", "lookup_dictionary_word", "get_review_material"]);
@@ -29,12 +32,14 @@ export class TutorRelay {
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     if (request.method !== "POST") return unavailable();
-    const { task, body, timeout } = await request.json();
+    const { kind, task, body, timeout } = await request.json();
     const socket = this.ctx.getWebSockets().find((ws) => ws.readyState === 1);
     if (!socket || this.waiting) return unavailable();
+    const voice = kind === "voice";
+    if (voice && (!validVoiceRequest(body, true) || timeout !== VOICE_TIMEOUT)) return unavailable();
     const id = crypto.randomUUID();
-    const payload = JSON.stringify({ id, task, body, timeout });
-    if (new TextEncoder().encode(payload).length > 512 * 1024) return unavailable();
+    const payload = JSON.stringify(voice ? { id, kind, body, timeout } : { id, task, body, timeout });
+    if (new TextEncoder().encode(payload).length > (voice ? VOICE_REQUEST_BYTES : 512 * 1024)) return unavailable();
     return new Promise((resolve) => {
       const finish = (result) => {
         if (this.waiting?.id !== id) return;
@@ -42,15 +47,15 @@ export class TutorRelay {
         this.waiting = null;
         resolve(result ? Response.json(result) : unavailable());
       };
-      const timer = setTimeout(() => finish(null), timeout + 1000);
-      this.waiting = { socket, id, finish };
+      const timer = setTimeout(() => finish(null), voice ? VOICE_TIMEOUT : timeout + 1000);
+      this.waiting = { socket, id, finish, replyLimit: voice ? VOICE_REPLY_BYTES : 65536 };
       try { socket.send(payload); } catch { finish(null); }
     });
   }
 
   webSocketMessage(socket, message) {
     const pending = this.waiting;
-    if (!pending || pending.socket !== socket || typeof message !== "string" || message.length > 65536) return;
+    if (!pending || pending.socket !== socket || typeof message !== "string" || message.length > pending.replyLimit) return;
     let reply;
     try { reply = JSON.parse(message); } catch { return; }
     if (reply?.id === pending.id) pending.finish(reply.result);
@@ -89,7 +94,8 @@ async function isOwner(request, env) {
   try {
     const response = await fetch(config.supabaseUrl + "/auth/v1/user", {
       headers: { apikey: config.supabasePublishableKey, Authorization: token },
-      signal: controller.signal, redirect: "error", cache: "no-store"
+      // Workers requires manual redirect handling to avoid forwarding credentials.
+      signal: controller.signal, redirect: "manual", cache: "no-store"
     });
     if (!response.ok) return false;
     const user = await response.json();
@@ -134,6 +140,51 @@ export async function mobileTutor(request, env, task, context, budget) {
   }
 }
 
+function voiceJson(value, status, cors) {
+  return Response.json(value, { status, headers: { ...cors, "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff" } });
+}
+
+async function voiceResponse(env, body, cors) {
+  try {
+    const response = await relay(env).fetch("https://tutor.internal/voice", {
+      method: "POST", body: JSON.stringify({ kind: "voice", body, timeout: VOICE_TIMEOUT })
+    });
+    const result = response.ok && await response.json();
+    if (validVoiceResult(body.action, result)) return voiceJson(result, result.error ? 404 : 200, cors);
+  } catch { /* Do not expose model details, prompts or audio. */ }
+  return voiceJson({ error: "VOICE_UNAVAILABLE" }, 503, cors);
+}
+
+export async function mobileVoice(request, env, cors) {
+  const fail = (status, error) => voiceJson({ error }, status, cors);
+  if (request.method !== "POST") return fail(405, "METHOD_NOT_ALLOWED");
+  if (!env.TUTOR_RELAY || !env.TUTOR_RELAY_SECRET) return fail(503, "VOICE_UNAVAILABLE");
+  if (request.headers.get("Origin") === "null" || !await isOwner(request, env)) return fail(403, "FORBIDDEN");
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return fail(415, "INVALID_CONTENT_TYPE");
+  }
+  if (Number(request.headers.get("Content-Length")) > VOICE_REQUEST_BYTES) return fail(413, "BODY_TOO_LARGE");
+  let body;
+  try {
+    // Content-Length may be omitted on streamed requests. Bound the actual
+    // bytes before parsing, and never send the login token to the desktop.
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let text = "";
+    let bytes = 0;
+    for await (const chunk of request.body) {
+      bytes += chunk.byteLength;
+      if (bytes > VOICE_REQUEST_BYTES) return fail(413, "BODY_TOO_LARGE");
+      text += decoder.decode(chunk, { stream: true });
+    }
+    body = JSON.parse(text + decoder.decode());
+  } catch {
+    return fail(400, "INVALID_JSON");
+  }
+  if (!validVoiceRequest(body)) return fail(400, "INVALID_VOICE_REQUEST");
+  return voiceResponse(env, body, cors);
+}
+
 export async function bridgeRequest(request, env, path) {
   if (!await bridgeAuthorized(request, env)) return new Response(null, { status: 403 });
   if (path === "/api/tutor/connect" && request.method === "GET"
@@ -141,6 +192,9 @@ export async function bridgeRequest(request, env, path) {
     return relay(env).fetch("https://tutor.internal/connect", { headers: { Upgrade: "websocket" } });
   }
   // Fixed synthetic probe. No login token, arbitrary prompt or real course data.
+  if (path === "/api/tutor/voice-check" && request.method === "POST") {
+    return voiceResponse(env, { action: "check" });
+  }
   if (path === "/api/tutor/check" && request.method === "POST") {
     const result = await infer(env, "请列出我有哪些课程", {
       history: [], trace: [], context: {}, earlierSteps: "", finalOnly: false

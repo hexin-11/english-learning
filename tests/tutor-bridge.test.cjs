@@ -105,7 +105,7 @@ async function test() {
       return result;
     }
   };
-  const options = { Socket: FakeSocket, service, timers };
+  const options = { Socket: FakeSocket, service, timers, voiceService: null };
   const key = "b".repeat(64);
   for (const config of [key, "TUTOR_RELAY_SECRET=x", "TUTOR_RELAY_SECRET=" + key + "\nEXTRA=value"]) {
     await assert.rejects(startBridge(config, options), /INVALID_BRIDGE_KEY/);
@@ -194,5 +194,91 @@ async function test() {
   assert.equal(sockets[2].readyState, 3);
   assert.equal(timers.pending, null);
   console.log("Tutor bridge simulated connection tests passed.");
+  await testVoice(key);
+}
+
+async function testVoice(key) {
+  const events = [];
+  const voiceId = "ab".repeat(32);
+  const provider = "local-qwen-voice";
+  const check = { action: "check" };
+  const prepare = { action: "prepare", audio: Buffer.alloc(480000, 12).toString("base64") };
+  const speak = { action: "speak", voiceId, text: "Where is the station?" };
+  const message = (body) => ({ id: randomUUID(), kind: "voice", body, timeout: 90000 });
+  const unavailable = (id) => ({ id, error: "UNAVAILABLE" });
+  let answer = { provider, action: "check", ready: true };
+  let release;
+  const service = {
+    async run() {
+      events.push("chat");
+      return { model: tutorProfile({}).model, toolCalls: [], reply: "Welcome!" };
+    },
+    stop() {
+      events.push("stop-chat");
+      return new Promise((resolve) => { release = resolve; });
+    }
+  };
+  const voiceService = {
+    async run(body, timeout) {
+      events.push({ body, timeout });
+      if (answer instanceof Error) throw answer;
+      return { id: "internal", ...answer };
+    },
+    stop() { events.push("stop-voice"); }
+  };
+  const stop = await startBridge("TUTOR_RELAY_SECRET=" + key, { Socket: FakeSocket, service, timers, voiceService });
+  const socket = sockets.at(-1);
+  socket.open();
+  assert.ok(socket.options.maxPayload > prepare.audio.length);
+  const receive = async (request) => {
+    socket.receive(request);
+    await flush();
+    return JSON.parse(socket.sent.pop());
+  };
+  for (const request of [
+    { ...message(speak), task }, { ...message(speak), timeout: 90001 }, { ...message(speak), timeout: 0 },
+    { ...query(), kind: "unknown" }, message({ action: "execute" }), message({ ...check, args: [] }),
+    message({ ...speak, voiceId: "../model" }), message({ ...speak, command: "other" }),
+    message({ ...speak, text: "abc\n" }), message({ ...prepare, audio: "data:audio/mp3,BA==" })
+  ]) assert.deepEqual(await receive(request), unavailable(request.id));
+  const oversized = query();
+  oversized.body.earlierSteps = "A".repeat(512 * 1024);
+  socket.receive(oversized);
+  await flush();
+  assert.equal(socket.sent.length, 0);
+  assert.deepEqual(events, []);
+  assert.equal((await receive(query())).result.provider, "local-qwen");
+
+  const probe = message(check);
+  socket.receive(probe);
+  assert.deepEqual(events, ["chat", "stop-chat"]);
+  const busy = query();
+  assert.deepEqual(await receive(busy), unavailable(busy.id));
+  release();
+  await flush();
+  assert.deepEqual(JSON.parse(socket.sent.pop()), { id: probe.id, result: answer });
+  assert.deepEqual(events.pop(), { body: check, timeout: 90000 });
+  answer = { provider, action: "prepare", voiceId, transcript: "Test recording." };
+  const reference = message(prepare);
+  assert.deepEqual(await receive(reference), { id: reference.id, result: answer });
+  assert.deepEqual(events.pop(), { body: prepare, timeout: 90000 });
+  answer = { provider, action: "speak", audio: Buffer.alloc(1440000).toString("base64") };
+  const utterance = message(speak);
+  assert.deepEqual(await receive(utterance), { id: utterance.id, result: answer });
+  assert.deepEqual(events.pop(), { body: speak, timeout: 90000 });
+  assert.deepEqual(events, ["chat", "stop-chat"]);
+  answer = new Error("VOICE_NOT_FOUND");
+  assert.deepEqual(await receive(utterance), { id: utterance.id, result: { error: "VOICE_NOT_FOUND" } });
+  for (answer of [new Error("internal service details"), { provider, action: "speak", audio: "AAA=", file: "bad" },
+    { provider, action: "check", ready: true }, { provider, action: "speak", audio: "invalid" }]) {
+    assert.deepEqual(await receive(utterance), unavailable(utterance.id));
+  }
+  assert.equal((await receive(query())).result.provider, "local-qwen");
+  assert.deepEqual(events.slice(-2), ["stop-voice", "chat"]);
+  stop();
+  assert.equal(events.at(-1), "stop-chat");
+  release();
+  assert.equal(timers.pending, null);
+  console.log("Voice bridge protocol, process switching and filtered error tests passed.");
 }
 test().catch((error) => { console.error(error); process.exitCode = 1; });

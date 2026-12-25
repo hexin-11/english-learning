@@ -2,7 +2,7 @@ import { AGENT_PROMPT } from "./prompt.mjs";
 import { configuredChatVendors, requestVendorChat } from "./chat-vendors.mjs";
 import { searchPublicWeb } from "./web-search.mjs";
 import { createEmbeddings } from "./embeddings.mjs";
-import { bridgeRequest, mobileTutor } from "./tutor-relay.mjs";
+import { bridgeRequest, mobileTutor, mobileVoice } from "./tutor-relay.mjs";
 export { TutorRelay } from "./tutor-relay.mjs";
 import XiaoHeContext from "../../js/agent-context.js";
 import XiaoHeToolContext from "../../js/agent-tool-context.js";
@@ -1191,6 +1191,10 @@ export async function handleRequest(request, env) {
 
   const url = new URL(request.url);
   if (url.pathname.startsWith("/api/tutor/")) return bridgeRequest(request, env, url.pathname);
+  if (url.pathname === "/api/voice") {
+    if (!rateAllowed("voice:" + clientIp(request), 300)) return json({ error: "RATE_LIMITED" }, 429, cors);
+    return mobileVoice(request, env, cors);
+  }
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
   const providers = chatProviders(env);
   const providerIds = providers.map((provider) => provider.id);

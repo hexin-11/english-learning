@@ -115,7 +115,7 @@ npm start
 
 打开 [英语学习网站](https://hexin-11.github.io/english-learning/)，用本人的私课账号登录。Worker 向 Supabase 验证登录身份和已验证的账号邮箱。符合条件的文字请求会通过加密连接交给本人电脑。聊天头部显示「微调版」表示这次答复来自本机 Qwen。没有私课权限、电脑休眠或断线、推理失败时，网页会使用原来的云端服务。图片和写操作继续走原来的处理流程。
 
-连接由电脑主动发起，无需开放电脑的公网端口。Worker 不向电脑发送登录令牌，中转服务不把对话写入数据库。电脑只接受限定的文字推理请求，读取课程的工具由网页执行。不要把连接密钥放进网页代码或仓库。
+连接由电脑主动发起，无需开放电脑的公网端口。Worker 不向电脑发送登录令牌，中转服务不把对话写入数据库。电脑只接受限定的文字推理请求和可选的语音任务，读取课程的工具由网页执行。不要把连接密钥放进网页代码或仓库。
 
 首次配置时，在项目根目录执行下列 PowerShell 命令。密钥文件保存在当前系统用户的个人目录。部署时只需要传入这一份密钥，已有 Worker 的其他密钥保留。
 
@@ -307,9 +307,33 @@ Publishable key 是给网页客户端使用的公开低权限密钥，安全性�
 
 浏览器从录音中选取连续、有效声音较多的片段，适当调高偏低的音量。末尾的处理参照 [Pocket TTS 的参考录音处理方法](https://github.com/kyutai-labs/pocket-tts/blob/main/pocket_tts/data/audio_utils.py)，保留很短的停顿。旧录音在使用时重新处理，原有记录不被覆盖。内置和自定义声音的试听和朗读都使用当前语速，并通过 WSOLA 保留音高。
 
-声音合成在设备上进行。导入音色首次下载约 170 MB，和内置声音共用大部分文件。参考音频片段按账号保存在当前浏览器的 IndexedDB 中，不随学习记录上传。在其他设备或其他浏览器使用时需要重新导入。选中后可改名。音色相似程度因录音和模型而异。
+默认由浏览器在本机合成。导入音色首次下载约 170 MB，和内置声音共用大部分文件。参考音频片段按账号保存在当前浏览器的 IndexedDB 中，不随学习记录上传。在其他设备或其他浏览器使用时需要重新导入或录音。音色相似程度因录音和模型而异。
 
 使用 [Kyutai Pocket TTS](https://huggingface.co/kyutai/pocket-tts) 和 [vlapky 的 ONNX 版本](https://huggingface.co/vlapky/pocket-tts-onnx)，模型按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 提供。项目内的 [pocket-tts-js](vendor/pocket-tts-js/LICENSE) 调整了加载、重试和音色缓存逻辑。
+
+#### 在电脑上生成自定义声音
+
+用私课账号登录后，可以在「英语声音」下勾选「电脑高保真」。这个选项默认关闭，按账号保存在当前浏览器。开启后，首次使用新旧自定义音色时，网页把选取的 3 至 10 秒参考片段经 Cloudflare 转发到本人的电脑。[Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) 识别原话，[Qwen3-TTS 1.7B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) 结合文字、音频编码和说话人特征生成英文朗读。建议用自然语速录一句完整的英文，先试听并核对转写。
+
+后续朗读通常只传音色标识和英文文本。「听原声」始终在浏览器中播放。电脑离线、忙碌、推理超时或文本超出支持范围时，网页提示并尝试使用浏览器的 Pocket TTS。电脑每次处理最多 280 个字符的英文，生成最长 30 秒的音频。模型空闲 5 分钟会释放显存，切换教学和语音时也会释放上一个模型。
+
+电脑不另存原始波形。转写、音频编码和说话人特征保存在个人目录的 `.xiaohe/voice-prompts`，最多保留最近创建的 64 份，包括只试听过的音色。这些数据可以复现声音，请像录音一样保管。关闭选项会停止后续发送，已有缓存仍会保留。可在服务停止时清空该目录，下次启用后会按需重新提取。
+
+安装时使用 Windows、Python 3.11、uv 和支持 CUDA 12.4 的 NVIDIA 显卡。语音环境与教学模型相互独立。两个 Qwen 包声明的 Transformers 补丁版本不同，以下命令单独安装推理依赖，再用同一个已测试的 4.57.6 版本运行。模型权重约 6.42 GB。下载脚本会核对三个权重文件的 SHA-256。
+
+```powershell
+$voice = "$HOME\.xiaohe\voice-env"
+$py = "$voice\Scripts\python.exe"
+uv venv --python 3.11 $voice
+uv pip install --python $py --index https://download.pytorch.org/whl/cu124 torch==2.6.0+cu124 torchaudio==2.6.0+cu124
+uv pip install --python $py -r server/voice-requirements.txt
+uv pip install --python $py --no-deps qwen-asr==0.0.6 qwen-tts==0.1.1
+& $py -B server/download_voice.py
+& $py -B tests/qwen_voice_test.py
+npm run test:voice-relay -- --real
+```
+
+按照上文配置并启动一个 `npm run tutor:bridge:r7` 进程。另开终端执行 `node server/tutor-bridge.js --voice-check`，检查线上中转、依赖、模型文件和显卡。该检查不读取录音。运行 `npm run test:voice-relay -- --real 录音.pcm` 可在本机通过模拟登录和真实语音模型测试生成，输入须为 24 kHz 单声道 PCM16LE 原始数据。使用测试录音时也会生成电脑音色缓存。
 
 课程内容、学习进度和中英文课程搜索都可在本机完成。查询课程外的英文单词时需要联网，输入内容会发送至 [Free Dictionary API](https://dictionaryapi.dev/) 获取音标和英文释义，并发送至 [MyMemory](https://mymemory.translated.net/doc/spec.php) 获取中文直译。单词卡图片通过 [Openverse](https://openverse.org/) 检索，结合课程词义、图片标题和标签进行相关度筛选，并显示作者、许可和来源链接；具体词优先使用直接匹配的实物照片，抽象词使用经过限定的生活情景图，低置信度结果则改用包含中文词义的黑白概念卡，不会强行展示错误图片。候选图片、人工选择和相邻卡片预加载都会保存在当前浏览器中，以减少重复请求和等待。以上服务均无需在项目中配置 API key。
 

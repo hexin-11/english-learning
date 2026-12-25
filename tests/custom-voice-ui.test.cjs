@@ -33,12 +33,17 @@ function browser() {
   const records = new Map();
   const store = {
     index: () => ({ getAll: owner => ({ result: [...records.values()].filter(v => v.owner === owner) }) }),
+    get(id) {
+      const request = { result: records.get(id) };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
     put(voice) { records.set(voice.id, voice); return { result: voice.id }; }
   };
   const database = {
     transaction() {
       const tx = { objectStore: () => store };
-      queueMicrotask(() => tx.oncomplete());
+      queueMicrotask(() => queueMicrotask(() => tx.oncomplete()));
       return tx;
     }
   };
@@ -169,7 +174,7 @@ test("device, built-in and local voices stay distinct through import, reload and
   assert.equal((await openPage(local)).select.value, "device1");
 });
 
-async function recordingPage() {
+async function recordingPage(overrides = {}) {
   const nodes = {};
   const get = id => nodes[id] ||= element();
   const clips = new Map();
@@ -208,14 +213,75 @@ async function recordingPage() {
         sessions.push(session);
         return session;
       }
-    }
+    },
+    ...overrides
   };
-  const context = vm.createContext({ window, document, mockEngine, URL: window.URL });
+  const context = vm.createContext({ window, document, mockEngine, URL: window.URL, AbortController });
   for (const source of [read("i18n.js"), custom]) vm.runInContext(source, context);
   const voices = window.CustomVoices.init({ onChange() {}, onStatus() {} });
   await flush();
-  return { document, get, voices, sessions, clips, extracted, played, records: window.records, t: window.SiteI18n.t };
+  return { document, get, voices, sessions, clips, extracted, played, mockEngine, records: window.records, t: window.SiteI18n.t };
 }
+
+test("only an authenticated owner can opt in and an already open recording stays in the browser", async () => {
+  const listeners = {};
+  const local = browser();
+  const state = { signedIn: true, ownsPrivateLessons: false, userId: "one", roleStatus: "ready" };
+  const refresh = () => listeners["hexin:auth-changed"]();
+  const user = {
+    ...local,
+    addEventListener(key, listener) { listeners[key] = listener; },
+    AccountWorkspace: { currentOwner: () => state.userId },
+    CloudAuth: { getState: () => state, postTutorVoice() {} }
+  };
+  const { get, t, voices, mockEngine } = await recordingPage(user);
+  const area = get("voice-desktop"), toggle = get("voice-desktop-toggle");
+  assert.equal(area.hidden, true);
+  state.ownsPrivateLessons = true;
+  state.roleStatus = "checking";
+  await refresh();
+  assert.equal(area.hidden, true);
+  state.roleStatus = "ready";
+  await refresh();
+  assert.equal(area.hidden, false);
+  assert.equal(toggle.checked, false);
+  get("add-custom-voice").emit("click");
+  const file = get("custom-voice-file");
+  file.files = [{ name: "Personal.wav" }];
+  file.emit("change");
+  get("custom-voice-consent").checked = true;
+  local.localStorage.setItem("hexin-custom-voice-desktop:one", "1");
+  await listeners.storage();
+  assert.equal(voices.desktopEnabled(), true);
+  assert.equal(get("custom-voice-audio-hint").textContent, t("speech.audioHint"));
+  const jobs = [];
+  mockEngine.createVoice = (_, { desktop }) => { jobs.push(desktop); return {}; };
+  await get("custom-voice-form").emit("submit");
+  assert.deepEqual(jobs, [undefined]);
+  const previous = voices.selected();
+  mockEngine.speakVoice = (_, text, { desktop }) => { jobs.push(desktop); };
+  await voices.speak(previous, "Hello.", 1);
+  assert.equal(jobs.at(-1).signal.aborted, false);
+  state.userId = "two";
+  await refresh();
+  assert.equal(toggle.checked, false);
+  assert.equal(jobs.at(-1).signal.aborted, true);
+  await voices.speak(previous, "Hello.", 1);
+  assert.equal(jobs.length, 2, "never play another account's voice");
+  state.userId = "one";
+  await refresh();
+  assert.equal(toggle.checked, true);
+  get("add-custom-voice").emit("click");
+  assert.equal(get("custom-voice-audio-hint").textContent, t("speech.qwenAudioHint"));
+  get("custom-voice-dialog").close();
+  toggle.checked = false;
+  toggle.emit("change");
+  await refresh();
+  assert.equal(voices.desktopEnabled(), false);
+  state.signedIn = false;
+  await refresh();
+  assert.equal(area.hidden, true);
+});
 
 test("record, hear the original, preview a new sentence, retake and save only the chosen voice", async () => {
   const { get, voices, sessions, clips, extracted, played, records, t } = await recordingPage();

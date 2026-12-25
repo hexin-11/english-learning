@@ -54,9 +54,10 @@ const env = {
 globalThis.fetch = async (url, options) => {
   assert.equal(url, config.supabaseUrl + "/auth/v1/user");
   assert.equal(options.headers.Authorization, token);
-  assert.equal(options.redirect, "error");
+  assert.equal(options.redirect, "manual");
   authChecks++;
   if (identity === null) throw new Error("offline");
+  if (identity === "redirect") return Response.redirect("https://example.org/untrusted", 302);
   return Response.json(identity);
 };
 const call = (data = {}, authorization = token) => worker.fetch(new Request(baseUrl + "api/chat/stream", {
@@ -110,3 +111,112 @@ assert.equal((await waiting).reply, "cloud");
 assert.equal(relay.waiting, null);
 assert.equal(fallback, 12);
 console.log("Authenticated tutor routing, connection isolation, read-only and failover tests passed.");
+
+const voiceId = "ab".repeat(32);
+const provider = "local-qwen-voice";
+const prepare = { action: "prepare", audio: Buffer.alloc(480000, 27).toString("base64") };
+const speak = { action: "speak", voiceId, text: "It’s a beautiful day!" };
+const prepared = { provider, action: "prepare", voiceId, transcript: "Here is my reference." };
+const spoken = { provider, action: "speak", audio: Buffer.alloc(1440000).toString("base64") };
+const ready = { provider, action: "check", ready: true };
+const voice = (body, headers = {}) => worker.fetch(new Request(baseUrl + "api/voice", {
+  method: "POST", headers: { Origin: origin, Authorization: token, "Content-Type": "application/json", ...headers },
+  body: typeof body === "string" ? body : JSON.stringify(body)
+}), env);
+const voiceCheck = (authorization) => worker.fetch(new Request(baseUrl + "api/tutor/voice-check", {
+  method: "POST", headers: { Authorization: authorization }, body: JSON.stringify(speak)
+}), env);
+const beforeVoice = sent;
+const voicePreflight = await worker.fetch(new Request(baseUrl + "api/voice", {
+  method: "OPTIONS", headers: { Origin: origin }
+}), env);
+assert.equal(voicePreflight.status, 204);
+assert.equal(voicePreflight.headers.get("Access-Control-Allow-Origin"), origin);
+assert.match(voicePreflight.headers.get("Access-Control-Allow-Headers"), /Authorization/);
+assert.equal((await worker.fetch(new Request(baseUrl + "api/voice"), env)).status, 405);
+assert.equal((await voiceCheck(token)).status, 403);
+assert.equal((await voiceCheck("Bearer wrong")).status, 403);
+assert.equal((await voice(speak, { Origin: "https://example.net" })).status, 403);
+assert.equal((await voice(speak, { Origin: "null" })).status, 403);
+assert.equal((await voice(speak, { Authorization: "Bearer " + key })).status, 403);
+for (identity of [{ ...session, is_anonymous: true }, { ...session, email: "other@example.org" }, "redirect", null]) {
+  assert.equal((await voice(speak)).status, 403);
+}
+identity = session;
+assert.equal((await voice(prepare, { "Content-Type": "text/plain" })).status, 415);
+assert.equal((await voice(speak, { "Content-Length": "650000" })).status, 413);
+assert.equal((await voice(" ".repeat(650000))).status, 413);
+for (const body of [
+  "{bad", null, { action: "check" }, { ...speak, args: [] }, { ...prepare, path: "voice.wav" },
+  { ...speak, voiceId: voiceId.toUpperCase() }, { ...speak, voiceId: "../test" },
+  ...["", "词典", "hello\nworld", "abc\0", "<script>x</script>", "X".repeat(281)].map((text) => ({ ...speak, text })),
+  ...[143998, 144001, 480002].map((bytes) => ({ ...prepare, audio: Buffer.alloc(bytes).toString("base64") })),
+  { ...prepare, audio: prepare.audio.slice(0, -1) + "!" },
+  { ...prepare, audio: prepare.audio.slice(0, -3) + "B==" }
+]) assert.equal((await voice(body)).status, 400);
+assert.equal(sent, beforeVoice);
+
+let envelope;
+let desktopReply = ready;
+ws.send = function(message) {
+  sent++;
+  envelope = JSON.parse(message);
+  if (desktopReply) relay.webSocketMessage(this, JSON.stringify({ id: envelope.id, result: desktopReply }));
+};
+const probe = await voiceCheck("Bearer " + key);
+assert.deepEqual(await probe.json(), ready);
+assert.deepEqual(envelope, { id: envelope.id, kind: "voice", timeout: 90000, body: { action: "check" } });
+assert.equal(probe.headers.get("Cache-Control"), "no-store");
+desktopReply = prepared;
+for (const audio of [prepare.audio, Buffer.alloc(144000).toString("base64"), Buffer.alloc(144002).toString("base64")]) {
+  const body = { action: "prepare", audio };
+  const response = await voice(body);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
+  assert.deepEqual(await response.json(), prepared);
+  assert.deepEqual(envelope, { id: envelope.id, kind: "voice", timeout: 90000, body });
+}
+desktopReply = spoken;
+assert.deepEqual(await (await voice(speak)).json(), spoken);
+assert.deepEqual(envelope.body, speak);
+desktopReply = { error: "VOICE_NOT_FOUND" };
+const missing = await voice(speak);
+assert.equal(missing.status, 404);
+assert.deepEqual(await missing.json(), desktopReply);
+assert.equal((await voice(prepare)).status, 503);
+for (desktopReply of [{ ...prepared, transcript: "X".repeat(601) }, { ...prepared, path: "temp" }, spoken]) {
+  assert.equal((await voice(prepare)).status, 503);
+}
+for (desktopReply of [prepared, { ...spoken, audio: "bad" }, { error: "private model message" }]) {
+  const failed = await voice(speak);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(await failed.json(), { error: "VOICE_UNAVAILABLE" });
+}
+connected = false;
+assert.equal((await voice(speak)).status, 503);
+assert.equal((await voiceCheck("Bearer " + key)).status, 503);
+connected = true;
+desktopReply = null;
+const processing = voice(speak);
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal((await voice(speak)).status, 503);
+assert.equal((await call()).reply, "cloud");
+relay.disconnect(ws);
+assert.equal((await processing).status, 503);
+assert.equal(relay.waiting, null);
+const realTimer = globalThis.setTimeout;
+try {
+  let observedTimeout;
+  globalThis.setTimeout = (fn, delay, ...args) => {
+    if (delay < 10000) return realTimer(fn, delay, ...args);
+    observedTimeout = delay;
+    return realTimer(fn, 0, ...args);
+  };
+  assert.equal((await voice(speak)).status, 503);
+  assert.equal(observedTimeout, 90000);
+  assert.equal(relay.waiting, null);
+} finally {
+  globalThis.setTimeout = realTimer;
+}
+assert.equal(fallback, 13, "no voice or reference data should be sent to chat providers");
+console.log("Voice relay authorization, strict sizes, response filtering, concurrency and disconnect tests passed.");

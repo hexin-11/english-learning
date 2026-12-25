@@ -46,7 +46,7 @@ function hasTutorAdapters(profile, exists = fs.existsSync) {
 
 // One process per service, loaded on demand. No shell interpolation, inherited API
 // credentials or user-visible model logs. Idle sessions release CPU/GPU memory.
-function pythonService(args, { startupTimeout = 0 } = {}) {
+function pythonService(args, { startupTimeout = 0, pythonPath, idleTimeout = 180000 } = {}) {
   let child;
   let idle;
   let ready = false;
@@ -54,18 +54,23 @@ function pythonService(args, { startupTimeout = 0 } = {}) {
   const pending = new Map();
   function stop() {
     clearTimeout(idle);
-    if (child) child.kill();
+    const current = child;
     child = null;
+    // A bridge switching GPU models can wait until the previous process exits.
+    const exited = current?.pid && current.exitCode === null && current.signalCode === null
+      ? new Promise((resolve) => current.once("exit", resolve)) : undefined;
+    if (current) current.kill();
     for (const item of pending.values()) {
       clearTimeout(item.timer);
       clearTimeout(item.deadline);
       item.reject(new Error("LOCAL_MODEL_UNAVAILABLE"));
     }
     pending.clear();
+    return exited;
   }
   function start() {
     const conda = path.join(os.homedir(), "miniconda3", "envs", "u", "python.exe");
-    const python = process.env.XIAOHE_PYTHON || (fs.existsSync(conda) ? conda : "python");
+    const python = pythonPath || process.env.XIAOHE_PYTHON || (fs.existsSync(conda) ? conda : "python");
     const env = { PYTHONUTF8: "1", HF_HUB_OFFLINE: "1", HF_HUB_DISABLE_TELEMETRY: "1" };
     for (const key of ["PATH", "SystemRoot", "USERPROFILE", "HOME", "TEMP", "TMP", "HF_HOME", "CUDA_PATH"]) {
       if (process.env[key]) env[key] = process.env[key];
@@ -82,14 +87,14 @@ function pythonService(args, { startupTimeout = 0 } = {}) {
       if (current !== child) return;
       let output;
       try { output = JSON.parse(line); } catch { return; }
-      const item = pending.get(output.id);
+      const item = pending.get(output?.id);
       if (!item) return;
       ready = true;
       clearTimeout(item.timer);
       clearTimeout(item.deadline);
       pending.delete(output.id);
-      if (!pending.size) idle = setTimeout(stop, 180000).unref();
-      if (output.error) item.reject(new Error("LOCAL_MODEL_ERROR"));
+      if (!pending.size) idle = setTimeout(stop, idleTimeout).unref();
+      if (output.error) item.reject(new Error(output.error === "VOICE_NOT_FOUND" ? "VOICE_NOT_FOUND" : "LOCAL_MODEL_ERROR"));
       else item.resolve(output);
     });
   }

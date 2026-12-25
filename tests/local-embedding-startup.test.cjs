@@ -9,8 +9,9 @@ after(() => mock.restoreAll());
 
 // Drive the real service protocol without starting Python or waiting for a cold model.
 const children = [];
-mock.method(require("node:child_process"), "spawn", () => {
+mock.method(require("node:child_process"), "spawn", (python, args, options) => {
   const child = new EventEmitter();
+  child.command = { python, args, options };
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();
   child.requests = [];
@@ -87,4 +88,35 @@ test("Local embedding cold start, timeout and recovery", async () => {
   assert.ok(children[4].killed);
   assert.equal(timers.size, 0);
   console.log("Local embedding cold start, timeout and recovery tests passed.");
+});
+
+test("Local voice uses its own Python process and releases it after five idle minutes", async () => {
+  const service = pythonService(["server/qwen_voice.py"], { pythonPath: "voice-python", idleTimeout: 300000 });
+  const probe = service.run({ action: "check" }, 90000);
+  const voice = children.at(-1);
+  assert.equal(voice.command.python, "voice-python");
+  assert.deepEqual(voice.command.args, ["-B", "server/qwen_voice.py"]);
+  assert.equal(voice.command.options.env.HF_HUB_OFFLINE, "1");
+  assert.equal(voice.command.options.stdio[2], "ignore");
+  assert.deepEqual(voice.requests, [{ id: "1", action: "check" }]);
+  voice.reply(0, 123);
+  await probe;
+  advance(299999);
+  assert.ok(!voice.killed);
+  const missing = assert.rejects(service.run({ action: "speak" }, 90000), /VOICE_NOT_FOUND/);
+  voice.stdout.write(JSON.stringify({ id: "2", error: "VOICE_NOT_FOUND" }) + "\n");
+  await missing;
+  advance(299999);
+  assert.ok(!voice.killed);
+  advance(1);
+  assert.ok(voice.killed);
+  const stalled = assert.rejects(service.run({ action: "check" }, 90000), /LOCAL_MODEL_UNAVAILABLE/);
+  const replacement = children.at(-1);
+  assert.notEqual(replacement, voice);
+  advance(89999);
+  assert.ok(!replacement.killed);
+  advance(1);
+  await stalled;
+  assert.ok(replacement.killed);
+  assert.equal(timers.size, 0);
 });

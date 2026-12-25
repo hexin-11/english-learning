@@ -53,6 +53,66 @@ assert.equal(calls.length, 0);
 const audio = new Float32Array(rate * 24);
 audio[100] = 0.8; // a tap long before speech must not consume the 10 s budget
 audio.fill(0.5, rate * 11);
+
+function job(post) {
+  const controller = new AbortController();
+  return { signal: controller.signal, abort: () => controller.abort(),
+    post: (body, signal) => post(JSON.parse(body), signal) };
+}
+
+const voiceId = "0a".repeat(32), replacementId = "1b".repeat(32);
+const provider = "local-qwen-voice";
+const preparedResponse = id => Response.json({ action: "prepare", provider, voiceId: id, transcript: "My sample." });
+const spokenResponse = () => Response.json({ action: "speak", provider,
+  audio: Buffer.from([0, 128, 0, 64, 0, 192]).toString("base64") });
+const requests = [];
+let transcript;
+const desktop = job(body => {
+  requests.push(body.action);
+  if (body.action === "prepare") {
+    const bytes = Buffer.from(body.audio, "base64");
+    assert.equal(bytes.length, 10 * rate * 2);
+    assert.equal(bytes.readInt16LE(rate * 2), 8192);
+    return preparedResponse(voiceId);
+  }
+  assert.deepEqual(body, { action: "speak", voiceId, text: "Read it." });
+  return spokenResponse();
+});
+desktop.onPrepared = data => { transcript = data.transcript; };
+const remote = await createVoice(sample(audio), { onStatus, desktop });
+assert.equal(remote.samples[rate], 0.25);
+assert.equal(remote.qwenVoiceId, voiceId);
+assert.equal(transcript, "My sample.");
+assert.equal(remote.transcript, undefined);
+let played;
+const remoteContext = { ...context, createBuffer(channels, length, sampleRate) {
+  assert.deepEqual([channels, length, sampleRate], [1, 3, rate]);
+  return { duration: length / sampleRate, copyToChannel(samples) { played = [...samples]; } };
+} };
+await speakVoice(remote, "Read it.", { desktop, context: remoteContext });
+assert.deepEqual(requests, ["prepare", "speak"]);
+assert.deepEqual(played, [-1, 0.5, -0.5]);
+
+const rebuild = job(body => {
+  requests.push(body.action);
+  if (body.action === "prepare") return preparedResponse(replacementId);
+  if (body.voiceId === voiceId) return Response.json({ error: "VOICE_NOT_FOUND" }, { status: 404 });
+  return spokenResponse();
+});
+await speakVoice(remote, "Recover.", { desktop: rebuild, context });
+assert.deepEqual(requests.slice(-3), ["speak", "prepare", "speak"]);
+assert.equal(remote.qwenVoiceId, replacementId);
+let delayed;
+const waiting = job((_body, signal) => new Promise(resolve => { delayed = { resolve, signal }; }));
+played = null;
+const interrupted = speakVoice(remote, "Do not play.", { desktop: waiting, context: remoteContext });
+stopVoice();
+assert.equal(delayed.signal.aborted, true);
+delayed.resolve(spokenResponse());
+await interrupted;
+assert.equal(played, null);
+assert.equal(calls.length, 0, "desktop playback and cancellation must not load Pocket TTS");
+
 const reference = await createVoice(sample(audio), { onStatus });
 await speakVoice(reference, "Read this.", { context });
 await speakVoice({preset:"alba"}, "Hello.", { context });
@@ -77,4 +137,26 @@ const saved = new Float32Array(rate * 10).fill(0.25);
 await speakVoice({ samples: saved, sampleRate: rate }, "From an earlier version.", { context, rate: 0.8 });
 assert.equal(saved.at(-1), 0.25);
 assert.deepEqual(calls.slice(-2), ["extract", ["clone:1", "From an earlier version."]]);
+
+let attempts = 0;
+const offline = job(() => { attempts++; return Response.json({ error: "offline" }, { status: 503 }); });
+const local = await createVoice(sample(audio), { desktop: offline });
+await speakVoice(local, "Offline preview.", { context, desktop: offline });
+assert.equal(attempts, 1, "do not retry the failed prepare during the same preview");
+assert.equal(offline.fallback, "speech.qwenFallback");
+assert.deepEqual(calls.at(-1), ["clone:1", "Offline preview."]);
+const old = { samples: saved, sampleRate: rate };
+const restore = job(body => body.action === "prepare" ? preparedResponse(voiceId) : spokenResponse());
+await speakVoice(old, "Read my old recording.", { desktop: restore, context });
+assert.equal(old.qwenVoiceId, voiceId);
+assert.equal(saved.at(-1), 0.25);
+const invalid = job(() => { attempts++; return spokenResponse(); });
+await speakVoice(local, "Not English 中文", { context, desktop: invalid });
+assert.equal(attempts, 1, "unsupported text never causes an upload");
+assert.equal(invalid.fallback, "speech.qwenTextFallback");
+assert.deepEqual(calls.at(-1), ["clone:1", "Not English 中文"]);
+const broken = job(() => Response.json({ action: "speak", provider, audio: "AA==" }));
+await speakVoice(remote, "Missing samples.", { context, desktop: broken });
+assert.equal(broken.fallback, "speech.qwenFallback");
+assert.deepEqual(calls.at(-1), ["clone:1", "Missing samples."]);
 console.log("Voice sample validation, reference reuse and synthesis routing passed.");

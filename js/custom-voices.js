@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const engineUrl = new URL("voice-engine.mjs?v=20261227timbre", document.currentScript.src);
+  const engineUrl = new URL("voice-engine.mjs?v=20261227desktop", document.currentScript.src);
   // Names in the pinned english_2026-04 bundle. No model download on page load.
   const audioContextClass = window.AudioContext || window.webkitAudioContext;
   const supported = Boolean(audioContextClass && window.Worker && window.WebAssembly);
@@ -9,6 +9,7 @@
     .map((preset) => ({ id: "preset:" + preset, name: preset[0].toUpperCase() + preset.slice(1), reference: { preset } })) : [];
   const databaseName = "hexin-custom-voices";
   const selectionKey = "hexin-custom-voice-selection:";
+  const desktopKey = "hexin-custom-voice-desktop:";
   const errorMessages = {
     INVALID_AUDIO: "speech.invalidAudio",
     AUDIO_TOO_SHORT: "speech.audioTooShort",
@@ -73,6 +74,24 @@
     });
   }
 
+  // Both renaming and desktop preparation can finish in another tab. Read
+  // and patch the latest row in one transaction, never replace a stale copy.
+  async function updateVoice(voice, update) {
+    let changed = false;
+    await accessVoices("readwrite", store => {
+      const request = store.get(voice.id);
+      request.onsuccess = () => {
+        const row = request.result;
+        if (!row || row.owner !== voice.owner || row.owner !== ownerId() || row.createdAt !== voice.createdAt) return;
+        update(row);
+        store.put(row);
+        changed = true;
+      };
+      return request;
+    });
+    return changed;
+  }
+
   function loadEngine() {
     if (!enginePromise) {
       enginePromise = import(engineUrl.href).then((module) => {
@@ -116,6 +135,11 @@
     const preview = document.getElementById("custom-voice-preview");
     const sentence = document.getElementById("custom-voice-text");
     const consent = document.getElementById("custom-voice-consent");
+    const desktopSetting = document.getElementById("voice-desktop");
+    const desktopToggle = document.getElementById("voice-desktop-toggle");
+    const audioHint = document.getElementById("custom-voice-audio-hint");
+    const transcript = document.getElementById("custom-voice-transcript");
+    const transcriptText = document.getElementById("custom-voice-transcript-text");
 
     let owner;
     let voices = [];
@@ -130,11 +154,67 @@
     let nameEdited = false;
     let formVersion = 0;
     let playbackVersion = 0;
+    let desktopJob;
+    let formDesktop = false;
 
     const t = (key, variables) => window.SiteI18n.t(key, variables);
     const list = () => [...voices, ...presets];
     const selected = () => list().find((voice) => voice.id === selectedId);
     const needsCustomVoice = () => selectedId.startsWith("custom:");
+
+    function canUseDesktop() {
+      const auth = window.CloudAuth?.getState?.();
+      return Boolean(supported && window.CloudAuth?.postTutorVoice && auth?.signedIn
+        && auth.ownsPrivateLessons && auth.roleStatus === "ready" && owner !== "guest"
+        && auth.userId === owner && owner === ownerId());
+    }
+
+    const desktopEnabled = () => desktopToggle.checked && canUseDesktop();
+
+    function syncDesktop() {
+      const enabled = desktopToggle.checked;
+      desktopSetting.hidden = !canUseDesktop();
+      let saved = false;
+      if (!desktopSetting.hidden) {
+        try { saved = window.localStorage.getItem(desktopKey + owner) === "1"; } catch { /* optional */ }
+      }
+      desktopToggle.checked = saved;
+      if (enabled === saved) return;
+      if (desktopJob) stop();
+      // Never convert an open, browser-only recording to an upload on an
+      // auth refresh, or because another tab opted in.
+      if (dialog.open && formDesktop && !saved) {
+        formDesktop = false;
+        setFormText(audioHint, "speech.audioHint");
+      }
+      render();
+    }
+
+    function startDesktop(active, onPrepared) {
+      if (!desktopEnabled()) return;
+      const current = owner;
+      const controller = new AbortController();
+      const check = () => {
+        if (!active() || current !== owner || !desktopEnabled()) throw new Error("TASK_OWNER_CHANGED");
+      };
+      desktopJob = {
+        signal: controller.signal,
+        abort: () => controller.abort(),
+        async post(body, signal) {
+          check();
+          const response = await window.CloudAuth.postTutorVoice(current, body, signal);
+          check();
+          return response;
+        },
+        onPrepared
+      };
+      return desktopJob;
+    }
+
+    function report(desktop, key, variables) {
+      if (desktop?.fallback) onStatus(desktop.fallback, { message: t(key, variables) });
+      else onStatus(key, variables);
+    }
 
     function render() {
       originalButton.hidden = !selected() || Boolean(selected().reference.preset);
@@ -155,12 +235,13 @@
 
     async function loadWorkspace() {
       const current = ownerId();
-      if (owner === current) return;
+      if (owner === current) return syncDesktop();
       stop();
       if (dialog.open) dialog.close();
       owner = current;
       voices = [];
       selectedId = "";
+      syncDesktop();
       try { selectedId = window.localStorage.getItem(selectionKey + current) || ""; } catch (_error) { /* optional */ }
       render();
 
@@ -191,6 +272,8 @@
     }
 
     function clearSample() {
+      transcript.hidden = true;
+      transcriptText.textContent = "";
       if (!sampleUrl) return;
       sample.pause();
       sample.removeAttribute("src");
@@ -222,6 +305,8 @@
       clearSample();
       resetCapture();
       form.reset();
+      formDesktop = desktopEnabled();
+      setFormText(audioHint, formDesktop ? "speech.qwenAudioHint" : "speech.audioHint");
       fileName.textContent = "";
       nameInput.value = "";
       status.textContent = "";
@@ -320,7 +405,8 @@
       if (error) return error;
       const updated = { ...voice, name };
       try {
-        await accessVoices("readwrite", store => store.put(updated));
+        const changed = await updateVoice(voice, row => { row.name = name; });
+        if (!changed) return "speech.voiceMissing";
       } catch {
         return "speech.voiceStorageFailed";
       }
@@ -358,8 +444,15 @@
       const current = owner;
       const version = formVersion;
       const stillOpen = () => version === formVersion && dialog.open && current === ownerId();
+      const desktop = formDesktop ? startDesktop(stillOpen, data => {
+        if (!stillOpen()) return;
+        transcriptText.textContent = data.transcript;
+        transcript.hidden = false;
+      }) : undefined;
       const onProgress = (key, variables) => {
-        if (stillOpen()) status.textContent = t(key, variables);
+        if (!stillOpen()) return;
+        const message = t(key, variables);
+        status.textContent = desktop?.fallback ? t(desktop.fallback, { message }) : message;
       };
       const sampleFile = file;
       setBusy(true);
@@ -370,13 +463,16 @@
         if (!audition) await openDatabase();
         const runtime = await loadEngine();
         if (!stillOpen()) return;
-        const reference = prepared || await runtime.createVoice(sampleFile, { onStatus: onProgress });
+        const reference = prepared || await runtime.createVoice(sampleFile, { desktop, onStatus: onProgress });
         if (!stillOpen()) return;
         prepared = reference;
         if (audition) {
           await runtime.speakVoice(reference, sentence.value.trim() || sentence.defaultValue,
-            { context, rate: getRate?.(), onStatus: onProgress });
+            { context, desktop, rate: getRate?.(), onStatus: onProgress });
           onProgress("speech.previewReady");
+          if (desktop && stillOpen() && document.activeElement !== nameInput) {
+            submit.scrollIntoView?.({ block: "nearest" });
+          }
           return;
         }
         await restoring;
@@ -394,7 +490,7 @@
         if (!stillOpen()) { render(); return; }
         select(voice.id);
         dialog.close();
-        onStatus("speech.customSaved", { name });
+        report(desktop, "speech.customSaved", { name });
       } catch (error) {
         onProgress(messageFor(error));
       } finally {
@@ -404,6 +500,8 @@
 
     function stop() {
       playbackVersion += 1;
+      desktopJob?.abort();
+      desktopJob = undefined;
       if (originalSource) {
         originalSource.stop();
         originalSource = undefined;
@@ -441,8 +539,13 @@
 
     async function speak(voice, text, rate) {
       const version = ++playbackVersion;
+      const current = owner;
+      // Snapshot the opt-in at the click, before audio unlock or IndexedDB.
+      const requestedDesktop = desktopEnabled();
+      const active = () => version === playbackVersion && current === ownerId();
+      let desktop;
       const onProgress = (key, variables) => {
-        if (version === playbackVersion) onStatus(key, variables);
+        if (active()) report(desktop, key, variables);
       };
       try {
         await unlockPlayback();
@@ -451,17 +554,35 @@
           voice = selected();
           if (!voice && playbackVersion === version) return onProgress("speech.voiceMissing");
         }
-        if (version !== playbackVersion) return;
+        if (!active()) return;
         const runtime = engine || await loadEngine();
-        if (version !== playbackVersion) return;
+        if (!active()) return;
+        if (!voice.reference.preset && voice.owner !== current) return;
+        if (!voice.reference.preset && requestedDesktop) {
+          desktop = startDesktop(active, async ({ voiceId }) => {
+            // Keep the in-memory ID if the browser is out of storage.
+            try {
+              await updateVoice(voice, row => { row.reference.qwenVoiceId = voiceId; });
+            } catch { /* Playback can continue without the persistent cache. */ }
+          });
+        }
         onProgress("speech.cloneGenerating");
-        await runtime.speakVoice(voice.reference, text, { rate, onStatus: onProgress, context });
+        await runtime.speakVoice(voice.reference, text, { desktop, rate, onStatus: onProgress, context });
         onProgress("speech.cloneDone");
       } catch (error) {
         onProgress(messageFor(error));
       }
     }
 
+    desktopToggle.addEventListener("change", () => {
+      if (!canUseDesktop()) return syncDesktop();
+      if (desktopJob) stop();
+      try {
+        if (desktopToggle.checked) window.localStorage.setItem(desktopKey + owner, "1");
+        else window.localStorage.removeItem(desktopKey + owner);
+      } catch { /* The preference still works until the page closes. */ }
+      render();
+    });
     addButton.addEventListener("click", () => openForm());
     nameInput.addEventListener("input", () => { nameEdited = true; });
     nameInput.addEventListener("focus", () => {
@@ -481,7 +602,10 @@
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) interruptCapture();
     });
-    window.addEventListener("pagehide", interruptCapture);
+    window.addEventListener("pagehide", () => {
+      interruptCapture();
+      if (desktopJob) stop();
+    });
     preview.addEventListener("click", (event) => submitForm(event, true));
     cancel.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => {
@@ -517,7 +641,7 @@
     window.addEventListener("storage", loadWorkspace);
     loadWorkspace();
 
-    return { list, selected, needsCustomVoice, rename, select, speak, stop };
+    return { list, selected, needsCustomVoice, desktopEnabled, rename, select, speak, stop };
   }
 
   window.CustomVoices = { init };

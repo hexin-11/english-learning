@@ -30,10 +30,18 @@ function validRequest({ task, body, timeout }, isTeamRole) {
     && eligible(body, task);
 }
 
-// The relay can submit text for the tutor only. It cannot choose an endpoint,
-// a process, a file or an operation to execute on the computer.
+function localVoiceService() {
+  const pythonPath = process.env.XIAOHE_VOICE_PYTHON
+    || path.join(os.homedir(), ".xiaohe", "voice-env", "Scripts", "python.exe");
+  const script = path.join(__dirname, "qwen_voice.py");
+  if (!fs.existsSync(pythonPath) || !fs.existsSync(script)) return null;
+  return pythonService([script], { pythonPath, idleTimeout: 300000 });
+}
+
+// The relay can submit read-only tutor queries or fixed audio operations.
+// It cannot choose an endpoint, executable, checkpoint or file path.
 async function startBridge(config, {
-  Socket = WebSocket, timers = globalThis, service
+  Socket = WebSocket, timers = globalThis, service, voiceService = localVoiceService()
 } = {}) {
   const secret = /^TUTOR_RELAY_SECRET=([0-9A-Fa-f]{64})(?:\r?\n)?$/.exec(config)?.[1];
   if (!secret) throw new Error("INVALID_BRIDGE_KEY");
@@ -43,11 +51,15 @@ async function startBridge(config, {
     service = pythonService(profile.args);
   }
   const tools = await import("../worker/src/tools.mjs");
+  const { VOICE_REQUEST_BYTES, VOICE_REPLY_BYTES, VOICE_TIMEOUT, validVoiceRequest, validVoiceResult } =
+    await import("../worker/src/voice-protocol.mjs");
+  const maxPayload = voiceService ? VOICE_REQUEST_BYTES : MAX_BYTES;
   let current;
   let timer;
   let stopped = false;
   let backoff = 1000;
   let active;
+  let loaded;
 
   function send(socket, text) {
     if (socket !== current || socket.readyState !== WebSocket.OPEN) return;
@@ -61,15 +73,36 @@ async function startBridge(config, {
   async function submit(socket, request) {
     const { id, body, task, timeout } = request;
     const fail = () => send(socket, JSON.stringify({ id, error: "UNAVAILABLE" }));
-    if (active || !validRequest(request, tools.isTeamRole)) return fail();
+    if (active) return fail();
+    const voice = request.kind === "voice";
+    if (voice) {
+      if (!voiceService || Object.keys(request).length !== 4 || !validVoiceRequest(body, true)
+        || !Number.isSafeInteger(timeout) || timeout <= 0 || timeout > VOICE_TIMEOUT) return fail();
+    } else if (request.kind !== undefined || !validRequest(request, tools.isTeamRole)) return fail();
     active = socket;
     try {
-      const result = await tutorReply(service, tools, body, task, Math.min(timeout, 45000));
+      const next = voice ? voiceService : service;
+      if (loaded && loaded !== next) {
+        await loaded.stop();
+        if (active !== socket) return;
+      }
+      loaded = next;
+      let result;
+      if (voice) {
+        // The line ID belongs to the Python process, never to the external socket.
+        const { id: lineId, ...reply } = await voiceService.run(body, timeout);
+        if (!validVoiceResult(body.action, reply)) return fail();
+        result = reply;
+      } else {
+        result = await tutorReply(service, tools, body, task, Math.min(timeout, 45000));
+      }
       const payload = JSON.stringify({ id, result });
-      if (Buffer.byteLength(payload) > MAX_BYTES) return fail();
+      if (Buffer.byteLength(payload) > (voice ? VOICE_REPLY_BYTES : MAX_BYTES)) return fail();
       send(socket, payload);
-    } catch {
-      fail();
+    } catch (error) {
+      if (voice && body.action === "speak" && error?.message === "VOICE_NOT_FOUND") {
+        send(socket, JSON.stringify({ id, result: { error: "VOICE_NOT_FOUND" } }));
+      } else fail();
     } finally {
       if (active === socket) active = null;
     }
@@ -89,7 +122,7 @@ async function startBridge(config, {
         // Use the same Node HTTPS proxy settings as the authenticated check.
         agent: https.globalAgent,
         headers: { Authorization: "Bearer " + secret }, followRedirects: false,
-        handshakeTimeout: 12000, maxPayload: MAX_BYTES, perMessageDeflate: false
+        handshakeTimeout: 12000, maxPayload, perMessageDeflate: false
       });
     } catch {
       retry();
@@ -108,7 +141,7 @@ async function startBridge(config, {
       if (socket === current) timer = timers.setTimeout(ping, HEARTBEAT_MS);
     });
     socket.on("message", (data, binary) => {
-      if (socket !== current || binary || data.length > MAX_BYTES) return;
+      if (socket !== current || binary || data.length > maxPayload) return;
       const text = data.toString("utf8");
       if (text === "pong") {
         awaitingPong = false;
@@ -117,6 +150,7 @@ async function startBridge(config, {
       }
       let request;
       try { request = JSON.parse(text); } catch { return; }
+      if (request?.kind !== "voice" && data.length > MAX_BYTES) return;
       if (typeof request?.id === "string" && UUID.test(request.id)) {
         submit(socket, request).catch(() => socket.terminate());
       }
@@ -128,7 +162,8 @@ async function startBridge(config, {
       timers.clearTimeout(timer);
       if (active === socket) {
         active = null;
-        service.stop();
+        loaded?.stop();
+        loaded = null;
       }
       retry();
     });
@@ -139,7 +174,8 @@ async function startBridge(config, {
     stopped = true;
     timers.clearTimeout(timer);
     current?.terminate();
-    service.stop();
+    loaded?.stop();
+    loaded = null;
   };
 }
 
@@ -155,12 +191,14 @@ async function main() {
     return;
   }
   const config = fs.readFileSync(file, "utf8");
-  if (process.argv.includes("--check")) {
+  const voiceCheck = process.argv.includes("--voice-check");
+  if (voiceCheck || process.argv.includes("--check")) {
     const secret = /^TUTOR_RELAY_SECRET=([0-9a-f]{64})\s*$/.exec(config)?.[1];
     if (!secret) throw new Error("INVALID_BRIDGE_KEY");
-    const response = await fetch(ENDPOINT.replace("wss:", "https:").replace("/connect", "/check"), {
+    const checkPath = voiceCheck ? "/voice-check" : "/check";
+    const response = await fetch(ENDPOINT.replace("wss:", "https:").replace("/connect", checkPath), {
       method: "POST", headers: { Authorization: "Bearer " + secret },
-      redirect: "error", signal: AbortSignal.timeout(55000)
+      redirect: "error", signal: AbortSignal.timeout(voiceCheck ? 95000 : 55000)
     });
     if (!response.ok) {
       console.error("本机连接检查失败", response.status);
@@ -168,6 +206,12 @@ async function main() {
       return;
     }
     const result = await response.json();
+    if (voiceCheck) {
+      const { validVoiceResult } = await import("../worker/src/voice-protocol.mjs");
+      if (!validVoiceResult("check", result)) throw new Error("UNEXPECTED_VOICE_RESULT");
+      console.log("本机语音服务检查通过。");
+      return;
+    }
     const tool = result.toolCalls?.[0]?.name;
     if (result.provider !== "local-qwen" || tool !== "list_lessons") throw new Error("UNEXPECTED_TUTOR_RESULT");
     console.log("本机连接检查通过", result.model, tool);

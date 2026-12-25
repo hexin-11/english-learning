@@ -10,6 +10,8 @@
     "tutor:dual:r6": "node server/server.js --local-tutor --dual-r6",
     "tutor:dual:r7": "node server/server.js --local-tutor --dual-r7",
     "test:tutor": "node tests/local-tutor.integration.cjs",
+    "test:voice-relay": "node tests/voice-relay.integration.cjs",
+    "test:voice-browser": "node tests/voice-picker.browser.cjs && node tests/voice-desktop.browser.cjs",
     "benchmark:team": "node training/benchmark_team.cjs",
     "tutor:bridge": "node server/tutor-bridge.js",
     "tutor:bridge:r7": "node server/tutor-bridge.js --dual-r7",
@@ -30,6 +32,8 @@
     "ws": "8.21.0"
   },
   "devDependencies": {
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260721.0",
     "wrangler": "4.113.0"
   },
   "overrides": {

@@ -1235,11 +1235,22 @@
     initializeClient();
   }
 
-  // Only the first-party chat endpoint may receive the short-lived access token.
-  // The Worker independently checks the account. Local hints alone never grant access.
+  // Each public method has its own fixed destination. Never send the session
+  // token or an audio sample to a configurable agent URL.
+  const tutorWorker = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev";
   async function postTutorChat(url, owner, body, signal) {
-    const endpoint = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev/api/chat/stream";
-    if (url !== endpoint || !client || !activeUser || !activeOwnsPrivateLessons
+    const endpoint = tutorWorker + "/api/chat/stream";
+    if (url !== endpoint) return null;
+    return postPrivateTutor(endpoint, owner, body, signal);
+  }
+
+  function postTutorVoice(owner, body, signal) {
+    return postPrivateTutor(tutorWorker + "/api/voice", owner, body, signal);
+  }
+
+  // The Worker independently checks the account. Local hints alone never grant access.
+  async function postPrivateTutor(endpoint, owner, body, signal) {
+    if (!client || !activeUser || !activeOwnsPrivateLessons
       || roleStatus !== "ready" || !owner || owner === "guest" || signal?.aborted) return null;
     const sameOwner = () => activeUser?.id === owner && WORKSPACE?.currentOwner?.() === owner;
     if (!sameOwner()) throw new Error("TASK_OWNER_CHANGED");
@@ -1251,7 +1262,7 @@
         new Promise((resolve) => { timer = window.setTimeout(() => resolve(null), 3000); })
       ]);
     } catch {
-      // A failed token refresh need not block the regular cloud chat.
+      // The caller can fall back without exposing the token.
       result = null;
     } finally {
       window.clearTimeout(timer);
@@ -1274,6 +1285,7 @@
 
   window.CloudAuth = Object.freeze({
     postTutorChat,
+    postTutorVoice,
     isConfigured: configured,
     isSignedIn: () => Boolean(activeUser),
     isAdmin: () => activeRole === "admin",

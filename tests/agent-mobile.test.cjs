@@ -137,7 +137,46 @@ async function checkTabRecovery() {
   assert.deepEqual(Array.from(local.window.conversation(), (item) => item.content), ["Other workspace"]);
 }
 
+async function checkVoiceAccess() {
+  const { fixture, window, sent } = page();
+  const endpoint = worker + "/api/voice";
+  const body = JSON.stringify({ action: "speak", voiceId: "1".repeat(64), text: "Hello." });
+  const controller = new AbortController();
+  const post = () => window.CloudAuth.postTutorVoice("alice", body, controller.signal);
+  window.APP_CONFIG.agentApiBase = "https://untrusted.invalid";
+  assert.equal(await window.CloudAuth.postTutorChat(endpoint, "alice", body), null);
+  await post();
+  assert.equal(sent.length, 1);
+  const { url, options } = sent.pop();
+  assert.equal(url, endpoint);
+  assert.equal(options.headers.Authorization, "Bearer " + token);
+  assert.equal(options.headers["Content-Type"], "application/json");
+  assert.equal(options.credentials, "omit");
+  assert.equal(options.redirect, "error");
+  assert.equal(options.body, body);
+  assert.equal(options.signal, controller.signal);
+  fixture.owner = "bob";
+  await assert.rejects(post(), /TASK_OWNER_CHANGED/);
+  fixture.owner = "alice";
+  fixture.roleStatus = "checking";
+  window.setUser();
+  assert.equal(await post(), null);
+  fixture.roleStatus = "ready";
+  fixture.ownsPrivateLessons = false;
+  window.setUser();
+  assert.equal(await post(), null);
+  fixture.ownsPrivateLessons = true;
+  window.setUser();
+  fixture.session = async () => {
+    controller.abort();
+    return { data: { session: { user: { id: "alice" }, access_token: token } } };
+  };
+  assert.equal(await post(), null);
+  assert.equal(sent.length, 0, "never fall back to an unauthenticated voice request");
+}
+
 (async () => {
+  await checkVoiceAccess();
   await checkTabRecovery();
   const { fixture, window, sent, ask, chat, status, stored } = page();
   fixture.provider = "local-qwen";
