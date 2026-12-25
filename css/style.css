@@ -709,6 +709,27 @@ html[data-theme="dark"] .theme-icon-moon {
   color: var(--ink);
 }
 
+.voice-model-hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+#add-custom-voice {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+#add-custom-voice::before {
+  content: "+";
+  margin-right: 5px;
+}
+
+.popover-actions #word-speak-current {
+  grid-column: 1 / -1;
+}
+
 .rate-field input {
   width: 100%;
   accent-color: var(--ink);
@@ -759,6 +780,11 @@ html[data-theme="dark"] .theme-icon-moon {
 .accent-picker label:hover span {
   border-color: var(--line-strong);
   color: var(--ink);
+}
+
+.accent-picker input:disabled + span {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .accent-picker input:checked + span {
@@ -2542,6 +2568,34 @@ body.lesson-is-dragging {
 
 .custom-voice-form {
   padding: clamp(16px, 5vw, 26px);
+  overflow: auto;
+}
+
+#custom-voice-options {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+#custom-voice-preview {
+  justify-self: start;
+  font-size: 13px;
+}
+
+.voice-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.voice-consent input {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
 }
 
 .custom-voice-form .dialog-heading h2 {
@@ -2587,7 +2641,8 @@ body.lesson-is-dragging {
   display: none;
 }
 
-.custom-voice-form #custom-voice-name {
+.custom-voice-form #custom-voice-name,
+.custom-voice-form #custom-voice-text {
   font-size: 16px;
 }
 
@@ -5632,6 +5687,23 @@ html[data-theme="dark"] .agent-launcher img {
     grid-column: 1 / -1;
   }
 
+  .voice-field {
+    grid-column: 1 / -1;
+  }
+
+  .voice-actions button, .voice-select-row select, .voice-reload, #custom-voice-preview {
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  .speech-status {
+    white-space: normal;
+  }
+
+  .dictionary-speech-actions button:not([data-speech-accent]) {
+    flex-basis: 100%;
+  }
+
   .accent-picker {
     grid-column: 1 / -1;
   }
@@ -5641,6 +5713,7 @@ html[data-theme="dark"] .agent-launcher img {
   }
 
   .accent-picker span {
+    width: 100%;
     justify-content: center;
   }
 

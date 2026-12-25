@@ -705,6 +705,7 @@
               <span>${favoriteAction}</span>
             </button>
             <div class="dictionary-speech-actions" aria-label="选择在线单词发音">
+              <button type="button" data-speak="${escapeHTML(result.word)}">${escapeHTML(t("speech.currentVoice"))}</button>
               <button type="button" data-speak="${escapeHTML(result.word)}" data-speech-accent="en-US">美式朗读</button>
               <button type="button" data-speak="${escapeHTML(result.word)}" data-speech-accent="en-GB">英式朗读</button>
             </div>
@@ -1579,7 +1580,9 @@
         window.requestAnimationFrame(() => speakTarget.classList.add("is-playing"));
         window.setTimeout(() => speakTarget.classList.remove("is-playing"), 1600);
       }
-      window.SpeechController.speak(speakTarget.dataset.speak, speakTarget.dataset.speechAccent);
+      const { speak: text, speechAccent } = speakTarget.dataset;
+      if (speechAccent) window.SpeechController.speak(text, speechAccent);
+      else window.SpeechController.speak(text);
       recordLessonActivity(speakTarget.dataset.lessonId);
     });
   }
@@ -1736,6 +1739,9 @@
       const popover = $("#word-popover");
       if (popover.hidden || popover.contains(event.target) || event.target.closest("[data-word]")) return;
       closeWordPopover(false);
+    });
+    $("#word-speak-current")?.addEventListener("click", () => {
+      if (activePopoverWord) window.SpeechController.speak(activePopoverWord.word);
     });
     $("#word-speak-us").addEventListener("click", () => {
       if (activePopoverWord) window.SpeechController.speak(activePopoverWord.word, "en-US");

@@ -111,12 +111,10 @@
       || null;
   }
 
-  function updateVoiceLabel() {
-    if (!speechState.voiceLabel) return;
-    const count = speechState.voices.length + (speechState.custom?.list().length || 0);
-    speechState.voiceLabel.textContent = count
-      ? t("speech.voiceCount", { count })
-      : t("speech.voice");
+  function voiceCounts() {
+    const voices = speechState.custom?.list() || [];
+    const presets = voices.filter((voice) => voice.reference?.preset).length;
+    return t("speech.voiceBreakdown", { system: speechState.voices.length, presets, custom: voices.length - presets });
   }
 
   function renderVoiceOptions() {
@@ -135,15 +133,20 @@
     if (customVoices.length) {
       nativeOptions = document.createElement("optgroup");
       nativeOptions.label = t("speech.systemVoices");
-      const customOptions = document.createElement("optgroup");
-      customOptions.label = t("speech.customVoices");
-      customVoices.forEach((voice) => {
-        const option = document.createElement("option");
-        option.value = voice.id;
-        option.textContent = voice.name;
-        customOptions.append(option);
-      });
-      speechState.voiceSelect.append(customOptions, nativeOptions);
+      for (const preset of [false, true]) {
+        const matching = customVoices.filter((voice) => Boolean(voice.reference?.preset) === preset);
+        if (!matching.length) continue;
+        const group = document.createElement("optgroup");
+        group.label = t(preset ? "speech.presetVoices" : "speech.customVoices");
+        matching.forEach((voice) => {
+          const option = document.createElement("option");
+          option.value = voice.id;
+          option.textContent = voice.name;
+          group.append(option);
+        });
+        speechState.voiceSelect.append(group);
+      }
+      speechState.voiceSelect.append(nativeOptions);
     }
 
     if (!speechState.voices.length) {
@@ -165,7 +168,13 @@
       nativeOptions.append(option);
     });
 
-    updateVoiceLabel();
+    if (speechState.voiceLabel) speechState.voiceLabel.textContent = voiceCounts();
+    const hint = document.getElementById?.("voice-model-hint");
+    if (hint) {
+      hint.hidden = !customSelected;
+      hint.textContent = !customSelected ? "" : t(customSelected.reference?.preset ? "speech.presetHint" : "speech.localHint");
+    }
+    speechState.accentInputs.forEach((input) => { input.disabled = !window.speechSynthesis || Boolean(customSelected); });
     speechState.voiceSelect.disabled = !window.speechSynthesis && !customVoices.length;
     if (customSelected) speechState.voiceSelect.value = customSelected.id;
   }
@@ -186,9 +195,7 @@
       || settings.accent !== speechState.renderedAccent) renderVoiceOptions();
 
     if (options.announce) {
-      setStatus(speechState.voices.length
-        ? `已载入 ${speechState.voices.length} 个英语声音，点击列表即可选择`
-        : "系统声音仍在载入，请稍后再点一次刷新");
+      setStatus(voiceCounts());
     }
 
     return speechState.voices.length;
@@ -364,6 +371,10 @@
     speechState.custom = window.CustomVoices?.init({
       onChange: renderVoiceOptions,
       onStatus: (key, variables) => setStatus(t(key, variables))
+    });
+    renderVoiceOptions();
+    document.getElementById?.("preview-voice")?.addEventListener("click", () => {
+      speak("Good morning! Let's practice English together.");
     });
 
     if (window.speechSynthesis) {

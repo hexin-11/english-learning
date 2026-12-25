@@ -40,8 +40,8 @@ let conditioningDim = 1024;
 let maxTokenPerChunk = 50;
 
 let predefinedVoiceRecords = null; // lazily loaded from voices.bin
-let voiceStateCache = new Map(); // voiceRef -> conditioned flow_lm state
-let customEmbeddings = new Map(); // voiceRef -> mimi embedding for cloned voices
+const voiceSources = new Map(); // voiceRef -> compact built-in record or clone embedding
+let activeVoice = null; // Only one expanded flow_lm state (~49 MB for English).
 
 let stTensors = [];
 let isGenerating = false;
@@ -108,7 +108,6 @@ function groupVoiceRecordByModule(record) {
 function adaptTypedArray(source, entry) {
     const targetShape = entry.shape;
     const targetSize = targetShape.reduce((a, b) => a * b, 1);
-    const target = makeFilledArray(targetShape, entry.dtype, entry.fill);
 
     const cast = (src) => {
         if (entry.dtype === "int64") return new BigInt64Array(src);
@@ -120,6 +119,7 @@ function adaptTypedArray(source, entry) {
         if (source.shape.every((dim, idx) => dim === targetShape[idx])) return cast(source.data);
     }
     if (source.data.length === targetSize) return cast(source.data);
+    const target = makeFilledArray(targetShape, entry.dtype, entry.fill);
     if (source.shape.length !== targetShape.length) return target;
 
     const strides = [];
@@ -171,13 +171,12 @@ function deriveStep(moduleState) {
 
 function stateFromVoiceRecord(record) {
     const grouped = groupVoiceRecordByModule(record);
-    const state = initStateFromManifest(bundleMetadata.flow_lm_state_manifest);
+    const state = {};
     for (const entry of bundleMetadata.flow_lm_state_manifest) {
         const moduleState = grouped[entry.module] || {};
         let source = moduleState[entry.key];
         if (!source && entry.key === "step") source = deriveStep(moduleState);
-        if (!source) continue;
-        const data = adaptTypedArray(source, entry);
+        const data = source ? adaptTypedArray(source, entry) : makeFilledArray(entry.shape, entry.dtype, entry.fill);
         state[entry.input_name] = createTensor(entry.dtype, data, entry.shape);
     }
     return state;
@@ -234,7 +233,9 @@ function prepareTextPrompt(text) {
     if (bundleMetadata.remove_semicolons) prompt = prompt.replace(/;/g, ",");
 
     const wordCount = prompt.split(/\s+/).filter(Boolean).length;
-    let framesAfterEos = wordCount <= 4 ? 3 : 1;
+    // The English decoder can still be voicing the final syllable at EOS.
+    // Allow it to finish instead of cutting off the last word in a lesson.
+    let framesAfterEos = config.language === "english_2026-04" ? 6 : (wordCount <= 4 ? 3 : 1);
     if (bundleMetadata.model_recommended_frames_after_eos != null) {
         framesAfterEos = Number(bundleMetadata.model_recommended_frames_after_eos);
     }
@@ -325,7 +326,7 @@ async function openCache() {
 
 async function readBodyWithProgress(response, label, onProgress, fromCache) {
     const total = Number(response.headers.get("content-length")) || 0;
-    if (!response.body || !total) {
+    if (!response.body || fromCache || !onProgress) {
         const buf = await response.arrayBuffer();
         if (onProgress) onProgress({ label, loaded: buf.byteLength, total: buf.byteLength, fromCache });
         return new Uint8Array(buf);
@@ -338,8 +339,9 @@ async function readBodyWithProgress(response, label, onProgress, fromCache) {
         if (done) break;
         chunks.push(value);
         loaded += value.length;
-        if (onProgress) onProgress({ label, loaded, total, fromCache });
+        onProgress({ label, loaded, total, fromCache });
     }
+    if (!total) onProgress({ label, loaded, total: loaded, fromCache });
     const out = new Uint8Array(loaded);
     let offset = 0;
     for (const c of chunks) {
@@ -349,31 +351,54 @@ async function readBodyWithProgress(response, label, onProgress, fromCache) {
     return out;
 }
 
-// Fetch a binary asset, persisting it in Cache Storage so subsequent page
-// loads read from disk instead of re-downloading (~100s of MB).
-async function fetchWithProgress(url, label, onProgress) {
+// Decode cached and downloaded assets the same way. Never persist a failed parse.
+async function fetchWithProgress(url, label, parse, onProgress) {
     const cache = await openCache();
+    async function read(response, fromCache) {
+        if (response.status !== 200 || /text\/html/i.test(response.headers.get("content-type"))) {
+            throw new Error(`Failed to fetch ${label}: ${response.status}`);
+        }
+        const bytes = await readBodyWithProgress(response, label, onProgress, fromCache);
+        const length = Number(response.headers.get("content-length"));
+        if (!bytes.length || (bytes.length < length && !response.headers.get("content-encoding"))) {
+            throw new Error(`Incomplete ${label} download`);
+        }
+        return bytes;
+    }
+
+    let reload = false;
     if (cache) {
         try {
             const hit = await cache.match(url);
-            if (hit) return readBodyWithProgress(hit, label, onProgress, true);
+            if (hit) return await parse(await read(hit, true));
         } catch {
-            /* fall through to network */
+            reload = true;
+            try { await cache.delete(url); } catch { /* cache unavailable */ }
         }
     }
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Failed to fetch ${label}: ${res.status}`);
-    // Tee so we can both stream progress and store the original response.
-    const forCache = cache ? res.clone() : null;
-    const bytes = await readBodyWithProgress(res, label, onProgress, false);
-    if (cache && forCache) {
+    let bytes;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        let response;
         try {
-            await cache.put(url, forCache);
+            response = await fetch(url, { cache: reload || attempt ? "reload" : "default" });
+            bytes = await read(response, false);
+            break;
+        } catch (error) {
+            const status = response?.status;
+            if (attempt || (status >= 400 && status < 500 && status !== 408 && status !== 429)) throw error;
+            await new Promise((resolve) => setTimeout(resolve, 600));
+        }
+    }
+    const result = await parse(bytes);
+    if (cache && bytes.length) {
+        try {
+            // Reuse the validated bytes instead of teeing a second full download.
+            await cache.put(url, new Response(bytes));
         } catch {
             /* quota exceeded or storage unavailable — proceed without caching */
         }
     }
-    return bytes;
+    return result;
 }
 
 async function loadOrt() {
@@ -391,11 +416,10 @@ async function loadOrt() {
 }
 
 async function createSession(language, name, onProgress) {
-    const bytes = await fetchWithProgress(modelUrl(language, stem(name)), name, onProgress);
-    return ort.InferenceSession.create(bytes, {
+    return fetchWithProgress(modelUrl(language, stem(name)), name, (bytes) => ort.InferenceSession.create(bytes, {
         executionProviders: ["wasm"],
         graphOptimizationLevel: "all",
-    });
+    }), onProgress);
 }
 
 async function init(cfg) {
@@ -404,8 +428,12 @@ async function init(cfg) {
     await loadOrt();
 
     post({ type: "status", status: "loading-bundle" });
-    const metaBytes = await fetchWithProgress(modelUrl(language, "bundle.json"), "bundle");
-    bundleMetadata = JSON.parse(new TextDecoder().decode(metaBytes));
+    bundleMetadata = await fetchWithProgress(modelUrl(language, "bundle.json"), "bundle", (bytes) => {
+        const meta = JSON.parse(new TextDecoder().decode(bytes));
+        if (!meta.tokenizer_file || !meta.sample_rate || !Array.isArray(meta.flow_lm_state_manifest)
+            || !Array.isArray(meta.mimi_state_manifest)) throw new Error("Invalid voice bundle");
+        return meta;
+    });
 
     sampleRate = Number(bundleMetadata.sample_rate);
     samplesPerFrame = Number(bundleMetadata.samples_per_frame);
@@ -414,12 +442,16 @@ async function init(cfg) {
     maxTokenPerChunk = Number(bundleMetadata.max_token_per_chunk || 50);
 
     // Tokenizer (tiny pure-JS, no WASM).
-    const tokBytes = await fetchWithProgress(
+    tokenizer = await fetchWithProgress(
         modelUrl(language, bundleMetadata.tokenizer_file),
         "tokenizer",
+        (bytes) => {
+            const tok = SentencePieceTokenizer.fromBytes(bytes);
+            if (!tok.idToPiece.length) throw new Error("Invalid tokenizer");
+            return tok;
+        },
         (p) => post({ type: "progress", ...p })
     );
-    tokenizer = SentencePieceTokenizer.fromBytes(tokBytes);
 
     // Decide which models to download. The encoder is only needed for cloning.
     const needed = ["text_conditioner", "flow_lm_main", "flow_lm_flow", "mimi_decoder"];
@@ -440,18 +472,18 @@ async function init(cfg) {
     bosBeforeVoice = null;
     if (config.voiceCloning && bundleMetadata.bos_before_voice_file) {
         try {
-            const bosBytes = await fetchWithProgress(
+            bosBeforeVoice = await fetchWithProgress(
                 modelUrl(language, bundleMetadata.bos_before_voice_file),
-                "bos"
+                "bos",
+                (bytes) => parseNpyFloat32(bytes.buffer)
             );
-            bosBeforeVoice = parseNpyFloat32(bosBytes.buffer);
         } catch {
             /* optional asset */
         }
     }
 
-    voiceStateCache = new Map();
-    customEmbeddings = new Map();
+    activeVoice = null;
+    voiceSources.clear();
     predefinedVoiceRecords = null;
 
     post({
@@ -468,31 +500,43 @@ async function init(cfg) {
 async function ensureVoicesBin() {
     if (predefinedVoiceRecords) return;
     const url = config.voicesUrl || modelUrl(config.language, "voices.bin");
-    let bytes;
     try {
-        bytes = await fetchWithProgress(url, "voices", (p) => post({ type: "progress", ...p }));
+        predefinedVoiceRecords = await fetchWithProgress(
+            url, "voices", (bytes) => {
+                const records = parseVoiceStatesBin(bytes.buffer);
+                if (!Object.keys(records).length) throw new Error("Empty voices.bin");
+                return records;
+            }, (p) => post({ type: "progress", ...p })
+        );
     } catch (err) {
         throw new Error(
             `Built-in voices unavailable (${err.message}). Provide a voicesUrl or use voice cloning.`
         );
     }
-    predefinedVoiceRecords = parseVoiceStatesBin(bytes.buffer);
+}
+
+async function prepareVoice(ref, source = voiceSources.get(ref)) {
+    if (!source) throw new Error(`Voice '${ref}' is not prepared.`);
+    if (activeVoice?.source === source) return activeVoice.state;
+    activeVoice = null;
+    const state = source.record
+        ? stateFromVoiceRecord(source.record)
+        : await buildVoiceConditionedState(source.embedding);
+    voiceSources.set(ref, source);
+    activeVoice = { source, state };
+    return state;
 }
 
 async function loadBuiltinVoice(name) {
     await ensureVoicesBin();
     if (!predefinedVoiceRecords[name]) throw new Error(`Unknown built-in voice: ${name}`);
     const ref = `builtin:${name}`;
-    if (!voiceStateCache.has(ref)) {
-        voiceStateCache.set(ref, stateFromVoiceRecord(predefinedVoiceRecords[name]));
-    }
+    await prepareVoice(ref, voiceSources.get(ref) || { record: predefinedVoiceRecords[name] });
     return ref;
 }
 
 async function cloneVoice(audioData, ref) {
-    const emb = await encodeVoiceAudio(audioData);
-    customEmbeddings.set(ref, emb);
-    voiceStateCache.set(ref, await buildVoiceConditionedState(emb));
+    await prepareVoice(ref, { embedding: await encodeVoiceAudio(audioData) });
     return ref;
 }
 
@@ -503,18 +547,13 @@ function cloneState(state) {
 }
 
 async function generate(text, voiceRef) {
-    if (!voiceStateCache.has(voiceRef)) {
-        throw new Error(`Voice '${voiceRef}' is not prepared.`);
-    }
     isGenerating = true;
     const { chunks, framesAfterEos } = splitIntoBestSentences(text);
     if (!chunks.length) throw new Error("No text to generate.");
 
-    const baseFlowState = voiceStateCache.get(voiceRef);
-    let mimiState = initStateFromManifest(bundleMetadata.mimi_state_manifest);
+    const baseFlowState = await prepareVoice(voiceRef);
     const emptySeq = createTensor("float32", new Float32Array(0), [1, 0, latentDim]);
     const emptyTextEmb = createTensor("float32", new Float32Array(0), [1, 0, conditioningDim]);
-    let flowLmState = cloneState(baseFlowState);
 
     const firstChunkFrames = 3;
     const normalChunkFrames = 12;
@@ -526,8 +565,8 @@ async function generate(text, voiceRef) {
     for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
         if (!isGenerating) break;
         // Each text chunk runs from the clean voice-conditioned state.
-        flowLmState = cloneState(baseFlowState);
-        mimiState = initStateFromManifest(bundleMetadata.mimi_state_manifest);
+        const flowLmState = cloneState(baseFlowState);
+        const mimiState = initStateFromManifest(bundleMetadata.mimi_state_manifest);
 
         const chunkText = chunks[chunkIdx];
         let isFirstAudioChunkOfTextChunk = true;

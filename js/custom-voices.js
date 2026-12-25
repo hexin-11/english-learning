@@ -1,19 +1,42 @@
 (function () {
   "use strict";
 
-  const engineUrl = new URL("voice-engine.mjs?v=20261206voices", document.currentScript.src);
+  const engineUrl = new URL("voice-engine.mjs?v=20261226audio", document.currentScript.src);
+  // Names in the pinned english_2026-04 bundle. No model download on page load.
+  const audioContextClass = window.AudioContext || window.webkitAudioContext;
+  const supported = Boolean(audioContextClass && window.Worker && window.WebAssembly);
+  const presets = supported ? ["alba", "azelma", "cosette", "eponine", "fantine", "javert", "jean", "marius"]
+    .map((preset) => ({ id: "preset:" + preset, name: preset[0].toUpperCase() + preset.slice(1), reference: { preset } })) : [];
   const databaseName = "hexin-custom-voices";
   const selectionKey = "hexin-custom-voice-selection:";
   const errorMessages = {
     INVALID_AUDIO: "speech.invalidAudio",
     AUDIO_TOO_SHORT: "speech.audioTooShort",
     AUDIO_TOO_LARGE: "speech.audioTooLarge",
+    VOICE_DOWNLOAD_FAILED: "speech.voiceDownloadFailed",
     PLAYBACK_BLOCKED: "speech.playbackBlocked"
   };
 
   let databasePromise;
   let enginePromise;
   let engine;
+  let context;
+
+  // Mobile browsers require resume() inside the original click, before imports.
+  async function unlockPlayback() {
+    if (!supported) throw new Error("CLONE_UNAVAILABLE");
+    if (!context || context.state === "closed") context = new audioContextClass();
+    if (context.state === "running") return;
+    let timer;
+    try {
+      await Promise.race([context.resume(), new Promise((_, reject) => { timer = setTimeout(reject, 3000); })]);
+      if (context.state !== "running") throw new Error();
+    } catch {
+      throw new Error("PLAYBACK_BLOCKED");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   function openDatabase() {
     if (!databasePromise) {
@@ -81,25 +104,31 @@
     const status = document.getElementById("custom-voice-status");
     const submit = document.getElementById("custom-voice-submit");
     const cancel = document.getElementById("custom-voice-cancel");
+    const options = document.getElementById("custom-voice-options");
+    const preview = document.getElementById("custom-voice-preview");
+    const sentence = document.getElementById("custom-voice-text");
+    const consent = document.getElementById("custom-voice-consent");
 
     let owner;
     let voices = [];
     let selectedId = "";
     let editingId = "";
     let file;
+    let prepared;
     let formVersion = 0;
     let playbackVersion = 0;
 
     const t = (key, variables) => window.SiteI18n.t(key, variables);
-    const selected = () => voices.find((voice) => voice.id === selectedId);
+    const list = () => [...voices, ...presets];
+    const selected = () => list().find((voice) => voice.id === selectedId);
 
     function render() {
-      renameButton.hidden = !selected();
+      renameButton.hidden = !selected() || Boolean(selected().reference.preset);
       onChange();
     }
 
     function select(id) {
-      selectedId = voices.some((voice) => voice.id === id) ? id : "";
+      selectedId = list().some((voice) => voice.id === id) ? id : "";
       try {
         if (selectedId) window.localStorage.setItem(selectionKey + owner, selectedId);
         else window.localStorage.removeItem(selectionKey + owner);
@@ -118,6 +147,7 @@
       owner = current;
       voices = [];
       selectedId = "";
+      try { selectedId = window.localStorage.getItem(selectionKey + current) || ""; } catch (_error) { /* optional */ }
       render();
 
       let savedVoices;
@@ -128,7 +158,6 @@
       }
       if (owner !== current) return;
       voices = savedVoices.sort((left, right) => left.createdAt - right.createdAt);
-      try { selectedId = window.localStorage.getItem(selectionKey + current) || ""; } catch (_error) { /* optional */ }
       if (selected()) loadEngine().catch(() => {});
       render();
     }
@@ -139,16 +168,20 @@
     }
 
     function openForm(voice) {
+      stop();
+      window.speechSynthesis?.cancel();
       formVersion += 1;
       editingId = voice?.id || "";
       file = undefined;
+      prepared = undefined;
       form.reset();
       fileName.textContent = "";
       nameInput.value = voice?.name || "";
       dropArea.hidden = Boolean(voice);
+      options.hidden = Boolean(voice);
       nameInput.disabled = false;
       fileInput.disabled = Boolean(voice);
-      submit.disabled = false;
+      submit.disabled = preview.disabled = consent.disabled = sentence.disabled = false;
       status.textContent = "";
       setFormText(title, voice ? "speech.renameTitle" : "speech.cloneTitle");
       setFormText(submit, voice ? "speech.saveVoiceName" : "speech.cloneSave");
@@ -157,7 +190,10 @@
     }
 
     function setFile(nextFile) {
+      if (fileInput.disabled) return;
+      prepared = undefined;
       file = nextFile;
+      consent.checked = false;
       fileName.textContent = file?.name || "";
       if (file && !nameInput.value.trim()) nameInput.value = file.name.replace(/\.[^.]+$/, "").trim().slice(0, 60);
       status.textContent = "";
@@ -169,14 +205,24 @@
         : errorMessages[error?.message] || "speech.cloneUnavailable";
     }
 
-    async function submitForm(event) {
+    async function submitForm(event, audition = false) {
       event.preventDefault();
       if (submit.disabled) return;
       const name = nameInput.value.trim();
       const editing = editingId && voices.find((voice) => voice.id === editingId);
-      if (!name || (!editing && !file)) {
-        status.textContent = t(name ? "speech.audioRequired" : "speech.voiceNameRequired");
-        (name ? fileInput : nameInput).focus();
+      if (!editing && !file) {
+        status.textContent = t("speech.audioRequired");
+        fileInput.focus();
+        return;
+      }
+      if (!editing && !consent.checked) {
+        status.textContent = t("speech.voiceConsent");
+        consent.focus();
+        return;
+      }
+      if (!audition && !name) {
+        status.textContent = t("speech.voiceNameRequired");
+        nameInput.focus();
         return;
       }
 
@@ -187,17 +233,26 @@
         if (stillOpen()) status.textContent = t(key, variables);
       };
       const sampleFile = file;
-      submit.disabled = nameInput.disabled = fileInput.disabled = true;
+      submit.disabled = nameInput.disabled = fileInput.disabled = preview.disabled = consent.disabled = sentence.disabled = true;
       try {
         let voice;
         if (editing) {
           voice = { ...editing, name };
         } else {
+          if (audition) await unlockPlayback();
+          if (!stillOpen()) return;
           onProgress("speech.clonePreparing");
-          await openDatabase();
+          if (!audition) await openDatabase();
           const runtime = await loadEngine();
           if (!stillOpen()) return;
-          const reference = await runtime.createVoice(sampleFile, { onStatus: onProgress });
+          const reference = prepared || await runtime.createVoice(sampleFile, { onStatus: onProgress });
+          if (!stillOpen()) return;
+          prepared = reference;
+          if (audition) {
+            await runtime.speakVoice(reference, sentence.value.trim() || sentence.defaultValue, { context, onStatus: onProgress });
+            onProgress("speech.previewReady");
+            return;
+          }
           voice = { id: `custom:${window.crypto.randomUUID()}`, owner: current, name, createdAt: Date.now(), reference };
         }
         if (!stillOpen()) return;
@@ -212,7 +267,7 @@
         onProgress(messageFor(error));
       } finally {
         if (stillOpen()) {
-          submit.disabled = nameInput.disabled = false;
+          submit.disabled = nameInput.disabled = preview.disabled = consent.disabled = sentence.disabled = false;
           fileInput.disabled = Boolean(editing);
         }
       }
@@ -229,12 +284,12 @@
         if (version === playbackVersion) onStatus(key, variables);
       };
       try {
+        await unlockPlayback();
+        if (version !== playbackVersion) return;
         const runtime = engine || await loadEngine();
         if (version !== playbackVersion) return;
-        await runtime.unlockPlayback();
-        if (version !== playbackVersion) return;
-        onProgress("speech.clonePreparing");
-        await runtime.speakVoice(voice.reference, text, { rate, onStatus: onProgress });
+        onProgress("speech.cloneGenerating");
+        await runtime.speakVoice(voice.reference, text, { rate, onStatus: onProgress, context });
         onProgress("speech.cloneDone");
       } catch (error) {
         onProgress(messageFor(error));
@@ -244,13 +299,16 @@
     addButton.addEventListener("click", () => openForm());
     renameButton.addEventListener("click", () => {
       const voice = selected();
-      if (voice) openForm(voice);
+      if (voice && !voice.reference.preset) openForm(voice);
     });
+    preview.addEventListener("click", (event) => submitForm(event, true));
     cancel.addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", () => {
       if (dialog.open) return;
+      stop();
       formVersion += 1;
       file = undefined;
+      prepared = undefined;
       fileInput.value = "";
       fileName.textContent = "";
       dropArea.classList.remove("is-dragging");
@@ -276,7 +334,7 @@
     window.addEventListener("storage", loadWorkspace);
     loadWorkspace();
 
-    return { list: () => voices, selected, select, speak, stop };
+    return { list, selected, select, speak, stop };
   }
 
   window.CustomVoices = { init };

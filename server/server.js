@@ -582,10 +582,10 @@ async function streamBrowserChat(req, res, body) {
 // source, local environment files and workspace artifacts outside the web root.
 async function tutorPage(url, res) {
   const file = url.pathname === "/" ? "/index.html" : url.pathname;
-  if (file !== "/index.html" && !/^\/(?:js|css|data|assets|vendor)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css|png|svg|jpg|json)$/.test(file)) {
+  if (file !== "/index.html" && !/^\/(?:js|css|data|assets|vendor)\/(?:[\w-]+\/)*[\w.-]+\.(?:m?js|css|png|svg|jpg|json)$/.test(file)) {
     return sendJson(res, 404, { error: "NOT_FOUND" });
   }
-  const mime = { js: "text/javascript", css: "text/css", svg: "image/svg+xml", html: "text/html",
+  const mime = { js: "text/javascript", mjs: "text/javascript", css: "text/css", svg: "image/svg+xml", html: "text/html",
     jpg: "image/jpeg", png: "image/png", json: "application/json" };
   try {
     const full = await fs.promises.realpath(path.join(ROOT, file));
