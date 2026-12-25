@@ -705,6 +705,13 @@ html[data-theme="dark"] .theme-icon-moon {
   gap: 6px;
 }
 
+.voice-mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
 .voice-action {
   color: var(--ink);
 }
@@ -2571,6 +2578,99 @@ body.lesson-is-dragging {
   overflow: auto;
 }
 
+.lesson-editor-form.custom-voice-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.voice-capture {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.voice-reading {
+  padding: 12px 15px;
+  background: var(--surface-soft);
+  border-radius: var(--radius-small);
+}
+
+.voice-reading span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.voice-reading p {
+  margin: 4px 0 0;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.voice-capture-row, .voice-record-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.voice-capture-row {
+  flex-wrap: wrap;
+}
+
+#custom-voice-record {
+  min-height: 42px;
+  padding: 0 12px;
+  font-size: 14px;
+  gap: 8px;
+}
+
+#custom-voice-record::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #e04343;
+}
+
+#custom-voice-record[data-recording="true"] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+#custom-voice-record[data-recording="true"]::before {
+  border-radius: 2px;
+  background: #ff6464;
+}
+
+#custom-voice-record-hint {
+  flex: 1 1 132px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.voice-record-meter {
+  flex: 1 1 125px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.voice-record-meter progress {
+  flex: 1;
+  width: 0;
+  height: 8px;
+  accent-color: #dc3838;
+}
+
+.voice-record-meter:not([hidden]) + #custom-voice-record-hint {
+  flex-basis: 100%;
+}
+
+#custom-voice-sample {
+  width: 100%;
+  height: 42px;
+}
+
 #custom-voice-options {
   display: grid;
   gap: 12px;
@@ -2606,7 +2706,7 @@ body.lesson-is-dragging {
   position: relative;
   display: grid;
   min-width: 0;
-  padding: 20px 16px;
+  padding: 12px;
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-small);
   background: var(--surface-soft);
@@ -2619,6 +2719,12 @@ body.lesson-is-dragging {
 .custom-voice-drop.is-dragging {
   border-color: var(--focus);
   background: var(--surface-hover);
+}
+
+.custom-voice-drop:has(input:disabled) {
+  cursor: default;
+  border-color: var(--line);
+  background: var(--surface-soft);
 }
 
 .custom-voice-drop:focus-within {
@@ -2649,6 +2755,10 @@ body.lesson-is-dragging {
 .custom-voice-status {
   min-height: 1.65em;
   margin: 0;
+}
+
+.custom-voice-status:empty {
+  display: none;
 }
 
 .custom-voice-form .button:disabled {

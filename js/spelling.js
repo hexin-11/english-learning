@@ -352,7 +352,8 @@
       button.setAttribute("aria-selected", String(selected));
       button.tabIndex = selected ? 0 : -1;
     });
-    savePreferences();
+    // Initial rendering must not create private data. Otherwise the first
+    // guest session reloads the page and interrupts an open voice recorder.
     renderStats();
     renderQuestion();
   }
@@ -454,12 +455,14 @@
     document.querySelectorAll("[data-spelling-mode]").forEach((button) => {
       button.addEventListener("click", () => {
         mode = button.dataset.spellingMode;
+        savePreferences();
         rebuildQuestions(true);
         focusAnswer();
       });
     });
     $("#spelling-lesson-filter").addEventListener("change", (event) => {
       lessonFilter = event.target.value;
+      savePreferences();
       rebuildQuestions(true);
       focusAnswer();
     });

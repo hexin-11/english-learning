@@ -296,6 +296,10 @@
     window.addEventListener("hexin:auth-changed", () => { session = null; if (location.hash === "#assessment") activate(); });
   }
 
-  window.AssessmentController = Object.freeze({ init, activate, newSession, scoreText });
+  function stopRecognition() {
+    recognition?.abort?.();
+  }
+
+  window.AssessmentController = Object.freeze({ init, activate, newSession, scoreText, stopRecognition });
   document.addEventListener("DOMContentLoaded", init);
 })();

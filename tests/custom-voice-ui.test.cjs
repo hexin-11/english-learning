@@ -13,6 +13,8 @@ function element(value = "") {
   return {
     value, children: [], dataset: {}, classList: { remove() {} },
     focus() {}, reset() {},
+    pause() {}, load() {},
+    removeAttribute(key) { delete this[key]; },
     showModal() { this.open = true; },
     close() { this.open = false; this.emit("close"); },
     addEventListener(type, fn) { this["on" + type] = fn; },
@@ -148,4 +150,155 @@ test("device, built-in and local voices stay distinct through import, reload and
   restored.checkGroups(1);
   assert.equal(restored.get("speech-status").textContent, restored.get("voice-label").textContent);
   assert.equal((await openPage(local)).select.value, "device1");
+});
+
+async function recordingPage() {
+  const nodes = {};
+  const get = id => nodes[id] ||= element();
+  const clips = new Map();
+  const sessions = [];
+  const extracted = [];
+  const played = [];
+  const mockEngine = {
+    stopVoice() {},
+    createVoice(file) { extracted.push(file); return { take: extracted.length }; },
+    speakVoice(reference, text) { played.push([reference.take, text]); }
+  };
+  const document = {
+    ...element(),
+    currentScript: { src: "https://example.invalid/js/custom-voices.js" },
+    getElementById: get
+  };
+  const window = {
+    ...browser(), crypto: { randomUUID: () => "sample" }, addEventListener() {},
+    AudioContext: class { state = "running"; }, Worker: class {}, WebAssembly,
+    URL: class extends URL {
+      static createObjectURL(file) {
+        const url = "blob:take-" + sessions.length;
+        clips.set(url, file);
+        return url;
+      }
+      static revokeObjectURL(url) { clips.delete(url); }
+    },
+    VoiceRecorder: {
+      start(callbacks) {
+        const file = new File([String(sessions.length)], "recording.wav", { type: "audio/wav" });
+        const session = {
+          ...callbacks, file,
+          stop() { queueMicrotask(() => callbacks.onFinish(file)); },
+          cancel() { session.cancelled = true; }
+        };
+        sessions.push(session);
+        return session;
+      }
+    }
+  };
+  const context = vm.createContext({ window, document, mockEngine, URL: window.URL });
+  for (const source of [read("i18n.js"), custom]) vm.runInContext(source, context);
+  const voices = window.CustomVoices.init({ onChange() {}, onStatus() {} });
+  await flush();
+  return { document, get, voices, sessions, clips, extracted, played, records: window.records, t: window.SiteI18n.t };
+}
+
+test("record, hear the original, preview a new sentence, retake and save only the chosen voice", async () => {
+  const { get, voices, sessions, clips, extracted, played, records, t } = await recordingPage();
+  const record = get("custom-voice-record");
+  const sample = get("custom-voice-sample");
+  const consent = get("custom-voice-consent");
+  const preview = get("custom-voice-preview");
+  const name = get("custom-voice-name");
+  const form = get("custom-voice-form");
+  assert.equal(sessions.length, 0);
+  get("record-custom-voice").emit("click");
+  assert.equal(get("custom-voice-dialog").open, true);
+  assert.equal(sessions.length, 1);
+  sessions[0].onStart();
+  sessions[0].onTick(5);
+  assert.equal(get("custom-voice-record-label").textContent, t("speech.stopRecording"));
+  assert.equal(get("custom-voice-progress").value, 5);
+  assert.equal(preview.disabled, true);
+  assert.equal(get("custom-voice-submit").disabled, true);
+  record.emit("click");
+  await flush();
+  assert.equal(get("custom-voice-record-label").textContent, t("speech.recordAgain"));
+  assert.equal(clips.get(sample.src), sessions[0].file);
+  assert.equal(name.value, t("speech.recordingName"));
+  await preview.emit("click");
+  await form.emit("submit");
+  assert.equal(get("custom-voice-status").textContent, t("speech.voiceConsent"));
+  assert.equal(extracted.length, 0);
+  name.value = "Reading practice";
+  consent.checked = true;
+  get("custom-voice-text").value = "How was your day?";
+  await preview.emit("click");
+  assert.deepEqual(played, [[1, "How was your day?"]]);
+  assert.equal(records.size, 0);
+
+  record.emit("click");
+  sessions[1].onStart();
+  sessions[1].onFinish(sessions[1].file); // Recorder reached its time limit.
+  assert.equal(clips.size, 1);
+  assert.equal(clips.get(sample.src), sessions[1].file);
+  assert.equal(consent.checked, false);
+  assert.equal(name.value, "Reading practice");
+  consent.checked = true;
+  await preview.emit("click");
+  await form.emit("submit");
+  assert.equal(extracted.length, 2, "saving reuses the preview of the second take");
+  assert.equal(extracted[0], sessions[0].file);
+  assert.equal(extracted[1], sessions[1].file);
+  assert.equal(records.size, 1);
+  assert.equal(voices.selected().name, "Reading practice");
+  assert.equal(voices.selected().reference.take, 2);
+  assert.equal(clips.size, 0, "closing releases the local playback URL");
+});
+
+test("denying microphone permission leaves file import usable", async () => {
+  const { get, sessions, extracted, voices, t } = await recordingPage();
+  get("add-custom-voice").emit("click");
+  assert.equal(sessions.length, 0, "import does not request microphone access");
+  get("custom-voice-record").emit("click");
+  sessions[0].onError("speech.micDenied");
+  assert.equal(get("custom-voice-record-hint").textContent, t("speech.micDenied"));
+  const input = get("custom-voice-file");
+  assert.equal(input.disabled, false);
+  input.files = [{ name: "My sample.wav" }];
+  input.emit("change");
+  get("custom-voice-consent").checked = true;
+  await get("custom-voice-form").emit("submit");
+  assert.deepEqual(extracted, input.files);
+  assert.equal(voices.selected().name, "My sample");
+});
+
+test("closing while waiting or recording cancels the session and ignores late audio", async () => {
+  const { get, sessions, clips, records } = await recordingPage();
+  for (const started of [false, true]) {
+    get("record-custom-voice").emit("click");
+    const session = sessions.at(-1);
+    if (started) session.onStart();
+    get("custom-voice-cancel").emit("click");
+    assert.equal(session.cancelled, true);
+    get("add-custom-voice").emit("click");
+    session.onFinish(session.file);
+    assert.equal(clips.size, 0);
+    assert.equal(get("custom-voice-name").value, "");
+    assert.equal(records.size, 0);
+    get("custom-voice-cancel").emit("click");
+  }
+});
+
+test("leaving the page interrupts a retake without replacing the previous recording", async () => {
+  const { document, get, sessions, clips, records, t } = await recordingPage();
+  get("record-custom-voice").emit("click");
+  sessions[0].onStart();
+  sessions[0].onFinish(sessions[0].file);
+  get("custom-voice-record").emit("click");
+  sessions[1].onStart();
+  document.hidden = true;
+  document.emit("visibilitychange");
+  assert.equal(sessions[1].cancelled, true);
+  assert.equal(get("custom-voice-record-hint").textContent, t("speech.micFailed"));
+  sessions[1].onFinish(sessions[1].file);
+  assert.equal(clips.get(get("custom-voice-sample").src), sessions[0].file);
+  assert.equal(records.size, 0);
 });

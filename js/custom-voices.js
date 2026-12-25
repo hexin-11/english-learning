@@ -98,6 +98,16 @@
     const title = document.getElementById("custom-voice-title");
     const form = document.getElementById("custom-voice-form");
     const nameInput = document.getElementById("custom-voice-name");
+    const recordButton = document.getElementById("record-custom-voice");
+    const capture = document.getElementById("custom-voice-capture");
+    const record = document.getElementById("custom-voice-record");
+    const recordLabel = document.getElementById("custom-voice-record-label");
+    const recordHint = document.getElementById("custom-voice-record-hint");
+    const meter = document.getElementById("custom-voice-meter");
+    const progress = document.getElementById("custom-voice-progress");
+    const time = document.getElementById("custom-voice-time");
+    const sample = document.getElementById("custom-voice-sample");
+    const reading = document.getElementById("custom-voice-reading");
     const dropArea = document.getElementById("custom-voice-drop");
     const fileInput = document.getElementById("custom-voice-file");
     const fileName = document.getElementById("custom-voice-file-name");
@@ -115,6 +125,9 @@
     let editingId = "";
     let file;
     let prepared;
+    let recording;
+    let sampleUrl;
+    let suggestedName;
     let formVersion = 0;
     let playbackVersion = 0;
 
@@ -167,36 +180,115 @@
       element.textContent = t(key);
     }
 
-    function openForm(voice) {
+    function setBusy(busy) {
+      submit.disabled = nameInput.disabled = preview.disabled = consent.disabled = sentence.disabled = busy;
+      fileInput.disabled = Boolean(editingId) || busy;
+      record.disabled = busy && !recording;
+      sample.hidden = Boolean(recording) || !sampleUrl;
+      sample.inert = busy;
+      if (busy && sampleUrl) sample.pause();
+    }
+
+    function clearSample() {
+      if (!sampleUrl) return;
+      sample.pause();
+      sample.removeAttribute("src");
+      sample.load();
+      window.URL.revokeObjectURL(sampleUrl);
+      sampleUrl = undefined;
+      sample.hidden = true;
+    }
+
+    function resetCapture(hint = sampleUrl ? "speech.recordedSample" : "speech.recordHint") {
+      recording?.cancel();
+      recording = undefined;
+      meter.hidden = reading.hidden = true;
+      dropArea.hidden = Boolean(editingId);
+      record.dataset.recording = "false";
+      setFormText(recordLabel, sampleUrl ? "speech.recordAgain" : "speech.startRecording");
+      setFormText(recordHint, hint);
+      setBusy(false);
+    }
+
+    function openForm(voice, useMic = false) {
       stop();
       window.speechSynthesis?.cancel();
       formVersion += 1;
       editingId = voice?.id || "";
       file = undefined;
       prepared = undefined;
+      suggestedName = "";
+      clearSample();
+      resetCapture();
       form.reset();
       fileName.textContent = "";
       nameInput.value = voice?.name || "";
-      dropArea.hidden = Boolean(voice);
-      options.hidden = Boolean(voice);
-      nameInput.disabled = false;
-      fileInput.disabled = Boolean(voice);
-      submit.disabled = preview.disabled = consent.disabled = sentence.disabled = false;
+      capture.hidden = options.hidden = Boolean(voice);
       status.textContent = "";
       setFormText(title, voice ? "speech.renameTitle" : "speech.cloneTitle");
       setFormText(submit, voice ? "speech.saveVoiceName" : "speech.cloneSave");
       dialog.showModal();
-      (voice ? nameInput : fileInput).focus();
+      (voice ? nameInput : useMic ? record : fileInput).focus();
+      dialog.scrollTop = 0;
+      if (useMic) startRecording();
     }
 
-    function setFile(nextFile) {
-      if (fileInput.disabled) return;
+    function setFile(nextFile, recorded = false) {
+      if (!nextFile || fileInput.disabled) return;
+      clearSample();
       prepared = undefined;
       file = nextFile;
       consent.checked = false;
-      fileName.textContent = file?.name || "";
-      if (file && !nameInput.value.trim()) nameInput.value = file.name.replace(/\.[^.]+$/, "").trim().slice(0, 60);
+      fileName.textContent = recorded ? "" : file.name;
+      const autoName = !nameInput.value.trim() || nameInput.value === suggestedName;
+      suggestedName = recorded ? t("speech.recordingName") : file.name.replace(/\.[^.]+$/, "").trim().slice(0, 60);
+      if (autoName) nameInput.value = suggestedName;
+      if (recorded) {
+        fileInput.value = "";
+        sampleUrl = window.URL.createObjectURL(file);
+        sample.src = sampleUrl;
+      }
+      resetCapture();
       status.textContent = "";
+    }
+
+    function startRecording() {
+      if (record.disabled || editingId || !dialog.open || recording) return;
+      if (!window.VoiceRecorder || !supported) return resetCapture("speech.micUnavailable");
+      window.AssessmentController?.stopRecognition?.();
+      window.speechSynthesis?.cancel();
+      stop();
+      status.textContent = "";
+      setFormText(recordLabel, "speech.cancel");
+      setFormText(recordHint, "speech.micWaiting");
+      const active = () => recording === session && dialog.open && owner === ownerId();
+      const session = window.VoiceRecorder.start({
+        onStart() {
+          if (!active()) return;
+          meter.hidden = reading.hidden = false;
+          dropArea.hidden = true;
+          record.dataset.recording = "true";
+          setFormText(recordLabel, "speech.stopRecording");
+          setFormText(recordHint, "speech.recordHint");
+        },
+        onTick(seconds) {
+          if (recording !== session) return;
+          progress.value = seconds;
+          const elapsed = "0:" + String(Math.floor(seconds)).padStart(2, "0") + " / 0:10";
+          if (time.textContent !== elapsed) time.textContent = elapsed;
+        },
+        onFinish(clip) {
+          if (!active()) return;
+          recording = undefined;
+          setBusy(false);
+          setFile(clip, true);
+        },
+        onError(key) {
+          if (active()) resetCapture(key);
+        }
+      });
+      recording = session;
+      setBusy(true);
     }
 
     function messageFor(error) {
@@ -233,7 +325,7 @@
         if (stillOpen()) status.textContent = t(key, variables);
       };
       const sampleFile = file;
-      submit.disabled = nameInput.disabled = fileInput.disabled = preview.disabled = consent.disabled = sentence.disabled = true;
+      setBusy(true);
       try {
         let voice;
         if (editing) {
@@ -266,10 +358,7 @@
       } catch (error) {
         onProgress(messageFor(error));
       } finally {
-        if (stillOpen()) {
-          submit.disabled = nameInput.disabled = preview.disabled = consent.disabled = sentence.disabled = false;
-          fileInput.disabled = Boolean(editing);
-        }
+        if (stillOpen()) setBusy(false);
       }
     }
 
@@ -297,6 +386,20 @@
     }
 
     addButton.addEventListener("click", () => openForm());
+    recordButton.addEventListener("click", () => openForm(null, true));
+    record.addEventListener("click", () => {
+      if (!recording) startRecording();
+      else if (meter.hidden) resetCapture();
+      else recording.stop();
+    });
+    function interruptCapture() {
+      if (recording) resetCapture("speech.micFailed");
+      if (sampleUrl) sample.pause();
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) interruptCapture();
+    });
+    window.addEventListener("pagehide", interruptCapture);
     renameButton.addEventListener("click", () => {
       const voice = selected();
       if (voice && !voice.reference.preset) openForm(voice);
@@ -306,6 +409,8 @@
     dialog.addEventListener("close", () => {
       if (dialog.open) return;
       stop();
+      clearSample();
+      resetCapture();
       formVersion += 1;
       file = undefined;
       prepared = undefined;

@@ -28,6 +28,30 @@ const sandbox = {
 
 vm.runInNewContext(spellingSource, sandbox, { filename: "spelling.js" });
 const core = windowObject.SpellingPracticeCore;
+// The first guest session must not reload just because the spelling tab
+// was rendered. A reload would interrupt an active microphone recording.
+const nodes = new Map();
+const element = id => {
+  if (!nodes.has(id)) nodes.set(id, {
+    options: [], lastElementChild: {}, style: { setProperty() {} },
+    append(option) { this.options.push(option); }, replaceChildren() {}, setAttribute() {},
+    addEventListener(type, listener) { this[type] = listener; }
+  });
+  return nodes.get(id);
+};
+const sentenceButton = element("sentence");
+sentenceButton.dataset = { spellingMode: "sentence" };
+vm.runInNewContext(spellingSource, {
+  ...sandbox, window: { ...windowObject, setTimeout() {} },
+  document: {
+    querySelector: element, createElement: () => ({}),
+    querySelectorAll: selector => selector === "[data-spelling-mode]" ? [sentenceButton] : []
+  }
+});
+assert.equal(localValues.has("hexin-spelling-preferences:v1"), false);
+sentenceButton.click();
+assert.equal(JSON.parse(localValues.get("hexin-spelling-preferences:v1")).mode, "sentence");
+
 const base = [{ id: "word:a", english: "available" }, { id: "word:b", english: "coding" }];
 const reviewQueue = core.buildReviewQueue(base, new Set(["word:a"]));
 assert.equal(reviewQueue.length, 3, "Saved mistakes should be appended to the practice queue");
