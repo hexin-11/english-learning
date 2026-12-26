@@ -6,6 +6,7 @@ const vm = require("node:vm");
 
 const worker = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev";
 const token = "fixture.owner.only";
+const ownerEmail = "owner@fixture.test";
 const source = (name) => fs.readFileSync(path.join(__dirname, "../js", name), "utf8");
 
 function page(stored = new Map()) {
@@ -14,7 +15,7 @@ function page(stored = new Map()) {
   const fixture = {
     owner: "alice", userId: "alice", ownsPrivateLessons: true, roleStatus: "ready",
     provider: "gemini", language: "zh", sessions: 0,
-    session: async () => ({ data: { session: { user: { id: "alice" }, access_token: token } } })
+    session: async () => ({ data: { session: { user: { id: "alice", email: fixture.email }, access_token: token } } })
   };
   const window = {
     XiaoHeContext: require("../js/agent-context.js"),
@@ -22,6 +23,7 @@ function page(stored = new Map()) {
     SiteI18n: { current: () => fixture.language },
     APP_CONFIG: { agentApiBase: worker },
     AccountWorkspace: { currentOwner: () => fixture.owner },
+    CoursePrivacy: { isOwnerEmail: (email) => email === ownerEmail },
     localStorage: {
       getItem: (key) => stored.get(key) || null,
       setItem: (key, value) => stored.set(key, value),
@@ -46,16 +48,19 @@ function page(stored = new Map()) {
     async fetch(url, options) {
       sent.push({ url, options });
       if (fixture.offline) throw new Error("offline");
+      if (fixture.respond) return fixture.respond(options);
       return new Response(JSON.stringify({ type: "done", provider: fixture.provider, reply: "OK" }) + "\n");
     }
   });
   vm.runInContext(source("cloud-sync.js").replace(/\}\)\(\);\s*$/, `
     client = { auth: { getSession: () => { fixture.sessions++; return fixture.session(); } } };
     window.setUser = () => {
-      activeUser = fixture.userId ? { id: fixture.userId } : null;
+      activeUser = fixture.userId ? { id: fixture.userId, email: fixture.email, is_anonymous: fixture.anonymous } : null;
       activeOwnsPrivateLessons = fixture.ownsPrivateLessons;
       roleStatus = fixture.roleStatus;
+      legacyOwnerLookup = fixture.legacy;
     };
+    window.verifyDesktopVoice = verifyDesktopVoice;
     window.setUser();
   })();`), sandbox);
   vm.runInContext(source("agent.js").replace(/\}\)\(\);\s*$/, `
@@ -143,6 +148,9 @@ async function checkVoiceAccess() {
   const body = JSON.stringify({ action: "speak", voiceId: "1".repeat(64), text: "Hello." });
   const controller = new AbortController();
   const post = () => window.CloudAuth.postTutorVoice("alice", body, controller.signal);
+  assert.equal(window.CloudAuth.getState().canUseDesktopVoice, true);
+  await window.verifyDesktopVoice();
+  assert.equal(fixture.sessions, 0, "normal owner profiles need no extra network check");
   window.APP_CONFIG.agentApiBase = "https://untrusted.invalid";
   assert.equal(await window.CloudAuth.postTutorChat(endpoint, "alice", body), null);
   await post();
@@ -175,8 +183,87 @@ async function checkVoiceAccess() {
   assert.equal(sent.length, 0, "never fall back to an unauthenticated voice request");
 }
 
+async function checkVoiceRecovery() {
+  const endpoint = worker + "/api/voice";
+  const probe = JSON.stringify({ action: "authorize" });
+  const audio = JSON.stringify({ action: "prepare", audio: "fixture" });
+  const verified = () => Response.json({ action: "authorize", ownerId: "alice" });
+  const setup = (options = {}) => {
+    const { fixture, window, sent } = page();
+    Object.assign(fixture, { email: ownerEmail, ownsPrivateLessons: false, respond: verified }, options);
+    window.setUser();
+    const post = () => window.CloudAuth.postTutorVoice("alice", audio);
+    const enabled = () => window.CloudAuth.getState().canUseDesktopVoice;
+    assert.equal(enabled(), false);
+    return { fixture, window, sent, post, enabled };
+  };
+  for (const options of [{}, { roleStatus: "schema-missing" }, { legacy: true, ownsPrivateLessons: true }]) {
+    const { fixture, window, sent, enabled, post } = setup(options);
+    window.APP_CONFIG.agentApiBase = "https://untrusted.invalid";
+    assert.equal(await post(), null);
+    await window.verifyDesktopVoice();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].url, endpoint);
+    assert.equal(sent[0].options.body, probe);
+    assert.equal(sent[0].options.headers.Authorization, "Bearer " + token);
+    assert.equal(enabled(), true);
+    assert.equal(window.CloudAuth.getState().ownsPrivateLessons, fixture.ownsPrivateLessons);
+    if (!fixture.ownsPrivateLessons) {
+      assert.equal(await window.CloudAuth.postTutorChat(worker + "/api/chat/stream", "alice", "{}"), null);
+    }
+    await window.verifyDesktopVoice();
+    await post();
+    assert.deepEqual(sent.map(r => r.options.body), [probe, audio]);
+    fixture.email = "other@fixture.test";
+    window.setUser();
+    assert.equal(enabled(), false);
+    assert.equal(await post(), null);
+    assert.equal(sent.length, 2);
+  }
+  for (const options of [
+    { email: "other@fixture.test" }, { anonymous: true }, { userId: "" }, { owner: "bob" },
+    { session: async () => ({ data: { session: { user: { id: "alice", email: "other@fixture.test" }, access_token: token } } }) },
+    { session: async () => ({ data: { session: { user: { id: "bob", email: ownerEmail }, access_token: token } } }) }
+  ]) {
+    const { window, sent, enabled, post } = setup(options);
+    await window.verifyDesktopVoice();
+    assert.equal(enabled(), false);
+    assert.equal(await post(), null);
+    assert.equal(sent.length, 0, "unrelated sessions must not trigger a network probe");
+  }
+  for (const options of [
+    { offline: true },
+    { respond: () => Response.json({ action: "authorize", ownerId: "bob" }) },
+    { respond: () => Response.json({ action: "authorize", ownerId: "alice" }, { status: 403 }) }
+  ]) {
+    const { window, sent, enabled, post } = setup(options);
+    await window.verifyDesktopVoice();
+    assert.equal(enabled(), false);
+    assert.equal(await post(), null);
+    assert.deepEqual(sent.map(r => r.options.body), [probe]);
+  }
+  const p = setup();
+  p.fixture.respond = () => {
+    p.fixture.owner = "bob";
+    return verified();
+  };
+  await p.window.verifyDesktopVoice();
+  p.fixture.owner = "alice";
+  assert.equal(p.enabled(), false, "a late response cannot grant access after a workspace switch");
+  assert.equal(await p.post(), null);
+  assert.deepEqual(p.sent.map(r => r.options.body), [probe]);
+  const revoked = setup();
+  await revoked.window.verifyDesktopVoice();
+  revoked.fixture.respond = () => new Response(null, { status: 403 });
+  assert.equal((await revoked.post()).status, 403);
+  assert.equal(revoked.enabled(), false);
+  assert.equal(await revoked.post(), null);
+  assert.deepEqual(revoked.sent.map(r => r.options.body), [probe, audio], "no further uploads after revocation");
+}
+
 (async () => {
   await checkVoiceAccess();
+  await checkVoiceRecovery();
   await checkTabRecovery();
   const { fixture, window, sent, ask, chat, status, stored } = page();
   fixture.provider = "local-qwen";

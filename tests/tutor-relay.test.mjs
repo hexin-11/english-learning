@@ -139,15 +139,26 @@ assert.equal((await voiceCheck("Bearer wrong")).status, 403);
 assert.equal((await voice(speak, { Origin: "https://example.net" })).status, 403);
 assert.equal((await voice(speak, { Origin: "null" })).status, 403);
 assert.equal((await voice(speak, { Authorization: "Bearer " + key })).status, 403);
-for (identity of [{ ...session, is_anonymous: true }, { ...session, email: "other@example.org" }, "redirect", null]) {
+const authorize = { action: "authorize" };
+for (identity of [{ ...session, is_anonymous: true }, { ...session, email: "other@example.org" },
+  { ...session, email_confirmed_at: null }, "redirect", null]) {
   assert.equal((await voice(speak)).status, 403);
+  assert.equal((await voice(authorize)).status, 403);
 }
 identity = session;
+connected = false;
+const grant = await voice(authorize);
+assert.equal(grant.status, 200);
+assert.equal(grant.headers.get("Cache-Control"), "no-store");
+assert.deepEqual(await grant.json(), { action: "authorize", ownerId: session.id });
+assert.equal(sent, beforeVoice, "voice authorization cannot contact the desktop");
+connected = true;
 assert.equal((await voice(prepare, { "Content-Type": "text/plain" })).status, 415);
 assert.equal((await voice(speak, { "Content-Length": "650000" })).status, 413);
 assert.equal((await voice(" ".repeat(650000))).status, 413);
 for (const body of [
-  "{bad", null, { action: "check" }, { ...speak, args: [] }, { ...prepare, path: "voice.wav" },
+  "{bad", null, { action: "check" }, { ...authorize, audio: prepare.audio }, { ...authorize, text: "Hi" },
+  { ...speak, args: [] }, { ...prepare, path: "voice.wav" },
   { ...speak, voiceId: voiceId.toUpperCase() }, { ...speak, voiceId: "../test" },
   ...["", "词典", "hello\nworld", "abc\0", "<script>x</script>", "X".repeat(281)].map((text) => ({ ...speak, text })),
   ...[143998, 144001, 480002].map((bytes) => ({ ...prepare, audio: Buffer.alloc(bytes).toString("base64") })),

@@ -132,13 +132,13 @@ test("device, built-in and local voices stay distinct through import, reload and
   get("custom-voice-text").value = "Try another sentence.";
   await get("custom-voice-preview").emit("click");
   assert.deepEqual(played.pop(), ["custom", "Try another sentence."]);
-  assert.equal(rates.at(-1), 0.8, "dialog uses the same reading rate as the lessons");
+  assert.equal(rates.at(-1), 1, "compare with the original recording at natural speed");
   assert.equal(local.records.size, 0, "preview does not save the recording");
   await get("custom-voice-form").emit("submit");
   assert.equal(created, 1, "save reuses the preview");
   page.checkGroups(1);
   assert.equal(page.select.value, "custom:sample");
-  assert.equal(get("voice-model-hint").textContent, page.t("speech.localHint"));
+  assert.equal(get("voice-model-hint").textContent, page.t("speech.qwenLogin"));
   assert.equal(settings.voiceURI, "device0", "local IDs stay out of synced settings");
 
   (await openPage(browser())).checkGroups(0);
@@ -273,6 +273,16 @@ test("only an authenticated owner can opt in and an already open recording stays
   assert.equal(toggle.checked, true);
   get("add-custom-voice").emit("click");
   assert.equal(get("custom-voice-audio-hint").textContent, t("speech.qwenAudioHint"));
+  const inDialog = get("custom-voice-desktop-toggle");
+  assert.equal(inDialog.checked, true);
+  inDialog.checked = false;
+  inDialog.emit("change");
+  assert.equal(voices.desktopEnabled(), false);
+  assert.equal(get("custom-voice-provider").textContent, t("speech.localHint"));
+  inDialog.checked = true;
+  inDialog.emit("change");
+  assert.equal(voices.desktopEnabled(), true);
+  assert.equal(get("custom-voice-provider").textContent, t("speech.qwenPreview"));
   get("custom-voice-dialog").close();
   toggle.checked = false;
   toggle.emit("change");

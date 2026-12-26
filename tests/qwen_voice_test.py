@@ -66,6 +66,28 @@ class PromptTests(unittest.TestCase):
         with self.assertRaises(voice.MissingPrompt):
             voice.load_prompt(path)
 
+    def test_sampling_depends_only_on_voice_and_normalized_text(self):
+        service = voice.VoiceService()
+        first, second = "a" * 64, "b" * 64
+
+        def generate(**kwargs):
+            self.assertEqual(kwargs["temperature"], 0.9)
+            self.assertEqual(kwargs["subtalker_temperature"], 0.9)
+            return [torch.rand(3200).numpy()], voice.RATE
+
+        with patch.object(voice, "load_prompt"), patch.object(service, "synthesizer") as model, \
+                patch.object(torch.cuda, "device_count", return_value=0), \
+                patch.object(torch.cuda, "manual_seed_all"):
+            model.return_value.generate_voice_clone.side_effect = generate
+            state = torch.get_rng_state()
+            original = service.speak(first, "  Good   morning ")
+            self.assertEqual(model.return_value.generate_voice_clone.call_args.kwargs["text"],
+                             "Good morning.")
+            self.assertNotEqual(service.speak(first, "Good evening."), original)
+            self.assertNotEqual(service.speak(second, "Good morning."), original)
+            self.assertEqual(service.speak(first, "Good morning."), original)
+            self.assertTrue(torch.equal(state, torch.get_rng_state()))
+
 
 if __name__ == "__main__":
     unittest.main()

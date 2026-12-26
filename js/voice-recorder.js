@@ -64,6 +64,27 @@
       onFinish(wav(audio, rate));
     }
 
+    async function requestMicrophone(devices) {
+      // Preserve the speaker's dynamics and tone. Keep each preference
+      // optional so hardware with built-in processing can still record.
+      const audio = {
+        channelCount: { ideal: 1 },
+        autoGainControl: { ideal: false },
+        echoCancellation: { ideal: false },
+        noiseSuppression: { ideal: false }
+      };
+      try {
+        return await devices.getUserMedia({ audio });
+      } catch (error) {
+        // Only older implementations rejecting the constraints may retry.
+        // Never prompt again after cancellation or a permission error.
+        if (closed || !["TypeError", "OverconstrainedError", "ConstraintNotSatisfiedError"].includes(error.name)) {
+          throw error;
+        }
+        return devices.getUserMedia({ audio: true });
+      }
+    }
+
     async function connect() {
       const devices = window.navigator?.mediaDevices;
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -77,7 +98,7 @@
       await Promise.all([
         context.resume(),
         context.audioWorklet.addModule(processorUrl.href),
-        devices.getUserMedia({ audio: true }).then(granted => {
+        requestMicrophone(devices).then(granted => {
           if (closed) return granted.getTracks().forEach(track => track.stop());
           stream = granted;
           for (const track of stream.getAudioTracks()) track.onended = () => fail();

@@ -33,6 +33,9 @@
   let activeRole = readRoleHint();
   let activeOwnsPrivateLessons = readPrivateLessonOwnerHint();
   let roleStatus = "checking";
+  let legacyOwnerLookup = false;
+  let verifiedVoiceOwner = "";
+  let voiceProbe = null;
   let initializedUserId = "";
   let pendingCloudRow = null;
   let recoveryMode = false;
@@ -228,7 +231,8 @@
         email: activeUser?.email || "",
         role: activeRole,
         roleStatus,
-        ownsPrivateLessons: activeOwnsPrivateLessons
+        ownsPrivateLessons: activeOwnsPrivateLessons,
+        canUseDesktopVoice: canUseDesktopVoice()
       }
     }));
   }
@@ -467,17 +471,21 @@
       activeOwnsPrivateLessons = false;
       return activeRole;
     }
+    const user = activeUser;
     let result = await client
       .from(PROFILE_TABLE)
       .select("role, owns_private_lessons")
-      .eq("user_id", activeUser.id)
+      .eq("user_id", user.id)
       .maybeSingle();
-    if (result.error && String(result.error.message || "").includes("owns_private_lessons")) {
+    if (activeUser !== user) return activeRole;
+    const legacy = Boolean(result.error && String(result.error.message || "").includes("owns_private_lessons"));
+    if (legacy) {
       const legacyResult = await client
         .from(PROFILE_TABLE)
         .select("role")
-        .eq("user_id", activeUser.id)
+        .eq("user_id", user.id)
         .maybeSingle();
+      if (activeUser !== user) return activeRole;
       result = legacyResult.error
         ? legacyResult
         : {
@@ -488,6 +496,8 @@
             error: null
           };
     }
+    // Old schemas infer lesson access by email. That hint must never enable voice uploads.
+    legacyOwnerLookup = legacy;
     if (result.error) {
       setRole("user", "schema-missing");
       activeOwnsPrivateLessons = readPrivateLessonOwnerHint(activeUser.id);
@@ -776,6 +786,9 @@
 
   async function adoptSession(session) {
     const nextUser = session?.user || null;
+    if (!nextUser || nextUser.id !== activeUser?.id || nextUser.email !== activeUser?.email) {
+      resetVoiceAuthorization();
+    }
     if (!nextUser) {
       stopContinuousSync();
       activeUser = null;
@@ -801,12 +814,14 @@
     }
     const pageHadPrivateLessons = window.CoursePrivacy?.isOwnerAccount?.() || false;
     await fetchActiveRole();
+    if (activeUser !== nextUser) return;
     if (pageHadPrivateLessons !== (window.CoursePrivacy?.isOwnerAccount?.() || false)) {
       reloadWorkspace();
       return;
     }
     showSignedIn();
     dispatchAuthState();
+    verifyDesktopVoice();
     if (initializedUserId === nextUser.id) {
       startContinuousSync();
       scheduleBackgroundSync(0);
@@ -1238,20 +1253,73 @@
   // Each public method has its own fixed destination. Never send the session
   // token or an audio sample to a configurable agent URL.
   const tutorWorker = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev";
+  const voiceEndpoint = tutorWorker + "/api/voice";
+  const hasVoiceProfile = () => roleStatus === "ready" && activeOwnsPrivateLessons && !legacyOwnerLookup;
+  const voiceCandidate = user => !!user?.id && user.id !== "guest" && !user.is_anonymous
+    && window.CoursePrivacy?.isOwnerEmail?.(user.email) === true;
+
+  function canUseDesktopVoice() {
+    return Boolean(activeUser?.id && activeUser.id === WORKSPACE?.currentOwner?.()
+      && (hasVoiceProfile() || (verifiedVoiceOwner === activeUser.id && voiceCandidate(activeUser))));
+  }
+
+  function resetVoiceAuthorization() {
+    verifiedVoiceOwner = "";
+    voiceProbe?.abort();
+    voiceProbe = null;
+  }
+
+  async function verifyDesktopVoice() {
+    if (hasVoiceProfile() || !voiceCandidate(activeUser)) {
+      resetVoiceAuthorization();
+      return;
+    }
+    const owner = activeUser.id;
+    if (voiceProbe || owner !== WORKSPACE?.currentOwner?.() || verifiedVoiceOwner === owner) return;
+    const probe = new AbortController();
+    voiceProbe = probe;
+    const timer = window.setTimeout(() => probe.abort(), 9000);
+    try {
+      const response = await postPrivateTutor(voiceEndpoint, owner, JSON.stringify({ action: "authorize" }),
+        probe.signal, true);
+      const result = response?.ok && await response.json();
+      if (result?.action !== "authorize" || result.ownerId !== owner || probe.signal.aborted
+        || probe !== voiceProbe || activeUser?.id !== owner || WORKSPACE?.currentOwner?.() !== owner
+        || !voiceCandidate(activeUser)) return;
+      verifiedVoiceOwner = owner;
+      dispatchAuthState();
+    } catch {
+      // A new session or a role refresh can retry. Keep browser-only playback available.
+    } finally {
+      window.clearTimeout(timer);
+      if (voiceProbe === probe) voiceProbe = null;
+    }
+  }
+
   async function postTutorChat(url, owner, body, signal) {
     const endpoint = tutorWorker + "/api/chat/stream";
     if (url !== endpoint) return null;
     return postPrivateTutor(endpoint, owner, body, signal);
   }
 
-  function postTutorVoice(owner, body, signal) {
-    return postPrivateTutor(tutorWorker + "/api/voice", owner, body, signal);
+  async function postTutorVoice(owner, body, signal) {
+    const response = await postPrivateTutor(voiceEndpoint, owner, body, signal);
+    if ((response?.status === 401 || response?.status === 403) && verifiedVoiceOwner === owner) {
+      resetVoiceAuthorization();
+      dispatchAuthState();
+    }
+    return response;
   }
 
   // The Worker independently checks the account. Local hints alone never grant access.
-  async function postPrivateTutor(endpoint, owner, body, signal) {
-    if (!client || !activeUser || !activeOwnsPrivateLessons
-      || roleStatus !== "ready" || !owner || owner === "guest" || signal?.aborted) return null;
+  async function postPrivateTutor(endpoint, owner, body, signal, verifyOnly = false) {
+    const voice = endpoint === voiceEndpoint;
+    const allowed = () => {
+      if (!voice) return roleStatus === "ready" && activeOwnsPrivateLessons;
+      if (verifyOnly) return voiceCandidate(activeUser);
+      return hasVoiceProfile() || (verifiedVoiceOwner === owner && voiceCandidate(activeUser));
+    };
+    if (!client || !activeUser || !allowed() || !owner || owner === "guest" || signal?.aborted) return null;
     const sameOwner = () => activeUser?.id === owner && WORKSPACE?.currentOwner?.() === owner;
     if (!sameOwner()) throw new Error("TASK_OWNER_CHANGED");
     let timer;
@@ -1268,9 +1336,10 @@
       window.clearTimeout(timer);
     }
     if (!sameOwner()) throw new Error("TASK_OWNER_CHANGED");
-    if (!result || result.error || signal?.aborted || !activeOwnsPrivateLessons || roleStatus !== "ready") return null;
+    if (!result || result.error || signal?.aborted || !allowed()) return null;
     const session = result.data?.session;
     if (session?.user?.id !== owner) throw new Error("TASK_OWNER_CHANGED");
+    if (voice && (verifyOnly || !hasVoiceProfile()) && !voiceCandidate(session.user)) return null;
     if (typeof session.access_token !== "string" || !/^[\w.-]+$/.test(session.access_token)
       || (session.expires_at && session.expires_at * 1000 <= Date.now())) return null;
     return fetch(endpoint, {
@@ -1295,12 +1364,14 @@
       email: activeUser?.email || "",
       role: activeRole,
       roleStatus,
-      ownsPrivateLessons: activeOwnsPrivateLessons
+      ownsPrivateLessons: activeOwnsPrivateLessons,
+      canUseDesktopVoice: canUseDesktopVoice()
     }),
     refreshRole: async () => {
       await fetchActiveRole();
       showSignedIn();
       dispatchAuthState();
+      await verifyDesktopVoice();
       return activeRole;
     },
     refreshPublicLessons,

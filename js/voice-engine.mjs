@@ -1,7 +1,7 @@
 // Pocket TTS by Kyutai (CC BY 4.0), via pocket-tts-js 0.1.0 (MIT).
 import { PocketTTS } from "../vendor/pocket-tts-js/src/index.js?v=20261227timbre";
 import { changeTempo } from "./speech-tempo.mjs?v=20261227timbre";
-import { QWEN_RATE, tryDesktopVoice } from "./qwen-voice.mjs?v=20261227desktop";
+import { QWEN_RATE, tryDesktopVoice } from "./qwen-voice.mjs?v=20261227compare";
 
 const MODEL_URL = "https://huggingface.co/vlapky/pocket-tts-onnx/resolve/c469236dbc5f68287fa2fbf175b66de3b80123af/onnx";
 const REFERENCE_RATE = 24000;

@@ -111,6 +111,15 @@ assert.equal(delayed.signal.aborted, true);
 delayed.resolve(spokenResponse());
 await interrupted;
 assert.equal(played, null);
+for (const [status, expected] of [[403, /VOICE_AUTH/], [429, /VOICE_BUSY/], [503, /VOICE_UNAVAILABLE/]]) {
+  const strict = job(() => Response.json({ error: "offline" }, { status }));
+  strict.requireDesktop = true;
+  await assert.rejects(speakVoice(remote, "Compare.", { desktop: strict, context }), expected);
+  assert.equal(strict.fallback, undefined);
+}
+const unsupported = job(() => assert.fail("No uploading for unsupported preview text"));
+unsupported.requireDesktop = true;
+await assert.rejects(speakVoice(remote, "中文", { desktop: unsupported, context }), /VOICE_TEXT/);
 assert.equal(calls.length, 0, "desktop playback and cancellation must not load Pocket TTS");
 
 const reference = await createVoice(sample(audio), { onStatus });

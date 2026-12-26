@@ -149,6 +149,7 @@ class VoiceService:
 
     def speak(self, voice_id, text):
         import numpy as np
+        import torch
 
         if (not isinstance(text, str) or not 1 <= len(text) <= 280 or
                 not text.isprintable() or not re.search("[a-zA-Z]", text)):
@@ -156,13 +157,21 @@ class VoiceService:
         item = load_prompt(prompt_path(voice_id))
         item.ref_code = item.ref_code.to("cuda:0")
         item.ref_spk_embedding = item.ref_spk_embedding.to("cuda:0")
-        text = text.strip()
+        text = " ".join(text.split())
         if text[-1].isalpha():
             text += "."
-        waves, rate = self.synthesizer().generate_voice_clone(
-            text=text, language="English", voice_clone_prompt=[item],
-            non_streaming_mode=True, max_new_tokens=360,
-        )
+        # Load before seeding so a cold start does not change the sampled voice.
+        tts = self.synthesizer()
+        seed = int.from_bytes(hashlib.sha256((voice_id + text).encode()).digest()[:8], "big")
+        # The bridge serializes requests. Restore both CPU and CUDA RNG states
+        # after each utterance, even when generation fails.
+        with torch.random.fork_rng():
+            torch.manual_seed(seed)
+            waves, rate = tts.generate_voice_clone(
+                text=text, language="English", voice_clone_prompt=[item],
+                non_streaming_mode=True, max_new_tokens=360,
+                temperature=0.9, subtalker_temperature=0.9,
+            )
         audio = np.asarray(waves[0], dtype=np.float32).reshape(-1)
         if (rate != RATE or not RATE // 10 <= audio.size <= RATE * 30
                 or not np.isfinite(audio).all() or np.std(audio) < 0.001):

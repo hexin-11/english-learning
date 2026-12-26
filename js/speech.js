@@ -174,7 +174,8 @@
     if (hint) {
       const preset = customSelected?.reference?.preset;
       hint.hidden = !customSelected || (!preset && speechState.custom?.desktopEnabled?.());
-      hint.textContent = hint.hidden ? "" : t(preset ? "speech.presetHint" : "speech.localHint");
+      hint.textContent = hint.hidden ? "" : t(preset ? "speech.presetHint" :
+        (speechState.custom?.localHint?.() || "speech.localHint"));
     }
     speechState.accentInputs.forEach((input) => { input.disabled = !window.speechSynthesis || Boolean(customSelected); });
     speechState.voiceSelect.disabled = !window.speechSynthesis && !customVoices.length;
@@ -243,7 +244,7 @@
     return Number(speechState.rateInput ? speechState.rateInput.value : 0.8);
   }
 
-  function speak(text, accentOverride) {
+  function speak(text, accentOverride, audition = false) {
     const content = String(text || "").trim();
     if (!content) return;
 
@@ -253,7 +254,7 @@
     cancelPlayback();
     // Do not substitute a device voice while IndexedDB is restoring a recording.
     if (customVoice || (!requestedAccent && speechState.custom?.needsCustomVoice?.())) {
-      speechState.custom.speak(customVoice, content, rate);
+      speechState.custom.speak(customVoice, content, rate, audition);
       return;
     }
 
@@ -379,7 +380,6 @@
 
     speechState.custom = window.CustomVoices?.init({
       onChange: renderVoiceOptions,
-      getRate,
       onStatus: (key, variables) => setStatus(t(key, variables))
     });
     speechState.picker = window.VoicePicker?.init({
@@ -387,7 +387,7 @@
     });
     renderVoiceOptions();
     document.getElementById?.("preview-voice")?.addEventListener("click", () => {
-      speak("Good morning! Let's practice English together.");
+      speak("Good morning! Let's practice English together.", null, true);
     });
 
     if (window.speechSynthesis) {

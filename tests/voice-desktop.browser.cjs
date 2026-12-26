@@ -49,7 +49,8 @@ async function run(browser, mobile) {
   page.on("pageerror", error => errors.push(error.message));
   const get = id => page.locator("#" + id);
   const click = el => mobile ? el.tap() : el.click();
-  const read = () => page.waitForFunction(() => document.getElementById("speech-status").textContent === "朗读完成");
+  const read = (model = "Qwen3-TTS") => page.waitForFunction(model =>
+    document.getElementById("speech-status").textContent === model + " 原速试听完成", model);
   await context.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -126,11 +127,11 @@ async function run(browser, mobile) {
     const toggle = get("voice-desktop-toggle");
     await toggle.waitFor();
     assert.equal(await toggle.isChecked(), false);
-    await click(toggle);
     await click(get("original-custom-voice"));
     await click(get("stop-speech"));
     assert.deepEqual(requests, [], "enabling and hearing the original must never send audio");
-    await click(get("preview-voice"));
+    await click(get("voice-desktop-try"));
+    assert.equal(await toggle.isChecked(), true);
     await read();
     assert.deepEqual(requests, ["prepare", "speak"]);
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -140,6 +141,13 @@ async function run(browser, mobile) {
     await read();
     assert.deepEqual(requests, ["prepare", "speak", "speak"], "cached old voice survives reload");
     await click(get("add-custom-voice"));
+    const formToggle = get("custom-voice-desktop-toggle");
+    assert.equal(await formToggle.isChecked(), true);
+    await click(formToggle);
+    assert.equal(await toggle.isChecked(), false);
+    assert.match(await get("custom-voice-provider").innerText(), /Pocket TTS/);
+    await click(formToggle);
+    assert.equal(await toggle.isChecked(), true);
     assert.match(await get("custom-voice-audio-hint").innerText(), /Cloudflare/);
     await get("custom-voice-file").setInputFiles({ name: "New sample.wav", mimeType: "audio/wav", buffer: testWave() });
     await click(get("custom-voice-preview"));
@@ -156,12 +164,15 @@ async function run(browser, mobile) {
     assert.equal(await page.evaluate(() => window.pocketLoaded), undefined);
     offline = true;
     await click(get("preview-voice"));
+    await page.waitForFunction(() => document.getElementById("speech-status").textContent.includes("Qwen 没有生成声音"));
+    assert.equal(await page.evaluate(() => window.pocketLoaded), undefined);
+    await page.evaluate(() => window.SpeechController.speak("Lesson text."));
     await page.waitForFunction(() => document.getElementById("speech-status").textContent.includes("已改用浏览器。朗读完成"));
     assert.equal(await page.evaluate(() => window.pocketLoaded), true);
     await click(toggle);
     await click(get("preview-voice"));
-    await read();
-    assert.deepEqual(requests.slice(6), ["speak"], "no further requests while the switch is off");
+    await read("Pocket TTS");
+    assert.deepEqual(requests.slice(6), ["speak", "speak"], "no further requests while the switch is off");
     assert.deepEqual(errors, []);
     assert.deepEqual(downloads, []);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);

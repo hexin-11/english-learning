@@ -86,7 +86,7 @@ async function bridgeAuthorized(request, env) {
   return actual.reduce((diff, byte, i) => diff | (byte ^ expected[i]), 0) === 0;
 }
 
-async function isOwner(request, env) {
+async function verifiedOwnerId(request, env) {
   const token = request.headers.get("Authorization") || "";
   if (!/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(token) || token.length > 8192 || !env.TUTOR_OWNER_EMAIL) return false;
   const controller = new AbortController();
@@ -99,13 +99,17 @@ async function isOwner(request, env) {
     });
     if (!response.ok) return false;
     const user = await response.json();
-    return Boolean(user?.id && user.email_confirmed_at && !user.is_anonymous
-      && user.email?.toLowerCase() === env.TUTOR_OWNER_EMAIL.toLowerCase());
+    return typeof user?.id === "string" && user.email_confirmed_at && !user.is_anonymous
+      && user.email?.toLowerCase() === env.TUTOR_OWNER_EMAIL.toLowerCase() && user.id;
   } catch {
     return false;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function isOwner(request, env) {
+  return Boolean(await verifiedOwnerId(request, env));
 }
 
 async function infer(env, task, context, timeout) {
@@ -160,7 +164,8 @@ export async function mobileVoice(request, env, cors) {
   const fail = (status, error) => voiceJson({ error }, status, cors);
   if (request.method !== "POST") return fail(405, "METHOD_NOT_ALLOWED");
   if (!env.TUTOR_RELAY || !env.TUTOR_RELAY_SECRET) return fail(503, "VOICE_UNAVAILABLE");
-  if (request.headers.get("Origin") === "null" || !await isOwner(request, env)) return fail(403, "FORBIDDEN");
+  const ownerId = request.headers.get("Origin") !== "null" && await verifiedOwnerId(request, env);
+  if (!ownerId) return fail(403, "FORBIDDEN");
   if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return fail(415, "INVALID_CONTENT_TYPE");
   }
@@ -180,6 +185,10 @@ export async function mobileVoice(request, env, cors) {
     body = JSON.parse(text + decoder.decode());
   } catch {
     return fail(400, "INVALID_JSON");
+  }
+  // Resolve an incomplete profile without sending audio or waking the desktop.
+  if (body?.action === "authorize" && Object.keys(body).length === 1) {
+    return voiceJson({ action: "authorize", ownerId }, 200, cors);
   }
   if (!validVoiceRequest(body)) return fail(400, "INVALID_VOICE_REQUEST");
   return voiceResponse(env, body, cors);

@@ -890,6 +890,19 @@ html[data-theme="dark"] .theme-icon-moon {
   gap: 2px;
 }
 
+.voice-desktop-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+#voice-desktop-try {
+  border-color: var(--ink);
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
 .voice-desktop .voice-consent {
   width: fit-content;
   min-height: 32px;

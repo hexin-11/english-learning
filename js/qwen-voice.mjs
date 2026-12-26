@@ -45,7 +45,9 @@ async function request(desktop, payload) {
   try {
     if (desktop.signal.aborted) throw new Error("VOICE_STOPPED");
     const response = await desktop.post(JSON.stringify(payload), controller.signal);
-    if (!response) throw new Error("VOICE_UNAVAILABLE");
+    if (!response || response.status === 401 || response.status === 403) throw new Error("VOICE_AUTH");
+    if (response.status === 429) throw new Error("VOICE_BUSY");
+    if (response.status === 503) throw new Error("VOICE_UNAVAILABLE");
     const data = await response.json();
     if (controller.signal.aborted) throw new Error("VOICE_STOPPED");
     if (response.status === 404 && data?.error === "VOICE_NOT_FOUND") return null;
@@ -53,6 +55,9 @@ async function request(desktop, payload) {
       throw new Error("VOICE_UNAVAILABLE");
     }
     return data;
+  } catch (error) {
+    if (controller.signal.aborted && !desktop.signal.aborted) throw new Error("VOICE_TIMEOUT");
+    throw error;
   } finally {
     clearTimeout(timer);
     desktop.signal.removeEventListener("abort", cancel);
@@ -81,6 +86,7 @@ export async function tryDesktopVoice(reference, getSamples, text, desktop, onSt
 
   try {
     if (text !== undefined && !englishText(text)) {
+      if (desktop.requireDesktop) throw new Error("VOICE_TEXT");
       desktop.fallback = "speech.qwenTextFallback";
       return null;
     }
@@ -97,6 +103,12 @@ export async function tryDesktopVoice(reference, getSamples, text, desktop, onSt
   } catch (error) {
     // A deliberate stop or an account switch must not start another voice.
     if (desktop.signal.aborted || error?.message === "TASK_OWNER_CHANGED") throw error;
+    // A comparison must not play an entirely different voice after a failure.
+    // For normal lesson reading continue to offer the offline fallback.
+    if (desktop.requireDesktop) {
+      if (["VOICE_AUTH", "VOICE_BUSY", "VOICE_TIMEOUT", "VOICE_TEXT"].includes(error?.message)) throw error;
+      throw new Error("VOICE_UNAVAILABLE");
+    }
     desktop.fallback = "speech.qwenFallback";
     return null;
   }

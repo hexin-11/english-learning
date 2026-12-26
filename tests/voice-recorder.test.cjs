@@ -80,6 +80,62 @@ test("worklet captures mono WAV and stops automatically at ten seconds", async (
   assert.equal(bytes.readInt16LE(44), 16384);
 });
 
+test("recording requests unprocessed mono speech without mandatory device constraints", async () => {
+  const d = device();
+  const requests = [];
+  d.window.navigator.mediaDevices.getUserMedia = async options => {
+    requests.push(structuredClone(options));
+    return d.stream;
+  };
+  const session = d.begin();
+  await flush();
+  assert.deepEqual(requests, [{ audio: {
+    channelCount: { ideal: 1 },
+    autoGainControl: { ideal: false },
+    echoCancellation: { ideal: false },
+    noiseSuppression: { ideal: false }
+  } }]);
+  session.cancel();
+  d.checkStopped();
+});
+
+test("only unsupported constraints retry once with plain audio", async () => {
+  for (const name of ["TypeError", "OverconstrainedError", "ConstraintNotSatisfiedError"]) {
+    const d = device();
+    const requests = [];
+    d.window.navigator.mediaDevices.getUserMedia = options => {
+      requests.push(options);
+      if (requests.length === 1) {
+        if (name === "TypeError") throw new TypeError("Legacy constraints");
+        return Promise.reject(new DOMException("", name));
+      }
+      return Promise.resolve(d.stream);
+    };
+    const session = d.begin();
+    await flush();
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1].audio, true);
+    d.feed(4);
+    session.stop();
+    assert.equal(d.file.type, "audio/wav");
+    d.checkStopped();
+  }
+});
+
+test("cancelling before a constraint error never prompts again", async () => {
+  const d = device();
+  let calls = 0;
+  d.window.navigator.mediaDevices.getUserMedia = async () => {
+    calls++;
+    throw new DOMException("", "OverconstrainedError");
+  };
+  d.begin().cancel();
+  await flush();
+  assert.equal(calls, 1);
+  assert.equal(d.closed, true);
+  assert.equal(d.error, undefined);
+});
+
 test("manual stop rejects short or silent takes, accepts speech and handles disconnects", async () => {
   for (const [seconds, amplitude, error] of [[2, 0.5, "speech.recordTooShort"], [5, 0, "speech.micFailed"],
     [5, 0.2, undefined], [0, 0, "speech.micFailed"]]) {
@@ -103,15 +159,23 @@ test("late permission is released and blocked or unsupported mics report an acti
   late.checkStopped();
   assert.equal(late.started, 0);
   assert.equal(late.error, undefined);
-  const blocked = device();
-  blocked.window.navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("", "NotAllowedError"); };
-  blocked.begin();
+  for (const name of ["NotAllowedError", "SecurityError", "NotReadableError"]) {
+    const blocked = device();
+    let calls = 0;
+    blocked.window.navigator.mediaDevices.getUserMedia = async () => {
+      calls++;
+      throw new DOMException("", name);
+    };
+    blocked.begin();
+    await flush();
+    assert.equal(calls, 1);
+    assert.equal(blocked.error, name === "NotReadableError" ? "speech.micFailed" : "speech.micDenied");
+    assert.equal(blocked.closed, true);
+  }
   const unsupported = device();
   delete unsupported.window.navigator.mediaDevices;
   unsupported.begin();
   assert.equal(unsupported.error, undefined);
   await flush();
-  assert.equal(blocked.error, "speech.micDenied");
-  assert.equal(blocked.closed, true);
   assert.equal(unsupported.error, "speech.micUnavailable");
 });

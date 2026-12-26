@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  const engineUrl = new URL("voice-engine.mjs?v=20261227desktop", document.currentScript.src);
+  const engineUrl = new URL("voice-engine.mjs?v=20261227compare", document.currentScript.src);
   // Names in the pinned english_2026-04 bundle. No model download on page load.
   const audioContextClass = window.AudioContext || window.webkitAudioContext;
   const supported = Boolean(audioContextClass && window.Worker && window.WebAssembly);
@@ -15,6 +15,12 @@
     AUDIO_TOO_SHORT: "speech.audioTooShort",
     AUDIO_CLIPPED: "speech.audioClipped",
     AUDIO_TOO_LARGE: "speech.audioTooLarge",
+    VOICE_AUTH: "speech.qwenAuth",
+    TASK_OWNER_CHANGED: "speech.qwenAuth",
+    VOICE_UNAVAILABLE: "speech.qwenUnavailable",
+    VOICE_TIMEOUT: "speech.qwenTimeout",
+    VOICE_BUSY: "speech.qwenBusy",
+    VOICE_TEXT: "speech.qwenText",
     VOICE_DOWNLOAD_FAILED: "speech.voiceDownloadFailed",
     PLAYBACK_BLOCKED: "speech.playbackBlocked"
   };
@@ -109,7 +115,7 @@
     return window.AccountWorkspace?.currentOwner() || "guest";
   }
 
-  function init({ onChange, onStatus, getRate }) {
+  function init({ onChange, onStatus }) {
     const addButton = document.getElementById("add-custom-voice");
     const originalButton = document.getElementById("original-custom-voice");
     const dialog = document.getElementById("custom-voice-dialog");
@@ -137,6 +143,10 @@
     const consent = document.getElementById("custom-voice-consent");
     const desktopSetting = document.getElementById("voice-desktop");
     const desktopToggle = document.getElementById("voice-desktop-toggle");
+    const tryDesktop = document.getElementById("voice-desktop-try");
+    const formSetting = document.getElementById("custom-voice-desktop");
+    const formToggle = document.getElementById("custom-voice-desktop-toggle");
+    const formProvider = document.getElementById("custom-voice-provider");
     const audioHint = document.getElementById("custom-voice-audio-hint");
     const transcript = document.getElementById("custom-voice-transcript");
     const transcriptText = document.getElementById("custom-voice-transcript-text");
@@ -165,11 +175,26 @@
     function canUseDesktop() {
       const auth = window.CloudAuth?.getState?.();
       return Boolean(supported && window.CloudAuth?.postTutorVoice && auth?.signedIn
-        && auth.ownsPrivateLessons && auth.roleStatus === "ready" && owner !== "guest"
+        && (auth.canUseDesktopVoice ?? (auth.ownsPrivateLessons && auth.roleStatus === "ready"))
+        && owner !== "guest"
         && auth.userId === owner && owner === ownerId());
     }
 
     const desktopEnabled = () => desktopToggle.checked && canUseDesktop();
+
+    function localHint() {
+      if (canUseDesktop()) return "speech.localHint";
+      const auth = window.CloudAuth?.getState?.();
+      if (!auth?.signedIn) return "speech.qwenLogin";
+      return auth.roleStatus === "checking" ? "speech.qwenChecking" : "speech.qwenNoAccess";
+    }
+
+    function syncFormMode() {
+      formSetting.hidden = !canUseDesktop();
+      formToggle.checked = formDesktop;
+      setFormText(formProvider, formDesktop ? "speech.qwenPreview" : localHint());
+      setFormText(audioHint, formDesktop ? "speech.qwenAudioHint" : "speech.audioHint");
+    }
 
     function syncDesktop() {
       const enabled = desktopToggle.checked;
@@ -179,13 +204,17 @@
         try { saved = window.localStorage.getItem(desktopKey + owner) === "1"; } catch { /* optional */ }
       }
       desktopToggle.checked = saved;
-      if (enabled === saved) return;
-      if (desktopJob) stop();
+      if (enabled !== saved && desktopJob) stop();
       // Never convert an open, browser-only recording to an upload on an
       // auth refresh, or because another tab opted in.
-      if (dialog.open && formDesktop && !saved) {
-        formDesktop = false;
-        setFormText(audioHint, "speech.audioHint");
+      if (dialog.open) {
+        if (formDesktop && !saved) {
+          formDesktop = false;
+          prepared = undefined;
+          transcript.hidden = true;
+          status.textContent = "";
+        }
+        syncFormMode();
       }
       render();
     }
@@ -218,6 +247,7 @@
 
     function render() {
       originalButton.hidden = !selected() || Boolean(selected().reference.preset);
+      tryDesktop.hidden = originalButton.hidden || !canUseDesktop() || desktopToggle.checked;
       onChange();
     }
 
@@ -262,7 +292,7 @@
     }
 
     function setBusy(busy) {
-      submit.disabled = preview.disabled = consent.disabled = sentence.disabled = busy;
+      submit.disabled = preview.disabled = consent.disabled = sentence.disabled = formToggle.disabled = busy;
       if (!busy) nameInput.disabled = false;
       fileInput.disabled = busy;
       record.disabled = busy && !recording;
@@ -306,7 +336,7 @@
       resetCapture();
       form.reset();
       formDesktop = desktopEnabled();
-      setFormText(audioHint, formDesktop ? "speech.qwenAudioHint" : "speech.audioHint");
+      syncFormMode();
       fileName.textContent = "";
       nameInput.value = "";
       status.textContent = "";
@@ -449,6 +479,11 @@
         transcriptText.textContent = data.transcript;
         transcript.hidden = false;
       }) : undefined;
+      if (formDesktop && !desktop) {
+        status.textContent = t("speech.qwenAuth");
+        return;
+      }
+      if (desktop) desktop.requireDesktop = true;
       const onProgress = (key, variables) => {
         if (!stillOpen()) return;
         const message = t(key, variables);
@@ -468,8 +503,8 @@
         prepared = reference;
         if (audition) {
           await runtime.speakVoice(reference, sentence.value.trim() || sentence.defaultValue,
-            { context, desktop, rate: getRate?.(), onStatus: onProgress });
-          onProgress("speech.previewReady");
+            { context, desktop, rate: 1, onStatus: onProgress });
+          onProgress("speech.previewReady", { model: desktop ? "Qwen3-TTS" : "Pocket TTS" });
           if (desktop && stillOpen() && document.activeElement !== nameInput) {
             submit.scrollIntoView?.({ block: "nearest" });
           }
@@ -537,7 +572,7 @@
       }
     }
 
-    async function speak(voice, text, rate) {
+    async function speak(voice, text, rate, audition = false) {
       const version = ++playbackVersion;
       const current = owner;
       // Snapshot the opt-in at the click, before audio unlock or IndexedDB.
@@ -565,23 +600,47 @@
               await updateVoice(voice, row => { row.reference.qwenVoiceId = voiceId; });
             } catch { /* Playback can continue without the persistent cache. */ }
           });
+          if (!desktop) return onProgress("speech.qwenAuth");
+          desktop.requireDesktop = audition;
         }
         onProgress("speech.cloneGenerating");
-        await runtime.speakVoice(voice.reference, text, { desktop, rate, onStatus: onProgress, context });
-        onProgress("speech.cloneDone");
+        const comparing = audition && !voice.reference.preset;
+        await runtime.speakVoice(voice.reference, text,
+          { desktop, rate: comparing ? 1 : rate, onStatus: onProgress, context });
+        if (comparing) {
+          onProgress("speech.voiceCompared", { model: desktop ? "Qwen3-TTS" : "Pocket TTS" });
+        } else {
+          onProgress(desktop && !desktop.fallback ? "speech.qwenDone" : "speech.cloneDone");
+        }
       } catch (error) {
         onProgress(messageFor(error));
       }
     }
 
-    desktopToggle.addEventListener("change", () => {
+    function setDesktop(enabled) {
       if (!canUseDesktop()) return syncDesktop();
-      if (desktopJob) stop();
+      stop();
+      desktopToggle.checked = enabled;
       try {
         if (desktopToggle.checked) window.localStorage.setItem(desktopKey + owner, "1");
         else window.localStorage.removeItem(desktopKey + owner);
       } catch { /* The preference still works until the page closes. */ }
       render();
+    }
+    desktopToggle.addEventListener("change", () => setDesktop(desktopToggle.checked));
+    formToggle.addEventListener("change", () => {
+      if (!dialog.open || formToggle.disabled || !canUseDesktop()) return syncDesktop();
+      formDesktop = formToggle.checked;
+      setDesktop(formDesktop);
+      prepared = undefined;
+      status.textContent = "";
+      transcript.hidden = true;
+      syncFormMode();
+    });
+    tryDesktop.addEventListener("click", () => {
+      if (!canUseDesktop() || !selected() || selected().reference.preset) return;
+      setDesktop(true);
+      document.getElementById("preview-voice").click();
     });
     addButton.addEventListener("click", () => openForm());
     nameInput.addEventListener("input", () => { nameEdited = true; });
@@ -641,7 +700,7 @@
     window.addEventListener("storage", loadWorkspace);
     loadWorkspace();
 
-    return { list, selected, needsCustomVoice, desktopEnabled, rename, select, speak, stop };
+    return { list, selected, needsCustomVoice, desktopEnabled, localHint, rename, select, speak, stop };
   }
 
   window.CustomVoices = { init };
