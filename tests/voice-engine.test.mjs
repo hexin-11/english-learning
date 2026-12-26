@@ -1,7 +1,7 @@
 // Exercise sample handling and browser playback without downloading any weights.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createVoice, preparePrompt, speakVoice, stopVoice } from "../js/voice-engine.mjs";
+import { clearVoiceCache, createVoice, preparePrompt, speakVoice, stopVoice } from "../js/voice-engine.mjs";
 
 const engine = new URL("../js/voice-engine.mjs", import.meta.url);
 const path = readFileSync(engine, "utf8").match(/from "([^"]+\/pocket-tts-js\/src\/index.js[^"]*)"/)[1];
@@ -169,3 +169,107 @@ await speakVoice(remote, "Missing samples.", { context, desktop: broken });
 assert.equal(broken.fallback, "speech.qwenFallback");
 assert.deepEqual(calls.at(-1), ["clone:1", "Missing samples."]);
 console.log("Voice sample validation, reference reuse and synthesis routing passed.");
+
+// Simulate a decoder slower than real time. An audio source started for each
+// packet would leave seconds of silence before the next packet arrived.
+const starts = [];
+const slowContext = {
+  ...context,
+  createBuffer(_, length, sampleRate) {
+    return { duration: length / sampleRate, copyToChannel(data) { this.samples = data.slice(); } };
+  },
+  createBufferSource() {
+    return { connect() {}, disconnect() {}, stop() {}, start(when) {
+      starts.push({ when, samples: this.buffer.samples });
+      queueMicrotask(() => this.onended());
+    } };
+  }
+};
+const phrase = "I like to walk through the park with my friends on sunny days. ".repeat(3).trim();
+const passage = phrase + " " + phrase;
+const packets = [
+  new Float32Array(rate * 0.24).fill(.25),
+  new Float32Array(rate * 6).fill(.5),
+  new Float32Array(rate * 0.25),
+  new Float32Array(rate).fill(.125)
+];
+const whole = new Float32Array(packets.reduce((n, p) => n + p.length, 0));
+let offset = 0;
+for (const packet of packets) { whole.set(packet, offset); offset += packet.length; }
+const generations = [];
+PocketTTS.prototype.generate = async (text, { onChunk }) => {
+  generations.push(text);
+  const prior = starts.length;
+  if (text !== phrase && text !== passage) return onChunk(Float32Array.of(.4, .6));
+  onChunk(packets[0]);
+  slowContext.currentTime += 3;
+  await Promise.resolve();
+  onChunk(packets[1]);
+  assert.equal(starts.length, prior, "do not cut a word on a packet boundary");
+  onChunk(packets[2], { isSilence: true });
+  assert.equal(starts.length, prior + Number(text === passage), "only a long passage can flush at a real pause");
+  slowContext.currentTime += 1;
+  onChunk(packets[3]);
+};
+reference.matchOriginal = false;
+await speakVoice(reference, phrase, { context: slowContext });
+assert.equal(starts.length, 1);
+assert.deepEqual(starts[0].samples, whole);
+assert.ok(starts[0].when >= slowContext.currentTime);
+await speakVoice(reference, phrase, { context: slowContext, rate: 0.8 });
+assert.equal(starts[1].samples.length, Math.round(whole.length / 0.8));
+reference.matchOriginal = true;
+await speakVoice(reference, phrase, { context: slowContext });
+assert.deepEqual(generations, [phrase], "repeat, match toggling and tempo changes reuse the raw audio");
+await speakVoice(reference, passage, { context: slowContext });
+assert.equal(starts.length, 5);
+assert.equal(starts[3].samples.length, whole.length - packets[3].length);
+assert.equal(starts[4].when, starts[3].when + starts[3].samples.length / rate);
+assert.deepEqual(starts[4].samples, packets[3]);
+
+// A recording, a second recording with the same name, and the desktop model
+// must never reuse one another's results.
+await speakVoice(local, phrase, { context: slowContext });
+assert.equal(generations.length, 3);
+reference.qwenVoiceId = voiceId;
+let posts = 0;
+const server = () => job(() => { posts++; return spokenResponse(); });
+await speakVoice(reference, phrase, { context: slowContext, desktop: server() });
+await speakVoice(reference, phrase, { context: slowContext, desktop: server() });
+assert.equal(posts, 1);
+assert.deepEqual([...starts.at(-1).samples], [-1, 0.5, -0.5]);
+reference.qwenVoiceId = replacementId;
+await speakVoice(reference, phrase, { context: slowContext, desktop: server() });
+assert.equal(posts, 2);
+await speakVoice(reference, phrase, { context: slowContext });
+assert.equal(generations.length, 3);
+assert.deepEqual(starts.at(-1).samples, whole);
+for (let n = 0; n < 8; n++) await speakVoice(reference, "Fill " + n, { context: slowContext });
+await speakVoice(reference, phrase, { context: slowContext });
+assert.equal(generations.at(-1), phrase, "oldest entry must be evicted");
+const countBeforeClear = generations.length;
+clearVoiceCache();
+await speakVoice(reference, phrase, { context: slowContext });
+assert.equal(generations.length, countBeforeClear + 1);
+
+// Stop a partial result before the worker acknowledges cancellation. Neither
+// the first packet nor late packets may be played or saved for replay.
+let resume;
+const previousStarts = starts.length;
+const generate = PocketTTS.prototype.generate;
+PocketTTS.prototype.generate = async (_text, { onChunk }) => {
+  onChunk(packets[0]);
+  await new Promise(resolve => { resume = resolve; });
+  onChunk(packets[1]);
+};
+const partial = speakVoice(reference, "Cancel me.", { context: slowContext });
+await new Promise(resolve => setImmediate(resolve));
+stopVoice();
+resume();
+await partial;
+assert.equal(starts.length, previousStarts);
+PocketTTS.prototype.generate = generate;
+await speakVoice(reference, "Cancel me.", { context: slowContext });
+assert.equal(generations.at(-1), "Cancel me.");
+assert.equal(starts.at(-1).samples.length, 2);
+console.log("Continuous playback, pause grouping, short audio caching and cancellation passed.");

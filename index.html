@@ -7,7 +7,7 @@
   <meta name="color-scheme" content="light dark">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
-  <link rel="stylesheet" href="css/style.css?v=20261227compare">
+  <link rel="stylesheet" href="css/style.css?v=20261227smooth">
   <link rel="stylesheet" href="css/cat-motion.css?v=20261206cat">
   <script src="data/lessons.js?v=20260722b" defer></script>
   <script src="js/course-privacy.js?v=20260722a" defer></script>
@@ -15,19 +15,19 @@
   <script src="data/pronunciations.js?v=20260722a" defer></script>
   <script src="js/account-workspace.js?v=20261206resumable" defer></script>
   <script src="js/storage.js?v=20260723dictionaryfavorites" defer></script>
-  <script src="js/voice-recorder.js?v=20261227compare" defer></script>
-  <script src="js/custom-voices.js?v=20261227compare" defer></script>
+  <script src="js/voice-recorder.js?v=20261227smooth" defer></script>
+  <script src="js/custom-voices.js?v=20261227smooth" defer></script>
   <script src="js/voice-picker.js?v=20261227inline" defer></script>
-  <script src="js/speech.js?v=20261227compare" defer></script>
+  <script src="js/speech.js?v=20261227smooth" defer></script>
   <script src="js/dictionary.js?v=20260723d" defer></script>
   <script src="js/images.js?v=20260723e" defer></script>
   <script src="js/importer.js?v=20260731visionfast" defer></script>
-  <script src="js/i18n.js?v=20261227compare" defer></script>
+  <script src="js/i18n.js?v=20261227smooth" defer></script>
   <script src="js/profile.js?v=20260722e" defer></script>
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20261217recall" defer></script>
   <script src="js/sync-core.js?v=20260723a" defer></script>
-  <script src="js/cloud-sync.js?v=20261227compare" defer></script>
+  <script src="js/cloud-sync.js?v=20261227smooth" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
   <script src="js/agent-context.js?v=20261217recall" defer></script>
   <script src="js/agent-tool-context.js?v=20261217recall" defer></script>
@@ -168,6 +168,13 @@
           </button>
           <button class="voice-action" id="preview-voice" type="button" data-i18n="speech.preview">试听</button>
           <button class="voice-action" id="original-custom-voice" type="button" data-i18n="speech.original" hidden>听原声</button>
+        </div>
+        <div class="voice-match-row" id="voice-match-controls" hidden>
+          <label class="voice-consent">
+            <input id="voice-match-toggle" type="checkbox" checked autocomplete="off">
+            <span data-i18n="speech.matchOriginal">按原声校准</span>
+          </label>
+          <span id="voice-last-preview" class="voice-last-preview" role="status" hidden></span>
         </div>
         <div class="voice-desktop" id="voice-desktop" hidden>
           <div class="voice-desktop-row">
@@ -836,7 +843,13 @@
           <span data-i18n="speech.previewSentence">用这段音色朗读新句子</span>
           <input id="custom-voice-text" type="text" maxlength="180" value="Let's practice English together." lang="en" autocomplete="off">
         </label>
-        <button id="custom-voice-preview" class="voice-action" type="button" data-i18n="speech.previewNew">生成并试听</button>
+        <div class="voice-match-row">
+          <button id="custom-voice-preview" class="voice-action" type="button" data-i18n="speech.previewNew">生成并试听</button>
+          <label class="voice-consent">
+            <input id="custom-voice-match" type="checkbox" checked autocomplete="off">
+            <span data-i18n="speech.matchOriginal">按原声校准</span>
+          </label>
+        </div>
       </div>
       <div class="voice-reading" id="custom-voice-transcript" hidden>
         <span data-i18n="speech.qwenTranscript">电脑识别的原话，如有出入请重录</span>

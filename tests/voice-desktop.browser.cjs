@@ -134,9 +134,17 @@ async function run(browser, mobile) {
     assert.equal(await toggle.isChecked(), true);
     await read();
     assert.deepEqual(requests, ["prepare", "speak"]);
+    assert.match(await get("voice-last-preview").innerText(), /Qwen3-TTS/);
+    const match = get("voice-match-toggle");
+    assert.equal(await match.isChecked(), true);
+    await click(match);
+    await click(get("preview-voice"));
+    await read();
+    assert.deepEqual(requests, ["prepare", "speak"], "replay the same raw clip without another synthesis");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => document.getElementById("voice-current-name").textContent === "Edited elsewhere");
     assert.equal(await toggle.isChecked(), true);
+    assert.equal(await match.isChecked(), false, "matching preference belongs to the individual recording");
     await click(get("preview-voice"));
     await read();
     assert.deepEqual(requests, ["prepare", "speak", "speak"], "cached old voice survives reload");
@@ -153,16 +161,21 @@ async function run(browser, mobile) {
     await click(get("custom-voice-preview"));
     assert.equal(requests.length, 3, "no upload without consent");
     await click(get("custom-voice-consent"));
+    assert.equal(await get("custom-voice-match").isChecked(), true);
     await click(get("custom-voice-preview"));
     await get("custom-voice-transcript-text").waitFor();
     assert.equal(await get("custom-voice-transcript-text").innerText(), "This is my sample.");
     await click(get("custom-voice-submit"));
     await get("custom-voice-dialog").waitFor({ state: "hidden" });
+    assert.equal(await match.isChecked(), true);
     await click(get("preview-voice"));
     await read();
     assert.deepEqual(requests.slice(3), ["prepare", "speak", "speak"]);
     assert.equal(await page.evaluate(() => window.pocketLoaded), undefined);
     offline = true;
+    // Discard the in-memory preview so that the next click exercises the remote failure.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.getElementById("voice-current-name").textContent === "New sample");
     await click(get("preview-voice"));
     await page.waitForFunction(() => document.getElementById("speech-status").textContent.includes("Qwen 没有生成声音"));
     assert.equal(await page.evaluate(() => window.pocketLoaded), undefined);
@@ -172,6 +185,7 @@ async function run(browser, mobile) {
     await click(toggle);
     await click(get("preview-voice"));
     await read("Pocket TTS");
+    assert.match(await get("voice-last-preview").innerText(), /Pocket TTS/);
     assert.deepEqual(requests.slice(6), ["speak", "speak"], "no further requests while the switch is off");
     assert.deepEqual(errors, []);
     assert.deepEqual(downloads, []);

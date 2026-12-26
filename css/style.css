@@ -890,7 +890,8 @@ html[data-theme="dark"] .theme-icon-moon {
   gap: 2px;
 }
 
-.voice-desktop-row {
+.voice-desktop-row,
+.voice-match-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -903,7 +904,14 @@ html[data-theme="dark"] .theme-icon-moon {
   padding: 6px 10px;
 }
 
-.voice-desktop .voice-consent {
+.voice-last-preview {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.voice-desktop .voice-consent,
+.voice-match-row .voice-consent {
   width: fit-content;
   min-height: 32px;
   align-items: center;
@@ -911,7 +919,8 @@ html[data-theme="dark"] .theme-icon-moon {
   font-weight: 600;
 }
 
-.voice-desktop .voice-consent input {
+.voice-desktop .voice-consent input,
+.voice-match-row .voice-consent input {
   margin: 0;
 }
 

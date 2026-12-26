@@ -174,7 +174,7 @@ test("device, built-in and local voices stay distinct through import, reload and
   assert.equal((await openPage(local)).select.value, "device1");
 });
 
-async function recordingPage(overrides = {}) {
+async function recordingPage(overrides = {}, onStatus = () => {}) {
   const nodes = {};
   const get = id => nodes[id] ||= element();
   const clips = new Map();
@@ -218,10 +218,54 @@ async function recordingPage(overrides = {}) {
   };
   const context = vm.createContext({ window, document, mockEngine, URL: window.URL, AbortController });
   for (const source of [read("i18n.js"), custom]) vm.runInContext(source, context);
-  const voices = window.CustomVoices.init({ onChange() {}, onStatus() {} });
+  const voices = window.CustomVoices.init({ onChange() {}, onStatus });
   await flush();
   return { document, get, voices, sessions, clips, extracted, played, mockEngine, records: window.records, t: window.SiteI18n.t };
 }
+
+test("a remembered Qwen preview waits for a fresh click after login verification", async () => {
+  const local = browser();
+  const listeners = {};
+  const messages = [];
+  const state = { signedIn: false, userId: "", roleStatus: "checking", canUseDesktopVoice: false };
+  const voice = { id: "custom:old", owner: "one", name: "My recording", reference: {} };
+  local.records.set(voice.id, voice);
+  local.localStorage.setItem("hexin-custom-voice-selection:one", voice.id);
+  local.localStorage.setItem("hexin-custom-voice-desktop:one", "1");
+  const { get, voices, mockEngine } = await recordingPage({
+    ...local,
+    addEventListener(key, listener) { listeners[key] = listener; },
+    AccountWorkspace: { currentOwner: () => "one" },
+    CloudAuth: { getState: () => state, postTutorVoice() {} }
+  }, key => messages.push(key));
+  const jobs = [];
+  mockEngine.speakVoice = (_, text, { desktop }) => jobs.push(desktop?.requireDesktop ?? "browser");
+  const preview = () => voices.speak(voices.selected(), "Hello.", 0.8, true);
+  await preview();
+  assert.equal(messages.at(-1), "speech.qwenPreviewPending");
+  Object.assign(state, { signedIn: true, userId: "one" });
+  await listeners["hexin:auth-changed"]();
+  await voices.speak(null, "Still restoring.", 0.8, true);
+  assert.equal(messages.at(-1), "speech.qwenPreviewPending");
+  assert.deepEqual(jobs, [], "no Pocket preview or upload while checking");
+  await voices.speak(voice, "Read my lesson.", 0.8);
+  await voices.speak(voices.list().find(v => v.reference.preset), "Preset.", 0.8, true);
+  assert.deepEqual(jobs, ["browser", "browser"], "lessons and presets still work");
+  Object.assign(state, { roleStatus: "ready", canUseDesktopVoice: true });
+  await listeners["hexin:auth-changed"]();
+  assert.equal(voices.desktopEnabled(), true);
+  assert.equal(jobs.length, 2, "auth success must never upload automatically");
+  await preview();
+  assert.equal(jobs.at(-1), true);
+  const toggle = get("voice-desktop-toggle");
+  toggle.checked = false;
+  toggle.emit("change");
+  local.localStorage.setItem("hexin-custom-voice-desktop:two", "1");
+  state.canUseDesktopVoice = false;
+  await listeners["hexin:auth-changed"]();
+  await preview();
+  assert.equal(jobs.at(-1), "browser", "respect explicit opt-out and ignore other accounts");
+});
 
 test("only an authenticated owner can opt in and an already open recording stays in the browser", async () => {
   const listeners = {};

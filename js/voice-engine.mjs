@@ -2,17 +2,62 @@
 import { PocketTTS } from "../vendor/pocket-tts-js/src/index.js?v=20261227timbre";
 import { changeTempo } from "./speech-tempo.mjs?v=20261227timbre";
 import { QWEN_RATE, tryDesktopVoice } from "./qwen-voice.mjs?v=20261227compare";
+import { matchVoice } from "./voice-match.mjs?v=20261227smooth";
 
 const MODEL_URL = "https://huggingface.co/vlapky/pocket-tts-onnx/resolve/c469236dbc5f68287fa2fbf175b66de3b80123af/onnx";
 const REFERENCE_RATE = 24000;
 const MAX_REFERENCE_SECONDS = 10;
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const SHORT_TEXT_LIMIT = 280;
 
 let model;
 let voiceHandles = new WeakMap();
 let pendingWork = Promise.resolve();
 let activePlayback;
 let voiceProgress;
+
+// Only retain short, complete utterances in this page's memory. Use object
+// identity rather than a name or account-local ID, without retaining the
+// recording itself. Each entry holds at most 12 s of raw and adjusted PCM.
+const recordingIds = new WeakMap();
+let nextRecordingId = 0;
+const recentAudio = new Map();
+
+function audioKey(reference, text, desktop) {
+  if (text.length > SHORT_TEXT_LIMIT || (desktop && !reference.qwenVoiceId)) return null;
+  if (!recordingIds.has(reference)) recordingIds.set(reference, ++nextRecordingId);
+  const engine = desktop ? "qwen:" + reference.qwenVoiceId : "pocket";
+  return recordingIds.get(reference) + ":" + engine + ":" + text;
+}
+
+function forgetAudio(key) {
+  clearTimeout(recentAudio.get(key)?.timer);
+  recentAudio.delete(key);
+}
+
+export function clearVoiceCache() {
+  for (const key of recentAudio.keys()) forgetAudio(key);
+}
+
+function rememberAudio(key, entry) {
+  if (!key || entry.samples.length > entry.sampleRate * 12) return;
+  forgetAudio(key);
+  if (recentAudio.size >= 8) forgetAudio(recentAudio.keys().next().value);
+  entry.timer = setTimeout(() => forgetAudio(key), 5 * 60 * 1000);
+  entry.timer.unref?.();
+  recentAudio.set(key, entry);
+}
+
+function joinAudio(chunks, length) {
+  if (chunks.length === 1) return chunks[0];
+  const audio = new Float32Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    audio.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return audio;
+}
 
 // Byte sizes from the pinned English bundle. Only count the individual files
 // which actually report progress. Preset voices are fetched on first use.
@@ -214,15 +259,21 @@ export function stopVoice() {
 
 export async function speakVoice(reference, text, { rate = 1, onStatus, context, desktop } = {}) {
   stopVoice();
+  if (desktop?.signal.aborted) throw new Error("VOICE_STOPPED");
   const playback = { sources: new Set(), canceled: false, nextTime: 0, desktop };
   const finished = new Promise((resolve) => { playback.resolve = resolve; });
   activePlayback = playback;
   const playbackRate = Number.isFinite(rate) ? Math.max(0.5, Math.min(rate, 1.3)) : 1;
 
-  function playChunk(samples, sampleRate) {
+  function play(entry) {
+    const { samples, sampleRate } = entry;
     if (playback.canceled || !samples.length) return;
     if (!context || context.state !== "running") throw new Error("PLAYBACK_BLOCKED");
-    const speech = changeTempo(samples, sampleRate, playbackRate);
+    if (!reference.preset && reference.matchOriginal !== false) {
+      entry.matched ??= matchVoice(reference, samples, sampleRate);
+    }
+    const adjusted = reference.matchOriginal === false ? samples : (entry.matched || samples);
+    const speech = changeTempo(adjusted, sampleRate, playbackRate);
     const buffer = context.createBuffer(1, speech.length, sampleRate);
     buffer.copyToChannel(speech, 0);
     const source = context.createBufferSource();
@@ -236,16 +287,29 @@ export async function speakVoice(reference, text, { rate = 1, onStatus, context,
     const start = Math.max(context.currentTime + 0.025, playback.nextTime);
     source.start(start);
     playback.sources.add(source);
-    if (!playback.nextTime) onStatus?.("speech.clonePlaying");
+    const first = !playback.nextTime;
     playback.nextTime = start + buffer.duration;
+    if (first) onStatus?.("speech.clonePlaying");
   }
 
-  try {
-    const audio = desktop && await tryDesktopVoice(reference, () => referenceSamples(reference), text, desktop, onStatus);
-    if (playback.canceled) return;
-    if (audio) {
-      playChunk(audio, QWEN_RATE);
-    } else await enqueue(async () => {
+  async function synthesize() {
+    if (desktop && !desktop.fallback && !reference.preset) {
+      const cached = recentAudio.get(audioKey(reference, text, true));
+      if (cached) return play(cached);
+      const audio = await tryDesktopVoice(reference, () => referenceSamples(reference), text, desktop, onStatus);
+      if (playback.canceled) return;
+      if (audio) {
+        const entry = { samples: audio, sampleRate: QWEN_RATE };
+        play(entry);
+        // Preparation or rebuilding a missing desktop prompt can change the ID.
+        if (!playback.canceled) rememberAudio(audioKey(reference, text, true), entry);
+        return;
+      }
+    }
+    const key = audioKey(reference, text, false);
+    const cached = recentAudio.get(key);
+    if (cached) return play(cached);
+    await enqueue(async () => {
       if (playback.canceled) return;
       const instance = await getModel(onStatus);
       if (playback.canceled) return;
@@ -255,10 +319,37 @@ export async function speakVoice(reference, text, { rate = 1, onStatus, context,
 
       onStatus?.("speech.cloneGenerating");
       playback.generating = instance;
+      // The first decoder packet lasts only 240 ms. On a slow CPU the next
+      // packet can arrive much later. Schedule a single continuous buffer,
+      // processing pitch and tempo once instead of at each packet boundary.
+      const chunks = [];
+      let length = 0;
+      let playbackError;
+      const flush = () => {
+        if (!length || playback.canceled) return;
+        const entry = { samples: joinAudio(chunks, length), sampleRate: instance.sampleRate };
+        chunks.length = 0;
+        length = 0;
+        play(entry);
+        if (!playback.canceled) rememberAudio(key, entry);
+      };
       try {
         await withTimeout(instance.generate(text, {
           voice,
-          onChunk: samples => playChunk(samples, instance.sampleRate)
+          onChunk(samples, meta) {
+            if (playback.canceled || playbackError || !samples.length) return;
+            chunks.push(samples);
+            length += samples.length;
+            // Long lessons may span many sentences. Only break on a pause
+            // explicitly inserted by the decoder, never in the middle of speech.
+            if (!key && meta?.isSilence && length >= instance.sampleRate * 6) {
+              try { flush(); }
+              catch (error) {
+                playbackError = error;
+                instance.stop().catch(() => {});
+              }
+            }
+          }
         }), 180000, "CLONE_UNAVAILABLE");
       } catch (error) {
         model = null;
@@ -268,14 +359,23 @@ export async function speakVoice(reference, text, { rate = 1, onStatus, context,
       } finally {
         playback.generating = undefined;
       }
+      if (playbackError) throw playbackError;
+      flush();
       if (!playback.canceled && !playback.nextTime) throw new Error("CLONE_UNAVAILABLE");
     });
+  }
+
+  try {
+    await synthesize();
     playback.generated = true;
     if (!playback.sources.size) playback.resolve();
     await finished;
   } catch (error) {
     if (!playback.canceled) throw error;
   } finally {
-    if (activePlayback === playback) stopVoice();
+    if (activePlayback === playback) {
+      if (playback.generated && !playback.sources.size) activePlayback = undefined;
+      else stopVoice();
+    }
   }
 }
