@@ -50,6 +50,9 @@ async function run(browser, mobile) {
   await get("answers").fill("1 A\n2-3 B,C");
   await get("pdf").setInputFiles({ ...pdf, buffer: Buffer.from("not a PDF") });
   await submit();
+  // File signature checks await Blob.text(). The previous error can still
+  // be in the hidden alert immediately after clicking submit.
+  await alert.filter({ hasText: "PDF" }).waitFor({ state: "visible" });
   assert.match(await alert.innerText(), /PDF/);
   await get("pdf").setInputFiles(pdf);
   await submit();

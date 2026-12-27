@@ -14,6 +14,7 @@ async function run(browser) {
   const pdf = await writer.pdf();
   await writer.close();
   for (const width of [360, 1040]) {
+    let attempts = 0;
     const context = await browser.newContext({ viewport: { width, height: 790 }, isMobile: width < 500 });
     await context.route("**/*", route => {
       const url = new URL(route.request().url());
@@ -22,6 +23,7 @@ async function run(browser) {
           '<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/ielts-viewer.css">' +
           '<script src="/js/ielts-viewer.js"></script><main style="max-width:650px;margin:0 auto"></main>' });
       if (url.origin === origin) return route.fulfill({ path: path.join(root, url.pathname.slice(1)) });
+      if (url.href === paper && ++attempts === 1) return route.abort("connectionclosed");
       if (url.href === paper) return route.fulfill({ contentType: "application/pdf", body: pdf,
         headers: { "access-control-allow-origin": "*" } });
       if (url.origin === "https://cdn.jsdelivr.net" && url.pathname.endsWith(".mjs")) {
@@ -42,6 +44,7 @@ async function run(browser) {
     }, paper);
     const canvas = page.locator("canvas");
     await canvas.waitFor();
+    assert.equal(attempts, 2, "a dropped connection should retry the official PDF");
     const original = (await canvas.boundingBox()).width;
     assert.ok(original > 280 && original < width);
     const next = page.getByRole("button", { name: "下一页" });

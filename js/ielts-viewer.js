@@ -122,7 +122,37 @@
       .filter(Boolean).join("\n\n").slice(0, 760);
   }
 
+  // Read the body under the same timeout so a dropped 200 is retried too.
+  async function sampleFile(url, signal) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (signal.aborted) throw new Error("VIEWER_CLOSED");
+      const request = new AbortController();
+      const stop = () => request.abort();
+      signal.addEventListener("abort", stop, { once: true });
+      const timeout = setTimeout(stop, 12000);
+      let retry = true;
+      try {
+        const response = await fetch(url, { signal: request.signal, credentials: "omit",
+          cache: attempt ? "reload" : "default", referrerPolicy: "no-referrer" });
+        if (!response.ok) {
+          retry = response.status === 408 || response.status >= 500;
+          throw new Error("PDF_UNAVAILABLE");
+        }
+        const data = new Uint8Array(await response.arrayBuffer());
+        if (!new TextDecoder().decode(data.subarray(0, 1024)).includes("%PDF-")) throw new Error("INVALID_SAMPLE");
+        return { data };
+      } catch (error) {
+        if (!retry || signal.aborted || attempt === 2) throw error;
+      } finally {
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", stop);
+      }
+      await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+    }
+  }
+
   function open(container, paper, options = {}) {
+    const loading = new AbortController();
     const t = translations[window.SiteI18n?.current?.()] || translations.zh;
     const element = (tag, name, text) => {
       const node = document.createElement(tag);
@@ -261,10 +291,11 @@
         url.hash = "";
         slowTimer = setTimeout(() => { if (!closed && !doc) original.hidden = false; }, 12000);
         const build = cdn + (Promise.withResolvers ? "build/" : "legacy/build/");
-        const pdf = await import(build + "pdf.min.mjs");
+        const [pdf, source] = await Promise.all([import(build + "pdf.min.mjs"),
+          url.protocol === "blob:" ? { url: url.href } : sampleFile(url.href, loading.signal)]);
         if (closed) return;
         pdf.GlobalWorkerOptions.workerSrc = build + "pdf.worker.min.mjs";
-        task = pdf.getDocument({ url: url.href, isEvalSupported: false, useSystemFonts: true,
+        task = pdf.getDocument({ ...source, isEvalSupported: false, useSystemFonts: true,
           cMapUrl: cdn + "cmaps/", cMapPacked: true, standardFontDataUrl: cdn + "standard_fonts/" });
         task.onPassword = () => { unavailable(); task.destroy().catch(() => {}); };
         doc = await task.promise;
@@ -281,7 +312,7 @@
           observer.observe(wrap);
         }
         jump(current);
-      } catch { unavailable(); }
+      } catch { loading.abort(); unavailable(); }
     }
     const ready = load();
 
@@ -321,6 +352,7 @@
     function destroy() {
       if (closed) return;
       closed = true;
+      loading.abort();
       sequence++;
       clearTimeout(resizeTimer);
       clearTimeout(slowTimer);
