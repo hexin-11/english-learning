@@ -22,7 +22,9 @@
     "hexin-profile:v1",
     "hexin-spelling-preferences:v1",
     "hexin-assessment-history:v1",
-    "hexin-word-image-choices:v2"
+    "hexin-word-image-choices:v2",
+    "hexin-calendar-events:v1",
+    "hexin-ielts-results:v1"
   ];
   const UPLOAD_DELAY_MS = 1200;
   const AUTO_SYNC_POLL_MS = 15000;
@@ -574,8 +576,16 @@
     return result.data?.[0] || null;
   }
 
+  // Tabs share local storage but can have different sessions. Recheck the
+  // workspace after network waits before reading or replacing private data.
+  function ownsWorkspace(userId) {
+    return Boolean(userId && userId === activeUser?.id
+      && (!WORKSPACE?.currentOwner || WORKSPACE.currentOwner() === userId));
+  }
+
   async function uploadLocalSnapshot() {
-    if (!client || !activeUser) return false;
+    const userId = activeUser?.id;
+    if (!client || !ownsWorkspace(userId)) return false;
     clearTimeout(uploadTimer);
     setBusy(true);
     setIndicator("saving");
@@ -586,9 +596,10 @@
       const uploadedAt = new Date().toISOString();
       const result = await client
         .from(TABLE_NAME)
-        .upsert({ user_id: activeUser.id, data: snapshot, updated_at: uploadedAt }, { onConflict: "user_id" })
+        .upsert({ user_id: userId, data: snapshot, updated_at: uploadedAt }, { onConflict: "user_id" })
         .select("data, updated_at")
         .single();
+      if (!ownsWorkspace(userId)) return false;
       if (result.error) throw result.error;
       const now = Date.now();
       writeMeta({
@@ -667,6 +678,7 @@
   }
 
   function applyCloudRow(row) {
+    if (!ownsWorkspace(activeUser?.id)) return;
     try {
       restoreSnapshot(row.data);
       const now = Date.now();
@@ -688,7 +700,8 @@
 
   async function syncNow(options) {
     const background = options?.background === true;
-    if (!client || !activeUser || busy || syncInFlight) return;
+    const userId = activeUser?.id;
+    if (!client || !ownsWorkspace(userId) || busy || syncInFlight) return;
     syncInFlight = true;
     if (!background) {
       setBusy(true);
@@ -697,6 +710,7 @@
     }
     try {
       const row = await fetchCloudRow();
+      if (!ownsWorkspace(userId)) return;
       if (!row) {
         setBusy(false);
         await uploadLocalSnapshot();
@@ -756,11 +770,14 @@
   }
 
   async function reconcileFirstSession() {
+    const userId = activeUser?.id;
+    if (!ownsWorkspace(userId)) return;
     setBusy(true);
     setIndicator("saving");
     setStatus(t("checking"));
     try {
       const row = await fetchCloudRow();
+      if (!ownsWorkspace(userId)) return;
       const meta = readMeta();
       if (!row) {
         setBusy(false);
@@ -835,6 +852,7 @@
   function markLocalChange(event) {
     const key = event?.detail?.key || event?.key;
     if (!SYNC_KEYS.includes(key)) return;
+    if (activeUser && !ownsWorkspace(activeUser.id)) return;
     const meta = readMeta();
     if (activeUser) meta.userId = activeUser.id;
     meta.localRevisionAt = Date.now();

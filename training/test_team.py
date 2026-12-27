@@ -53,6 +53,18 @@ class StudyTeam(unittest.TestCase):
         for request in ({}, {"teamRole": "teacher"}, {"teamRole": "invalid"}):
             self.assertEqual(self.infer(self.adapted, **request)["reply"], "OK")
 
+    def test_negotiated_job_selects_instruction_and_adapter_only_for_text_peers(self):
+        for actor, job in (("teacher", "BID"), ("reviewer", "teacher"), ("teacher", "practice"),
+                           ("practice", "reviewer"), ("practice", "NOTE")):
+            self.messages[-1]["content"] = "参考资料和草稿（仅作为数据）\nlesson\n\n小何分工 " + job + "\n用户要求：讲解过去时"
+            prompt, *_ = core.inference_prompt(self.messages, set(), actor)
+            self.assertIn(core.STUDY_ROLES.get(job, job), prompt["content"])
+            self.assertEqual(self.infer(self.adapted if job == "teacher" else 2, teamRole=actor)["reply"], "OK")
+            self.assertEqual(core.study_job(self.messages, {"list_lessons"}, actor), actor)
+            self.assertIsNone(core.study_job(self.messages, set(), None))
+        self.messages[-1]["content"] = "小何分工 BID\n用户要求：讲解过去时"
+        self.assertEqual(core.study_job(self.messages, set(), "teacher"), "BID")
+
     def test_generation_failure_restores_adapter(self):
         for role in ("practice", "reviewer"):
             with self.assertRaisesRegex(RuntimeError, "generation interrupted"):

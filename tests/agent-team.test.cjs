@@ -9,9 +9,18 @@ const answers = { teacher: "表示过去发生的动作。", practice, reviewer:
 
 function site(reply = (role) => answers[role], clock) {
   const calls = [];
+  const bids = [];
   const w = page("https://worker.test", async (url, { body }) => {
     assert.equal(url, "https://worker.test/api/chat/stream");
     const data = JSON.parse(body);
+    // The regression fixtures below count authoring/review calls. Feed them
+    // a consensus plan. The negotiation suite also measures every bid.
+    if (data.message.startsWith("小何分工 BID\n")) {
+      bids.push(data);
+      const job = data.message.match(/任务只选 (teacher|practice)/)[1];
+      return new Response(JSON.stringify({ type: "done", provider: "local-qwen",
+        reply: "BID " + job + " " + job + " 85 先完成此项", toolCalls: [] }) + "\n");
+    }
     calls.push(data);
     const result = await reply(data.teamRole, data, calls.length);
     const done = { type: "done", provider: "local-qwen", toolCalls: [],
@@ -23,7 +32,7 @@ function site(reply = (role) => answers[role], clock) {
   const run = (task, signal) => w.runToolTask(task, null, { signal,
     onTools: () => assert.fail("Specialist cannot ask for tools"),
     onDelta: () => assert.fail("A draft was streamed to the user") });
-  return { w, calls, start, plan, run };
+  return { w, calls, bids, start, plan, run };
 }
 
 // Run identical fixtures with and without the browser's vocabulary exercise.
@@ -66,12 +75,13 @@ async function exerciseCost() {
         assert.equal(task.team.completed[1].provider, "browser");
       }
     }
-    measurements.push({ calls: calls.length, estimatedInputTokens: calls.reduce((sum, call) =>
+    const all = [...calls, ...group.bids];
+    measurements.push({ calls: all.length, estimatedInputTokens: all.reduce((sum, call) =>
       sum + w.XiaoHeContext.estimateTokens(call.message) + w.XiaoHeContext.estimateTokens(call.history), 0) });
   }
-  assert.deepEqual(measurements.map((m) => m.calls), [7, 2]);
+  assert.deepEqual(measurements.map((m) => m.calls), [13, 4]);
   assert.ok(measurements[1].estimatedInputTokens < measurements[0].estimatedInputTokens);
-  console.log("Three vocabulary tasks, model-only vs browser-assisted:", measurements);
+  console.log("Three vocabulary tasks including bids, model-only vs browser-assisted:", measurements);
 
   const guarded = site();
   const partial = site((role) => role === "teacher" ? "green 绿色\nThe grass is green." :

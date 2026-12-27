@@ -1,0 +1,88 @@
+.iv-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+}
+.iv-wrap [hidden] { display: none; }
+.iv-toolbar,
+.iv-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+.iv-toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.iv-toolbar button {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: 400 23px/1 var(--sans);
+}
+.iv-toolbar button:hover:enabled { background: var(--surface-hover); }
+.iv-toolbar button:disabled { color: var(--subtle); cursor: default; }
+.iv-group + .iv-group button:nth-child(2) {
+  min-width: 50px;
+  font: 500 14px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.iv-toolbar .iv-field {
+  width: 40px;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  text-align: center;
+  background: var(--surface-soft);
+  font: 500 16px/1 var(--sans);
+  color: inherit;
+}
+.iv-count { margin: 0 3px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.iv-viewport {
+  overflow: auto;
+  width: 100%;
+  max-height: min(72vh, 920px);
+  background: var(--surface-soft);
+  overscroll-behavior-inline: contain;
+}
+.iv-viewport canvas {
+  display: block;
+  height: auto;
+  max-width: none;
+  margin: auto;
+  background: #fff;
+}
+.iv-status { color: var(--muted); text-align: center; padding: 30px 12px; }
+.iv-original {
+  display: block;
+  width: fit-content;
+  max-width: 90%;
+  margin: -14px auto 24px;
+  text-align: center;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 620px) {
+  .iv-viewport { max-height: 58vh; max-height: 58svh; }
+  .iv-toolbar { padding: 4px; }
+  .iv-group { gap: 1px; }
+  .iv-toolbar button { min-width: 32px; height: 40px; }
+  .iv-toolbar .iv-field { width: 33px; }
+}

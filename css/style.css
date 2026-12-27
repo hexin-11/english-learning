@@ -5062,6 +5062,23 @@ body.lesson-is-dragging {
   user-select: none;
 }
 
+.agent-team-activity {
+  padding: 3px 3px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.agent-team-activity summary { width: fit-content; cursor: pointer; }
+.agent-team-activity summary:hover { color: var(--ink); }
+.agent-team-activity ol {
+  margin: 5px 0 0;
+  padding: 9px 12px 9px 30px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  border-radius: var(--radius-small);
+  line-height: 1.8;
+}
+
 .agent-message-meta {
   display: flex;
   min-height: 19px;

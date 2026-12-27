@@ -7,13 +7,18 @@
   <meta name="color-scheme" content="light dark">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
-  <link rel="stylesheet" href="css/style.css?v=20261227smooth">
+  <link rel="stylesheet" href="css/style.css?v=20261227team">
+  <link rel="stylesheet" href="css/calendar.css?v=20261227dates">
+  <link rel="stylesheet" href="css/ielts.css?v=20261227practice">
+  <link rel="stylesheet" href="css/ielts-import.css?v=20261227practice">
+  <link rel="stylesheet" href="css/ielts-viewer.css?v=20261227practice">
   <link rel="stylesheet" href="css/cat-motion.css?v=20261206cat">
   <script src="data/lessons.js?v=20260722b" defer></script>
   <script src="js/course-privacy.js?v=20260722a" defer></script>
   <script src="js/public-content.js?v=20260722b" defer></script>
   <script src="data/pronunciations.js?v=20260722a" defer></script>
-  <script src="js/account-workspace.js?v=20261206resumable" defer></script>
+  <script src="js/account-workspace.js?v=20261227dates" defer></script>
+  <script src="js/calendar-store.js?v=20261227dates" defer></script>
   <script src="js/storage.js?v=20260723dictionaryfavorites" defer></script>
   <script src="js/voice-recorder.js?v=20261227smooth" defer></script>
   <script src="js/custom-voices.js?v=20261227smooth" defer></script>
@@ -26,22 +31,29 @@
   <script src="js/profile.js?v=20260722e" defer></script>
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20261217recall" defer></script>
-  <script src="js/sync-core.js?v=20260723a" defer></script>
-  <script src="js/cloud-sync.js?v=20261227smooth" defer></script>
+  <script src="js/sync-core.js?v=20261227dates" defer></script>
+  <script src="js/cloud-sync.js?v=20261227dates" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
   <script src="js/agent-context.js?v=20261217recall" defer></script>
   <script src="js/agent-tool-context.js?v=20261217recall" defer></script>
   <script src="js/agent-memory.js?v=20261217recall" defer></script>
   <script src="js/agent-tools.js?v=20261225edit" defer></script>
   <script src="js/agent-retrieval.js?v=20261225revisions" defer></script>
-  <script src="js/agent-team.js?v=20261226drill" defer></script>
-  <script src="js/agent.js?v=20261226drill" defer></script>
+  <script src="js/agent-team.js?v=20261227team" defer></script>
+  <script src="js/agent.js?v=20261227team" defer></script>
   <script src="js/agent-cat-motion.js?v=20261206cat" defer></script>
   <script src="js/lesson-editor.js?v=20260723b" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
   <script src="js/spelling.js?v=20261226mic" defer></script>
   <script src="js/assessment.js?v=20261226mic" defer></script>
-  <script src="js/app.js?v=20261226audio" defer></script>
+  <script src="js/app.js?v=20261227practice" defer></script>
+  <script src="data/ielts-dates.js?v=20261227dates" defer></script>
+  <script src="js/calendar.js?v=20261227dates" defer></script>
+  <script src="data/ielts-practice.js?v=20261227practice" defer></script>
+  <script src="js/ielts-practice-store.js?v=20261227practice" defer></script>
+  <script src="js/ielts-viewer.js?v=20261227practice" defer></script>
+  <script src="js/ielts-grading.js?v=20261227practice" defer></script>
+  <script src="js/ielts.js?v=20261227practice" defer></script>
 </head>
 <body>
   <div class="weather-atmosphere" id="weather-atmosphere" aria-hidden="true" hidden></div>
@@ -76,6 +88,7 @@
         <a href="#flashcards" data-nav="flashcards" data-i18n="nav.flashcards">单词卡</a>
         <a href="#spelling" data-nav="spelling"><span id="spelling-nav-label">拼写</span></a>
         <a href="#assessment" data-nav="assessment">测试</a>
+        <a href="#ielts" data-nav="ielts">雅思</a>
         <a href="#admin" data-nav="admin" id="admin-nav" data-i18n="admin.nav" hidden>管理台</a>
       </nav>
 
@@ -217,6 +230,7 @@
           <div class="hero-actions">
             <a class="button button-primary" href="#lessons" data-i18n="home.continue">继续学习</a>
             <a class="button button-secondary" href="#flashcards" data-i18n="home.cards">开始单词卡</a>
+            <a class="button button-secondary" href="#ielts" id="ielts-home">雅思练习</a>
           </div>
         </div>
         <div class="hero-profile" aria-label="个人学习空间">
@@ -250,6 +264,95 @@
         </div>
         <div id="recent-lessons" class="recent-grid"></div>
       </section>
+
+      <section class="section-block study-calendar" id="study-calendar" aria-labelledby="calendar-title">
+        <div class="section-heading">
+          <div>
+            <span class="eyebrow">STUDY CALENDAR</span>
+            <h2 id="calendar-title" data-cal="title">学习日历</h2>
+          </div>
+          <button class="button button-primary" type="button" id="calendar-add">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg>
+            <span data-cal="add">添加事项</span>
+          </button>
+        </div>
+        <div class="panel cal-layout">
+          <div class="cal-main">
+            <div class="cal-bar">
+              <h3 id="cal-month" aria-live="polite"></h3>
+              <div class="cal-nav">
+                <button type="button" id="cal-prev" aria-label="上个月"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+                <button type="button" id="cal-today" data-cal="today">今天</button>
+                <button type="button" id="cal-next" aria-label="下个月"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+              </div>
+            </div>
+            <div class="cal-week" id="cal-week" aria-hidden="true"></div>
+            <div class="cal-days" id="cal-days" role="group" aria-labelledby="cal-month"></div>
+            <div class="cal-legend">
+              <span class="cal-computer" data-cal="computer">雅思机考</span>
+              <span class="cal-paper" data-cal="paper">雅思纸笔</span>
+              <span class="cal-personal" data-cal="event">重要事项</span>
+            </div>
+          </div>
+          <div class="cal-side">
+            <div class="cal-exams">
+              <label for="cal-location" data-cal="location">雅思学术类考点</label>
+              <select id="cal-location" aria-describedby="cal-coverage"></select>
+              <p class="cal-note" id="cal-coverage" role="status"></p>
+              <div class="cal-links">
+                <a id="cal-source" target="_blank" rel="noopener noreferrer" data-cal="source">查看官方考期</a>
+                <button type="button" id="cal-nearest" hidden data-cal="nearest">最近考期</button>
+              </div>
+            </div>
+            <section aria-labelledby="cal-day-label">
+              <div class="cal-bar">
+                <h3 id="cal-day-label" aria-live="polite"></h3>
+                <button type="button" id="cal-day-add" aria-label="添加事项"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg></button>
+              </div>
+              <div id="cal-agenda"></div>
+            </section>
+            <section aria-labelledby="cal-count-title">
+              <h3 id="cal-count-title" data-cal="countdown">倒计时</h3>
+              <div id="cal-counts" aria-live="polite"></div>
+            </section>
+          </div>
+        </div>
+        <p class="cal-note" id="cal-sync"></p>
+        <p id="cal-error" role="alert" hidden></p>
+        <dialog class="cal-dialog" id="cal-dialog" aria-labelledby="cal-form-title">
+          <form id="cal-form">
+            <h3 id="cal-form-title"></h3>
+            <label><span data-cal="name">事项名称</span><input id="cal-name" type="text" maxlength="120" required autofocus autocomplete="off"></label>
+            <label><span data-cal="date">日期</span><input id="cal-date" type="date" min="1000-01-01" max="9999-12-31" required></label>
+            <p id="cal-form-error" role="alert" hidden></p>
+            <div class="cal-actions">
+              <button class="button" id="cal-delete" type="button" data-cal="remove" hidden>删除</button>
+              <button class="button button-secondary" id="cal-cancel" type="button" data-cal="cancel">取消</button>
+              <button class="button button-primary" type="submit" data-cal="save">保存</button>
+            </div>
+          </form>
+        </dialog>
+      </section>
+    </section>
+
+    <section class="app-view" data-view="ielts" aria-labelledby="ielts-title" hidden>
+      <div class="ielts-header">
+        <div>
+          <span class="eyebrow">IELTS PRACTICE</span>
+          <h1 id="ielts-title">雅思练习</h1>
+        </div>
+        <button type="button" class="button button-primary" id="ielts-import">导入历年试卷</button>
+      </div>
+      <div id="ielts-error" role="alert" hidden></div>
+      <div id="ielts-library">
+        <div class="ielts-filters">
+          <div id="ielts-tabs" role="group" aria-label="练习分类"></div>
+          <select id="ielts-year" aria-label="试卷年份" hidden></select>
+        </div>
+        <p class="ielts-sub" id="ielts-intro"></p>
+        <div id="ielts-list"></div>
+      </div>
+      <div id="ielts-session" hidden></div>
     </section>
 
     <section class="app-view" data-view="lessons" aria-labelledby="lessons-title" hidden>

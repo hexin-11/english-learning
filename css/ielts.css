@@ -1,0 +1,80 @@
+.in-ielts .speech-toolbar, .in-ielts .agent-launcher[aria-expanded="false"] { display: none; }
+.ielts-jump { display: none; }
+[data-view="ielts"] {
+  --ielts-dim: color-mix(in srgb, var(--muted) 78%, var(--ink));
+  --ielts-ok: #147957;
+  --ielts-err: #bb3935;
+}
+html[data-theme="dark"] [data-view="ielts"] { --ielts-ok: #7adbb6; --ielts-err: #ff9690; }
+.ielts-header, .ielts-filters, .ielts-actions, .ielts-player, .ielts-session-bar, .ielts-card,
+.ielts-work h3, .ielts-check, .ielts-score, #ielts-tabs {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.ielts-header, .ielts-filters, .ielts-work h3, .ielts-check, .ielts-card, .ielts-score { justify-content: space-between; }
+.ielts-header { margin-bottom: 22px; }
+#ielts-title { margin: 5px 0 0; font-size: clamp(26px, 4vw, 36px); letter-spacing: -.04em; line-height: 1.25; }
+#ielts-error { margin: 12px 0; color: var(--ielts-err); }
+#ielts-tabs { gap: 4px; }
+.ielts-tab, .ielts-link { background: transparent; color: var(--ielts-dim); border: 0; font: 550 14px/1.4 var(--sans); cursor: pointer; }
+.ielts-tab { padding: 10px 14px; border-radius: var(--radius-small); }
+.ielts-tab:hover { background: var(--surface-hover); }
+.ielts-tab[aria-pressed=true] { background: var(--inverse); color: var(--inverse-ink); }
+.ielts-link { font-size: 13px; padding: 6px 0; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line-strong); }
+.ielts-link:hover { text-decoration-color: currentColor; }
+.ielts-sub { margin: 5px 0; color: var(--ielts-dim); font-size: 13px; font-weight: 400; }
+#ielts-intro { margin: 14px 0 22px; }
+#ielts-list { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ielts-empty { grid-column: 1 / -1; padding: 32px; color: var(--ielts-dim); text-align: center; }
+.ielts-card { padding: 21px 22px; gap: 16px; }
+.ielts-card h2, .ielts-session-bar h2 { margin: 4px 0 0; font-size: 17px; font-weight: 630; line-height: 1.45; overflow-wrap: anywhere; }
+.ielts-card .ielts-actions { margin-left: auto; }
+.ielts-meta { color: var(--ielts-dim); font-size: 12px; font-weight: 500; }
+.ielts-session-bar { margin-bottom: 16px; gap: 14px; }
+.ielts-session-bar h2 { margin: 0; flex: 1; }
+.ielts-player { margin-bottom: 18px; background: var(--surface-soft); border-radius: var(--radius); padding: 10px 16px; }
+.ielts-player audio { width: 100%; min-width: 0; flex: 1; height: 42px; }
+.ielts-player p { width: 100%; }
+.ielts-player select, #ielts-year, .ielts-work input, .ielts-work textarea {
+  max-width: 100%; min-width: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  border-radius: 8px; padding: 7px 9px; font-size: 14px; min-height: 38px;
+}
+.ielts-layout { display: grid; align-items: start; grid-template-columns: minmax(0, 1.9fr) minmax(285px, 1fr); gap: 18px; }
+.ielts-preview { min-width: 0; border: none; }
+.ielts-work { min-width: 0; padding: 20px; max-height: calc(min(72vh, 920px) + 50px); overflow: auto; scroll-margin-top: 30px; }
+.ielts-work h3 { font-size: 17px; margin: 0; }
+.ielts-form { display: grid; gap: 12px; }
+.ielts-form .button { min-height: 43px; margin-top: 7px; }
+.ielts-field { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.ielts-field span { min-width: 26px; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ielts-field input { flex: 1; }
+.ielts-work textarea { width: 100%; resize: vertical; }
+.ielts-essay, .ielts-tutor p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ielts-score { font-size: 31px; letter-spacing: -.04em; font-weight: 660; }
+.ielts-score span { color: var(--ielts-ok); font-size: 14px; letter-spacing: 0; }
+.ielts-row { overflow-wrap: anywhere; border-top: 1px solid var(--line); padding: 14px 0; font-size: 14px; }
+.ielts-check { font-size: 14px; margin-bottom: 4px; }
+.ielts-check.is-right span { color: var(--ielts-ok); }
+.ielts-check.is-wrong span { color: var(--ielts-err); font-weight: 650; }
+.ielts-tutor { margin-top: 8px; background: var(--surface-soft); padding: 10px; border-radius: var(--radius-small); }
+.ielts-tutor p:last-child { color: var(--ink); }
+.ielts-tutor button:disabled { opacity: .55; }
+.ielts-work .ielts-actions { margin-top: 10px; }
+@media (max-width: 800px) {
+  .in-ielts .site-header { position: relative; }
+  .in-ielts [data-view="ielts"] { padding-top: 20px; }
+  .in-ielts .ielts-header { margin-bottom: 16px; }
+  .ielts-jump { display: inline-flex; margin-left: auto; }
+  .ielts-session-bar { position: sticky; top: 0; z-index: 4; background: var(--page); padding-block: 7px; }
+  .ielts-preview, .ielts-layout .ielts-work { scroll-margin-top: 110px; }
+  #ielts-list, .ielts-layout { grid-template-columns: minmax(0, 1fr); }
+  .ielts-card, .ielts-work { padding: 16px; }
+  .ielts-work { max-height: none; }
+  .ielts-card h2 { font-size: 16px; }
+  .ielts-player { padding-inline: 10px; gap: 5px; }
+  .ielts-player audio { flex-basis: 100%; }
+  .ielts-player select, #ielts-year, .ielts-work input, .ielts-work textarea { font-size: 16px; }
+  .ielts-tab { padding: 8px 10px; }
+  .ielts-session-bar h2 { flex: 1 0 100%; order: 1; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+  .ielts-session-bar { justify-content: space-between; }
+  .hero-actions .button { min-width: 96px; padding-inline: 8px; }
+}

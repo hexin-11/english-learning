@@ -11,7 +11,7 @@
     ...importedLessons.filter((lesson) => !baseLessonIds.has(String(lesson.id)))
   ].sort((left, right) => left.number - right.number);
   const lessons = window.LessonEditor?.apply?.(lessonSources) || lessonSources;
-  const views = ["home", "lessons", "search", "favorites", "flashcards", "spelling", "assessment", "admin"];
+  const views = ["home", "lessons", "search", "favorites", "flashcards", "spelling", "assessment", "ielts", "admin"];
   const allWords = lessons.flatMap((lesson) => {
     return lesson.words.map((word, index) => ({
       ...word,
@@ -1080,6 +1080,7 @@
   function showView(viewName) {
     const requestedView = views.includes(viewName) ? viewName : "home";
     const activeView = requestedView === "admin" && !isSignedInAdmin() ? "home" : requestedView;
+    document.body.classList.toggle("in-ielts", activeView === "ielts");
     $$('[data-view]').forEach((section) => {
       section.hidden = section.dataset.view !== activeView;
     });
@@ -1099,6 +1100,11 @@
     else {
       if (wordImageController) wordImageController.abort();
       window.clearTimeout(wordImagePrefetchTimer);
+    }
+    const nav = $(".main-nav");
+    const activeLink = nav?.querySelector('[aria-current="page"]');
+    if (activeLink && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft = activeLink.offsetLeft - nav.offsetLeft - (nav.clientWidth - activeLink.offsetWidth) / 2;
     }
     if (activeView === "assessment") window.AssessmentController?.activate?.();
     window.scrollTo({ top: 0, behavior: "instant" });

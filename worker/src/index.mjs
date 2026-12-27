@@ -1,6 +1,7 @@
 import { AGENT_PROMPT } from "./prompt.mjs";
 import { configuredChatVendors, requestVendorChat } from "./chat-vendors.mjs";
 import { searchPublicWeb } from "./web-search.mjs";
+import { ieltsDatesResponse } from "./ielts-dates.mjs";
 import { createEmbeddings } from "./embeddings.mjs";
 import { bridgeRequest, mobileTutor, mobileVoice } from "./tutor-relay.mjs";
 export { TutorRelay } from "./tutor-relay.mjs";
@@ -1190,6 +1191,10 @@ export async function handleRequest(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
   const url = new URL(request.url);
+  if (url.pathname === "/api/ielts-dates") {
+    if (!rateAllowed("ielts:" + clientIp(request), 60)) return json({ error: "RATE_LIMITED" }, 429, cors);
+    return ieltsDatesResponse(request, cors);
+  }
   if (url.pathname.startsWith("/api/tutor/")) return bridgeRequest(request, env, url.pathname);
   if (url.pathname === "/api/voice") {
     if (!rateAllowed("voice:" + clientIp(request), 300)) return json({ error: "RATE_LIMITED" }, 429, cors);

@@ -1,0 +1,85 @@
+.ielts-import {
+  width: min(540px, calc(100% - 24px));
+  max-height: 92dvh;
+  overscroll-behavior: contain;
+}
+
+.ielts-import form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: clamp(16px, 4vw, 26px);
+}
+
+.ielts-import h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  line-height: 1.35;
+}
+
+.ielts-import p,
+.ielts-import small {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.ielts-import-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.ielts-import label:not([hidden]) {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ielts-import :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 400;
+  resize: vertical;
+}
+
+.ielts-import input[type="file"] {
+  padding: 4px 8px 4px 4px;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.ielts-import input::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-hover);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ielts-import [role="alert"] {
+  color: #ae342b;
+}
+
+html[data-theme="dark"] .ielts-import [role="alert"] {
+  color: #ff9a90;
+}
+
+@media (max-width: 599px) {
+  .ielts-import :is(input, select, textarea) { font-size: 16px; }
+  .ielts-import .button { flex: 1; min-height: 44px; }
+}

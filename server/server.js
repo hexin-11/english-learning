@@ -615,6 +615,12 @@ async function handle(req, res) {
   }
 
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  if (req.method === "GET" && url.pathname === "/api/ielts-dates") {
+    const { handleRequest } = await workerChatPromise;
+    const response = await handleRequest(new Request("http://127.0.0.1" + url.pathname + url.search), {});
+    sendJson(res, response.status, await response.json());
+    return;
+  }
   if (LOCAL && req.method === "GET" && url.pathname !== "/health") return tutorPage(url, res);
   if (req.method === "GET" && url.pathname === "/health") {
     const { configuredChatVendors } = await chatVendorsPromise;

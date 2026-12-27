@@ -15,7 +15,9 @@
     "hexin-profile:v1",
     "hexin-spelling-preferences:v1",
     "hexin-assessment-history:v1",
-    "hexin-word-image-choices:v2"
+    "hexin-word-image-choices:v2",
+    "hexin-calendar-events:v1",
+    "hexin-ielts-results:v1"
   ]);
 
   function read(key) {
