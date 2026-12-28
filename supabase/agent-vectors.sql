@@ -25,14 +25,22 @@ create table if not exists xiaohe_private.bge_m3_v1 (
 );
 alter table xiaohe_private.vector_epochs enable row level security;
 alter table xiaohe_private.bge_m3_v1 enable row level security;
+-- Supabase anonymous sign-ins also use the authenticated role. Keep
+-- transient guest sessions out of both RPCs and the underlying tables.
+create or replace function xiaohe_private.index_owner()
+returns uuid language sql stable security invoker set search_path = ''
+as $$
+  select case when coalesce(auth.jwt() ->> 'is_anonymous', 'false') = 'false'
+    then auth.uid() end;
+$$;
 drop policy if exists own_epoch on xiaohe_private.vector_epochs;
 create policy own_epoch on xiaohe_private.vector_epochs
-  for all to authenticated using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  for all to authenticated using (owner_id = (select xiaohe_private.index_owner()))
+  with check (owner_id = (select xiaohe_private.index_owner()));
 drop policy if exists own_vector on xiaohe_private.bge_m3_v1;
 create policy own_vector on xiaohe_private.bge_m3_v1
-  for all to authenticated using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
+  for all to authenticated using (owner_id = (select xiaohe_private.index_owner()))
+  with check (owner_id = (select xiaohe_private.index_owner()));
 revoke all on xiaohe_private.vector_epochs, xiaohe_private.bge_m3_v1 from public, anon, authenticated;
 grant select, insert (owner_id), update (epoch) on xiaohe_private.vector_epochs to authenticated;
 grant select, insert (owner_id, doc_hash, embedding), delete on xiaohe_private.bge_m3_v1 to authenticated;
@@ -41,7 +49,7 @@ create or replace function xiaohe_private.require_owner(p_owner uuid)
 returns void language plpgsql stable security invoker set search_path = ''
 as $$
 begin
-  if p_owner is null or auth.uid() is distinct from p_owner then
+  if p_owner is null or xiaohe_private.index_owner() is distinct from p_owner then
     raise exception 'VECTOR_OWNER_CHANGED' using errcode = '42501';
   end if;
 end;
@@ -158,11 +166,13 @@ end;
 $$;
 
 revoke execute on function
+  xiaohe_private.index_owner(),
   xiaohe_private.require_owner(uuid), xiaohe_private.require_hashes(text[]),
   public.xiaohe_vector_known(uuid,text[]), public.xiaohe_vector_upsert(uuid,bigint,jsonb),
   public.xiaohe_vector_match(uuid,real[],text[],integer), public.xiaohe_vector_clear(uuid)
   from public, anon, authenticated;
 grant execute on function
+  xiaohe_private.index_owner(),
   xiaohe_private.require_owner(uuid), xiaohe_private.require_hashes(text[]),
   public.xiaohe_vector_known(uuid,text[]), public.xiaohe_vector_upsert(uuid,bigint,jsonb),
   public.xiaohe_vector_match(uuid,real[],text[],integer), public.xiaohe_vector_clear(uuid)

@@ -25,6 +25,9 @@ async function run(schema) {
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub',true), '')::uuid
       $$;
+      create function auth.jwt() returns jsonb language sql stable as $$
+        select nullif(current_setting('request.jwt.claims',true), '')::jsonb
+      $$;
       grant usage on schema auth to authenticated, anon;
     `);
     if (schema === "public") await db.exec("create extension vector with schema public;");
@@ -45,6 +48,12 @@ async function run(schema) {
     await signIn(a);
     assert.deepEqual(await known(a, [h1]), { hashes: [], epoch: 0 });
     assert.equal(await write(a, [item(h1), item(h2, other)]), 2);
+    await db.exec(`set request.jwt.claims = '{"is_anonymous":true}'`);
+    assert.deepEqual(await rows("select owner_id from xiaohe_private.bge_m3_v1"), []);
+    await assert.rejects(known(a, [h1]), /OWNER_CHANGED/);
+    await assert.rejects(write(a, [item(h3)]), /OWNER_CHANGED/);
+    await assert.rejects(clear(a), /OWNER_CHANGED/);
+    await db.exec(`set request.jwt.claims = '{"is_anonymous":false}'`);
     assert.equal(await write(a, [item(h1)]), 0);
     assert.deepEqual(await search(a, [h1, h2]), [{ doc_hash: h1, score: 1 }, { doc_hash: h2, score: 0 }]);
     assert.deepEqual(await search(a, [h2]), [{ doc_hash: h2, score: 0 }]);
