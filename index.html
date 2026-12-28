@@ -9,7 +9,8 @@
   <title>何鑫天下第一帅</title>
   <link rel="stylesheet" href="css/style.css?v=20261227team">
   <link rel="stylesheet" href="css/calendar.css?v=20261227dates">
-  <link rel="stylesheet" href="css/ielts.css?v=20261227practice">
+  <link rel="stylesheet" href="css/ielts.css?v=20261229rag">
+  <link rel="stylesheet" href="css/agent-knowledge.css?v=20261229rag">
   <link rel="stylesheet" href="css/ielts-import.css?v=20261227practice">
   <link rel="stylesheet" href="css/ielts-viewer.css?v=20261227practice">
   <link rel="stylesheet" href="css/cat-motion.css?v=20261206cat">
@@ -32,15 +33,17 @@
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20261217recall" defer></script>
   <script src="js/sync-core.js?v=20261227dates" defer></script>
-  <script src="js/cloud-sync.js?v=20261227dates" defer></script>
+  <script src="js/cloud-sync.js?v=20261229rag" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
   <script src="js/agent-context.js?v=20261217recall" defer></script>
-  <script src="js/agent-tool-context.js?v=20261217recall" defer></script>
+  <script src="js/agent-tool-context.js?v=20261229rag" defer></script>
   <script src="js/agent-memory.js?v=20261217recall" defer></script>
   <script src="js/agent-tools.js?v=20261225edit" defer></script>
-  <script src="js/agent-retrieval.js?v=20261225revisions" defer></script>
-  <script src="js/agent-team.js?v=20261227team" defer></script>
-  <script src="js/agent.js?v=20261227team" defer></script>
+  <script src="js/agent-vector-store.js?v=20261229rag" defer></script>
+  <script src="js/agent-knowledge.js?v=20261229rag" defer></script>
+  <script src="js/agent-retrieval.js?v=20261229rag" defer></script>
+  <script src="js/agent-team.js?v=20261229rag" defer></script>
+  <script src="js/agent.js?v=20261229rag" defer></script>
   <script src="js/agent-cat-motion.js?v=20261206cat" defer></script>
   <script src="js/lesson-editor.js?v=20260723b" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
@@ -49,11 +52,13 @@
   <script src="js/app.js?v=20261227practice" defer></script>
   <script src="data/ielts-dates.js?v=20261227dates" defer></script>
   <script src="js/calendar.js?v=20261227dates" defer></script>
-  <script src="data/ielts-practice.js?v=20261227practice" defer></script>
+  <script src="data/ielts-practice.js?v=20261229rag" defer></script>
+  <script src="js/agent-browser.js?v=20261229rag" defer></script>
   <script src="js/ielts-practice-store.js?v=20261227practice" defer></script>
   <script src="js/ielts-viewer.js?v=20261227retry" defer></script>
   <script src="js/ielts-grading.js?v=20261227practice" defer></script>
-  <script src="js/ielts.js?v=20261227practice" defer></script>
+  <script src="js/ielts-knowledge.js?v=20261229rag" defer></script>
+  <script src="js/ielts.js?v=20261229rag" defer></script>
 </head>
 <body>
   <div class="weather-atmosphere" id="weather-atmosphere" aria-hidden="true" hidden></div>
@@ -341,7 +346,11 @@
           <span class="eyebrow">IELTS PRACTICE</span>
           <h1 id="ielts-title">雅思练习</h1>
         </div>
-        <button type="button" class="button button-primary" id="ielts-import">导入历年试卷</button>
+        <div class="ielts-actions">
+          <button type="button" class="button button-secondary" data-xh-knowledge>小何知识库</button>
+          <button type="button" class="button button-secondary" data-ielts-browser>官网助手</button>
+          <button type="button" class="button button-primary" id="ielts-import">导入历年试卷</button>
+        </div>
       </div>
       <div id="ielts-error" role="alert" hidden></div>
       <div id="ielts-library">
@@ -832,6 +841,8 @@
 
       <div class="agent-quick-actions" aria-label="快捷提问">
         <button class="agent-quick-action" id="agent-semantic" type="button" aria-pressed="false">语义检索</button>
+        <button class="agent-quick-action" type="button" data-xh-knowledge>知识库</button>
+        <button class="agent-quick-action" type="button" data-ielts-browser>官网助手</button>
         <button class="agent-quick-action" type="button" data-agent-copy="dialogue" data-agent-prompt="dialoguePrompt">英语对话</button>
         <button class="agent-quick-action" type="button" data-agent-copy="team" data-agent-prompt="teamPrompt">协作学习</button>
         <button class="agent-quick-action" type="button" data-agent-copy="correct" data-agent-prompt="correctPrompt">批改句子</button>

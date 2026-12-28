@@ -59,6 +59,23 @@ html[data-theme="dark"] [data-view="ielts"] { --ielts-ok: #7adbb6; --ielts-err: 
 .ielts-tutor p:last-child { color: var(--ink); }
 .ielts-tutor button:disabled { opacity: .55; }
 .ielts-work .ielts-actions { margin-top: 10px; }
+.ielts-knowledge { display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; margin: 10px 0 14px; }
+.ielts-knowledge .ielts-sub { flex-basis: 100%; }
+.ielts-knowledge .ielts-sub:empty { display: none; }
+.ielts-note-dialog {
+  width: min(560px, calc(100% - 28px)); max-height: 85vh; max-height: 85dvh;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 18px;
+}
+.ielts-note-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+.ielts-note-dialog::backdrop { background: rgb(0 0 0 / 36%); }
+.ielts-note-dialog h3 { margin: 0; font-size: 17px; }
+.ielts-note-dialog .ielts-actions { justify-content: flex-end; }
+.ielts-note-list { overflow: auto; font-size: 13px; overscroll-behavior: contain; }
+.ielts-note-list label { display: flex; align-items: flex-start; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.ielts-note-list input { flex: none; margin: 3px 0 0; width: 17px; height: 17px; }
+.ielts-note-list span { display: block; overflow-wrap: anywhere; }
+.ielts-note-list span span { margin-top: 5px; }
 @media (max-width: 800px) {
   .in-ielts .site-header { position: relative; }
   .in-ielts [data-view="ielts"] { padding-top: 20px; }

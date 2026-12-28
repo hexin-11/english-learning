@@ -7,7 +7,7 @@ const maxBytes = 384 * 1024;
 
 // The Seoul city page stops at 50 sessions, often just a few days.
 // Its individual official venue listings reach further into the term.
-const seoulVenues = [
+export const seoulVenues = [
   "seoul-gangnam-idp", "seoul-gangbuk-idp", "seoul-lexis-computer",
   "seoul-lexis-13-computer", "hongdae-lexis-computer", "prime-hongdae-cd"
 ].map((slug) => "https://ieltskorea.org/korea/test-centre/" + slug);

@@ -348,5 +348,6 @@
     [],
     "https://ielts.org/cdn/Sample-tests/Speaking/ielts-speaking-part-3-sample-recording.mp3");
 
-  window.IELTSPracticeSets = sets;
+  if (typeof window !== "undefined") window.IELTSPracticeSets = sets;
+  if (typeof module !== "undefined" && module.exports) module.exports = sets;
 })();

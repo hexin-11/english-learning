@@ -7,12 +7,13 @@
   const owner = () => window.AccountWorkspace?.currentOwner?.() || "guest";
   const correction = /改为|改成|更正|换成|改用|改到|改回|纠正|取消原|\b(?:actually|instead|correction|is now|changed to)\b/i;
   const important = /记住|目标|偏好|必须|以后|每天|不要|决定|计划|约定|截止|\b(?:remember|prefer|always|never|must|deadline|goal)\b/i;
-  // Keep embeddings in this tab only. Rejoin by exact text against fresh, visible records.
+  // Queries, chat history and memory embeddings never leave this tab's cache for storage.
+  // Only the explicitly selected document index may persist across visits.
   const vectors = new Map();
   const budgets = new WeakMap();
   const sensitive = /\b(?:sk-|ark-|AIza|Bearer\s+|gh[pousr]_|xox[baprs]-)[A-Za-z0-9._-]{12,}|(?:密码|password|api[_ -]?key)\s*[:=：]/i;
   let activeOwner = owner();
-  let enabled = local;
+  let enabled = local || Boolean(window.XiaoHeKnowledge?.mode());
   let generation = 0;
   let retryAt = 0;
   let model = "";
@@ -24,7 +25,7 @@
     vectors.clear();
     retryAt = 0;
     model = "";
-    if (activeOwner !== owner()) enabled = local;
+    if (activeOwner !== owner()) enabled = local || Boolean(window.XiaoHeKnowledge?.mode());
     activeOwner = owner();
   }
 
@@ -36,6 +37,7 @@
   function setEnabled(value) {
     reset();
     enabled = Boolean(value);
+    if (!enabled) window.XiaoHeKnowledge?.disable();
   }
 
   function normalize(row) {
@@ -60,17 +62,17 @@
 
   // Interleave sources, including unseen documents with zero lexical overlap.
   // A repeated query on later tool rounds reuses its vectors, without another batch.
-  async function embed(query, groups, { signal, continued = false, scope = {} } = {}) {
+  async function batchEmbed(query, groups, { signal, continued = false, scope = {}, indexOnly = false } = {}) {
     if (!isEnabled() || !endpoint || retryAt > Date.now() || signal?.aborted) return;
     const key = snippet(query, query);
-    if (!key || sensitive.test(query) || (continued && vectors.has(key))) return;
+    if ((!key && !indexOnly) || sensitive.test(query) || (continued && vectors.has(key))) return;
     const budget = budgets.get(scope) || { tokens: 6400, calls: local ? 14 : 5 };
     budgets.set(scope, budget);
     const batchSize = local ? 16 : 64;
     const count = Math.min(local ? 12 : 3, budget.calls);
     if (!count) return;
     const pending = new Set();
-    if (!vectors.has(key)) pending.add(key);
+    if (key && !vectors.has(key)) pending.add(key);
     const queues = groups.map((group) => group.filter((item) => item.text && !sensitive.test(item.text) && !vectors.has(item.text))
       .sort((a, b) => b.priority - a.priority));
     for (let i = 0; pending.size < count * batchSize && queues.some((q) => i < q.length); i++) {
@@ -82,7 +84,7 @@
     controllers.add(controller);
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
-    const timer = window.setTimeout(abort, local ? 16000 : 4500);
+    const timer = window.setTimeout(abort, indexOnly ? 45000 : local ? 16000 : 4500);
     try {
       const input = [...pending];
       let cursor = 0;
@@ -123,12 +125,70 @@
     }
   }
 
-  function ranker(query) {
+  // Only join previously indexed vectors to records visible to the current
+  // account right now. Never persist the transient groups (history and memory).
+  async function embed(query, documents, options = {}, transient = []) {
+    const report = { scores: new Map(), available: false, saved: 0, total: 0 };
+    if (!isEnabled() || options.signal?.aborted || sensitive.test(query)) return report;
+    const index = window.XiaoHeKnowledge?.open();
+    if (!index || !documents.some(group => group.length)) {
+      if (!options.indexOnly) await batchEmbed(query, [...transient, ...documents], options);
+      else report.available = Boolean(index);
+      return report;
+    }
+    const current = generation;
+    const signal = options.signal;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    controllers.add(controller);
+    signal?.addEventListener("abort", cancel, { once: true });
+    const valid = () => !controller.signal.aborted && current === generation && activeOwner === owner();
+    const candidates = [...new Set(documents.flat().map(doc => doc.text)
+      .filter(text => text && !sensitive.test(text)))];
+    const texts = candidates.slice(0, 4096);
+    report.capped = candidates.length > texts.length;
+    report.total = texts.length;
+    const params = { signal: controller.signal };
+    // A slow or unavailable vector database must not block the tutor.
+    const timer = window.setTimeout(cancel, options.indexOnly ? 60000 : local ? 18000 : 8000);
+    let known = new Set();
+    try {
+      try {
+        known = await index.known(texts, params);
+        report.available = true;
+        report.saved = known.size;
+      } catch {
+        if (options.indexOnly) return report;
+      }
+      if (!valid()) return report;
+      const missing = new Set(texts.filter(text => !known.has(text)));
+      const groups = documents.map(group => group.filter(doc => missing.has(doc.text)));
+      await batchEmbed(query, [...transient, ...groups], { ...options, ...params });
+      if (!valid() || !report.available) return report;
+      const target = vectors.get(snippet(query, query));
+      if (model === window.XiaoHeKnowledge.model) {
+        if (known.size && target) report.scores = await index.match(target, [...known], params);
+        const entries = [...missing].filter(text => vectors.has(text))
+          .slice(0, options.indexOnly ? 192 : 64).map(text => ({ text, vector: vectors.get(text) }));
+        if (valid() && entries.length) report.saved += await index.upsert(entries, params);
+      }
+    } catch {
+      report.available = false;
+    } finally {
+      window.clearTimeout(timer);
+      signal?.removeEventListener("abort", cancel);
+      controllers.delete(controller);
+    }
+    return report;
+  }
+
+  function ranker(query, scores) {
     const target = vectors.get(snippet(query, query));
-    const threshold = model.includes("bge-m3") ? 0.5 : 0.35;
+    // Unrelated short bilingual prompts can still score over 0.5 with BGE-M3.
+    const threshold = model.includes("bge-m3") ? 0.60 : 0.35;
     return (entry) => {
       const vector = vectors.get(entry.text);
-      const score = cosine(vector, target);
+      const score = Math.max(cosine(vector, target), scores?.get(entry.text) || 0);
       const semantic = score >= threshold ? score : 0;
       return { ...entry, vector, semantic, score: entry.priority + semantic * 20 };
     };
@@ -138,7 +198,7 @@
     const docs = [];
     for (const lesson of window.XiaoHeTools.lessons()) {
       const add = (kind, value, item) => {
-        const text = snippet(value, query);
+        const text = snippet(value, "");
         if (text) docs.push({ lesson, kind, item, text, priority: relevance(text, query), position: position++ });
       };
       let position = 0;
@@ -155,10 +215,10 @@
     return docs.sort((a, b) => a.position - b.position);
   }
 
-  function relatedLessons(query, exact = []) {
+  function relatedLessons(query, exact = [], scores) {
     if (!isEnabled() || !vectors.size) return exact;
     const results = new Map(exact.map((item) => [item.id, item]));
-    const matches = courses(query).map(ranker(query)).filter((doc) => doc.semantic)
+    const matches = courses(query).map(ranker(query, scores)).filter((doc) => doc.semantic)
       .sort((a, b) => b.score - a.score);
     for (const { lesson, kind, item, semantic } of matches.slice(0, 12)) {
       const id = String(lesson.id);
@@ -317,6 +377,62 @@
     return selected.sort((a, b) => a.index - b.index).map(({ role, text, index }) => ({ role, text, order: index + 1 }));
   }
 
+  function ielts(query, blocked, all = false) {
+    if (blocked.tools || blocked.lessons || blocked.memory ||
+      /(?:不要|不用|别|无需|禁止|不准|不必|不需要|先不|do not|don't|without|avoid).{0,14}(?:雅思|ielts|知识库|题库|knowledge base)/i.test(query)) return [];
+    if (!all && !/雅思|ielts|听力|阅读题|口语练习|错题库|知识库|\b(?:[lags]|[ag]w)\d{2}\b/i.test(query)) return [];
+    const onlyWrong = !blocked.review && /错题|做错|答错|mistakes?|incorrect/i.test(query);
+    const code = query.match(/\b(?:[lags]|[ag]w)\d{2}\b/i)?.[0].toLowerCase();
+    const skills = ["听力", "阅读", "写作", "口语"].filter(label => query.includes(label));
+    const docs = window.IELTSKnowledge?.documents() || [];
+    return docs.filter(doc => (!code || doc.setId === code) && (!blocked.review || !doc.wrong)
+      && (code || !skills.length || skills.some(label => doc.source.includes(label)))
+      && (!onlyWrong || doc.wrong) && !sensitive.test(doc.text)).map(doc => {
+        const text = snippet(doc.text, "");
+        return { ...doc, text, priority: relevance(text, query) + (onlyWrong || code ? 5 : 0) };
+      });
+  }
+
+  function top(query, entries, scores, limit) {
+    const ranked = entries.map(ranker(query, scores)).filter(entry => entry.score > 0 && !sensitive.test(entry.text))
+      .sort((a, b) => b.score - a.score);
+    const hits = [];
+    for (const item of ranked) {
+      const source = item.source || "第" + item.lesson.number + "课 · " + item.lesson.title;
+      const hit = { source, text: item.text };
+      const cost = estimateTokens(hit);
+      if (cost > limit || hits.some(hit => hit.text === item.text)) continue;
+      hits.push(hit);
+      limit -= cost;
+      if (hits.length === 8) break;
+    }
+    return hits;
+  }
+
+  async function build(options) {
+    return embed("", [ielts("", {}, true), courses("")], { ...options, indexOnly: true });
+  }
+
+  async function find(query, options = {}) {
+    const startOwner = owner();
+    const blocked = window.XiaoHeTools.exclusions(query);
+    const data = ielts(query, blocked, true);
+    const lessons = blocked.lessons || blocked.tools || /(?:雅思|ielts).*?(?:错题|听力|阅读|写作|口语)|\b(?:[lags]|[ag]w)\d{2}\b/i.test(query) ? [] : courses(query);
+    const { scores, available } = await embed(query, [data, lessons], options);
+    if (owner() !== startOwner) throw new Error("TASK_OWNER_CHANGED");
+    const hits = top(query, [...data, ...lessons], scores, 1400);
+    return { hits, available, semantic: isEnabled() && vectors.has(snippet(query, query)) };
+  }
+
+  async function references(query, options = {}) {
+    const startOwner = owner();
+    const items = ielts(query, window.XiaoHeTools.exclusions(query));
+    if (!items.length) return [];
+    const { scores } = await embed(query, [items], options);
+    if (owner() !== startOwner) throw new Error("TASK_OWNER_CHANGED");
+    return top(query, items, scores, 520);
+  }
+
   async function prepare(query, history, options = {}) {
     const startOwner = owner();
     const { available } = tokenBudget(query, options);
@@ -324,13 +440,18 @@
     const resolved = resolveRevisions(blocked.memory ? [] : history.filter((m) => !sensitive.test(m.content)), query);
     const selected = selectHistory(resolved.history, query, Math.floor(available * 0.48), (item) => estimateTokens(item) + 5);
     const docs = episodes(resolved.history, selected, query);
+    const materials = ielts(query, blocked);
+    let scores;
     if (isEnabled() && !blocked.tools) {
-      await embed(query, [blocked.memory ? [] : memoryDocs(query), docs, blocked.lessons ? [] : courses(query)], options);
+      ({ scores } = await embed(query, [materials, blocked.lessons ? [] : courses(query)], options,
+        [blocked.memory ? [] : memoryDocs(query), docs]));
     }
     if (startOwner !== owner()) throw new Error("TASK_OWNER_CHANGED");
     const context = window.XiaoHeTools.context(query);
     if (!blocked.memory && window.XiaoHeMemory?.read) context.memory = selectMemory(query, Math.min(900, Math.floor(available * 0.16)), resolved.obsolete);
-    if (!blocked.lessons) context.relevantLessons = relatedLessons(query, context.relevantLessons);
+    if (!blocked.lessons) context.relevantLessons = relatedLessons(query, context.relevantLessons, scores);
+    const hits = top(query, materials, scores, Math.min(660, Math.floor(available * 0.16)));
+    if (hits.length) context.ieltsKnowledge = hits;
     const limit = Math.min(1100, Math.floor(available * 0.18));
     const focus = window.XiaoHeContext.selectWithinBudget(resolved.focus, limit, (item) => relevance(item.text, query), estimateTokens);
     const summary = summarize(docs, query, context.memory || {}, limit - estimateTokens(focus));
@@ -342,11 +463,11 @@
   async function search(query, options) {
     if (!isEnabled()) return [];
     const startOwner = owner();
-    await embed(query, [courses(query)], options);
-    return startOwner === owner() ? relatedLessons(query) : [];
+    const { scores } = await embed(query, [courses(query)], options);
+    return startOwner === owner() ? relatedLessons(query, [], scores) : [];
   }
 
   window.XiaoHeRetrieval = Object.freeze({
-    prepare, search, reset, isEnabled, setEnabled, local, fallback: () => enabled && retryAt > Date.now()
+    prepare, search, references, find, build, reset, isEnabled, setEnabled, local, fallback: () => enabled && retryAt > Date.now()
   });
 })();

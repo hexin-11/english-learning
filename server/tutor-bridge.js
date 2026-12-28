@@ -38,10 +38,12 @@ function localVoiceService() {
   return pythonService([script], { pythonPath, idleTimeout: 300000 });
 }
 
-// The relay can submit read-only tutor queries or fixed audio operations.
+// The relay accepts read-only queries, fixed audio operations and public
+// IELTS browser tasks selected from the locally installed catalogue.
 // It cannot choose an endpoint, executable, checkpoint or file path.
 async function startBridge(config, {
-  Socket = WebSocket, timers = globalThis, service, voiceService = localVoiceService()
+  Socket = WebSocket, timers = globalThis, service, voiceService = localVoiceService(),
+  browserRunner = (body, options) => require("./ielts-browser").runBrowserTask(body, options)
 } = {}) {
   const secret = /^TUTOR_RELAY_SECRET=([0-9A-Fa-f]{64})(?:\r?\n)?$/.exec(config)?.[1];
   if (!secret) throw new Error("INVALID_BRIDGE_KEY");
@@ -53,12 +55,15 @@ async function startBridge(config, {
   const tools = await import("../worker/src/tools.mjs");
   const { VOICE_REQUEST_BYTES, VOICE_REPLY_BYTES, VOICE_TIMEOUT, validVoiceRequest, validVoiceResult } =
     await import("../worker/src/voice-protocol.mjs");
+  const { BROWSER_REQUEST_BYTES, BROWSER_REPLY_BYTES, BROWSER_TIMEOUT, validBrowserRequest, validBrowserResult } =
+    await import("../worker/src/browser-protocol.mjs");
   const maxPayload = voiceService ? VOICE_REQUEST_BYTES : MAX_BYTES;
   let current;
   let timer;
   let stopped = false;
   let backoff = 1000;
   let active;
+  let runningBrowser;
   let loaded;
 
   function send(socket, text) {
@@ -74,6 +79,27 @@ async function startBridge(config, {
     const { id, body, task, timeout } = request;
     const fail = () => send(socket, JSON.stringify({ id, error: "UNAVAILABLE" }));
     if (active) return fail();
+    if (request.kind === "browser") {
+      if (Object.keys(request).length !== 4 || timeout !== BROWSER_TIMEOUT || !validBrowserRequest(body, true)) return fail();
+      active = socket;
+      const taskController = new AbortController();
+      runningBrowser = taskController;
+      const timer = setTimeout(() => taskController.abort(), timeout);
+      try {
+        // Keep the Python model loaded. Playwright uses its own isolated process.
+        const result = await browserRunner(body, { signal: taskController.signal });
+        if (taskController.signal.aborted || !validBrowserResult(body, result)) return fail();
+        const payload = JSON.stringify({ id, result });
+        if (Buffer.byteLength(payload) > BROWSER_REPLY_BYTES) return fail();
+        send(socket, payload);
+      } catch { fail(); }
+      finally {
+        clearTimeout(timer);
+        if (runningBrowser === taskController) runningBrowser = null;
+        if (active === socket) active = null;
+      }
+      return;
+    }
     const voice = request.kind === "voice";
     if (voice) {
       if (!voiceService || Object.keys(request).length !== 4 || !validVoiceRequest(body, true)
@@ -150,6 +176,7 @@ async function startBridge(config, {
       }
       let request;
       try { request = JSON.parse(text); } catch { return; }
+      if (request?.kind === "browser" && Buffer.byteLength(text) > BROWSER_REQUEST_BYTES) return;
       if (request?.kind !== "voice" && data.length > MAX_BYTES) return;
       if (typeof request?.id === "string" && UUID.test(request.id)) {
         submit(socket, request).catch(() => socket.terminate());
@@ -161,6 +188,7 @@ async function startBridge(config, {
       current = null;
       timers.clearTimeout(timer);
       if (active === socket) {
+        runningBrowser?.abort();
         active = null;
         loaded?.stop();
         loaded = null;
@@ -173,6 +201,7 @@ async function startBridge(config, {
   return () => {
     stopped = true;
     timers.clearTimeout(timer);
+    runningBrowser?.abort();
     current?.terminate();
     loaded?.stop();
     loaded = null;
@@ -192,10 +221,11 @@ async function main() {
   }
   const config = fs.readFileSync(file, "utf8");
   const voiceCheck = process.argv.includes("--voice-check");
-  if (voiceCheck || process.argv.includes("--check")) {
+  const browserCheck = process.argv.includes("--browser-check");
+  if (browserCheck || voiceCheck || process.argv.includes("--check")) {
     const secret = /^TUTOR_RELAY_SECRET=([0-9a-f]{64})\s*$/.exec(config)?.[1];
     if (!secret) throw new Error("INVALID_BRIDGE_KEY");
-    const checkPath = voiceCheck ? "/voice-check" : "/check";
+    const checkPath = browserCheck ? "/browser-check" : voiceCheck ? "/voice-check" : "/check";
     const response = await fetch(ENDPOINT.replace("wss:", "https:").replace("/connect", checkPath), {
       method: "POST", headers: { Authorization: "Bearer " + secret },
       redirect: "error", signal: AbortSignal.timeout(voiceCheck ? 95000 : 55000)
@@ -206,6 +236,12 @@ async function main() {
       return;
     }
     const result = await response.json();
+    if (browserCheck) {
+      const { validBrowserResult } = await import("../worker/src/browser-protocol.mjs");
+      if (!validBrowserResult({ action: "check" }, result)) throw new Error("UNEXPECTED_BROWSER_RESULT");
+      console.log("本机 Playwright 浏览器检查通过。");
+      return;
+    }
     if (voiceCheck) {
       const { validVoiceResult } = await import("../worker/src/voice-protocol.mjs");
       if (!validVoiceResult("check", result)) throw new Error("UNEXPECTED_VOICE_RESULT");

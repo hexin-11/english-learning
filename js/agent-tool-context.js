@@ -95,7 +95,7 @@
     const selected = { compacted: true };
     let available = budget - measure(selected);
     if (available < 0) return {};
-    const weights = { requestIntent: 2, teachingGuide: 2, memory: 2, historySummary: 2, relevantLessons: 5 };
+    const weights = { requestIntent: 2, teachingGuide: 2, memory: 2, historySummary: 2, relevantLessons: 5, ieltsKnowledge: 5 };
     const other = { ...value };
     const active = Object.keys(weights).filter((key) => value[key] != null);
     let total = active.reduce((sum, key) => sum + weights[key], 0);

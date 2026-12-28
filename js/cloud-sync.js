@@ -38,6 +38,8 @@
   let legacyOwnerLookup = false;
   let verifiedVoiceOwner = "";
   let voiceProbe = null;
+  let vectorMode = "";
+  let vectorOwner = "";
   let initializedUserId = "";
   let pendingCloudRow = null;
   let recoveryMode = false;
@@ -234,7 +236,8 @@
         role: activeRole,
         roleStatus,
         ownsPrivateLessons: activeOwnsPrivateLessons,
-        canUseDesktopVoice: canUseDesktopVoice()
+        canUseDesktopVoice: canUseDesktop(),
+        canUseDesktopBrowser: canUseBrowser()
       }
     }));
   }
@@ -805,6 +808,7 @@
     const nextUser = session?.user || null;
     if (!nextUser || nextUser.id !== activeUser?.id || nextUser.email !== activeUser?.email) {
       resetVoiceAuthorization();
+      vectorOwner = vectorMode = "";
     }
     if (!nextUser) {
       stopContinuousSync();
@@ -1272,13 +1276,27 @@
   // token or an audio sample to a configurable agent URL.
   const tutorWorker = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev";
   const voiceEndpoint = tutorWorker + "/api/voice";
+  const vectorEndpoint = tutorWorker + "/api/vectors";
+  const localBrowser = window.location?.protocol === "http:" &&
+    ["localhost", "127.0.0.1"].includes(window.location.hostname) &&
+    document.querySelector('meta[name="xiaohe-local-tutor"]');
+  const browserEndpoint = (localBrowser ? window.location.origin : tutorWorker) + "/api/browser";
   const hasVoiceProfile = () => roleStatus === "ready" && activeOwnsPrivateLessons && !legacyOwnerLookup;
   const voiceCandidate = user => !!user?.id && user.id !== "guest" && !user.is_anonymous
     && window.CoursePrivacy?.isOwnerEmail?.(user.email) === true;
 
-  function canUseDesktopVoice() {
-    return Boolean(activeUser?.id && activeUser.id === WORKSPACE?.currentOwner?.()
+  function canUseDesktop() {
+    return Boolean(activeUser?.id && !activeUser.is_anonymous && activeUser.id !== "guest"
+      && activeUser.id === WORKSPACE?.currentOwner?.()
       && (hasVoiceProfile() || (verifiedVoiceOwner === activeUser.id && voiceCandidate(activeUser))));
+  }
+
+  // Legacy profiles on localhost cannot use the public voice authorization
+  // probe. Only the same-origin browser endpoint may check this candidate's
+  // Supabase token directly. This does not authorize voice or cloud storage.
+  function canUseBrowser() {
+    return canUseDesktop() || Boolean(localBrowser && (legacyOwnerLookup || roleStatus === "schema-missing")
+      && voiceCandidate(activeUser) && WORKSPACE?.currentOwner?.() === activeUser.id);
   }
 
   function resetVoiceAuthorization() {
@@ -1320,6 +1338,14 @@
     return postPrivateTutor(endpoint, owner, body, signal);
   }
 
+  async function postBrowserTask(owner, body, signal) {
+    if (!owner || owner === "guest" || !canUseBrowser()) return null;
+    const payload = typeof body === "string" ? body : JSON.stringify(body);
+    const response = await postPrivateTutor(browserEndpoint, owner, payload, signal);
+    if (owner !== activeUser?.id || owner !== WORKSPACE?.currentOwner?.()) throw new Error("TASK_OWNER_CHANGED");
+    return signal?.aborted || !canUseBrowser() ? null : response;
+  }
+
   async function postTutorVoice(owner, body, signal) {
     const response = await postPrivateTutor(voiceEndpoint, owner, body, signal);
     if ((response?.status === 401 || response?.status === 403) && verifiedVoiceOwner === owner) {
@@ -1331,10 +1357,11 @@
 
   // The Worker independently checks the account. Local hints alone never grant access.
   async function postPrivateTutor(endpoint, owner, body, signal, verifyOnly = false) {
-    const voice = endpoint === voiceEndpoint;
+    const desktop = endpoint === voiceEndpoint || endpoint === browserEndpoint || endpoint === vectorEndpoint;
     const allowed = () => {
-      if (!voice) return roleStatus === "ready" && activeOwnsPrivateLessons;
+      if (!desktop) return roleStatus === "ready" && activeOwnsPrivateLessons;
       if (verifyOnly) return voiceCandidate(activeUser);
+      if (endpoint === browserEndpoint) return canUseBrowser();
       return hasVoiceProfile() || (verifiedVoiceOwner === owner && voiceCandidate(activeUser));
     };
     if (!client || !activeUser || !allowed() || !owner || owner === "guest" || signal?.aborted) return null;
@@ -1357,7 +1384,7 @@
     if (!result || result.error || signal?.aborted || !allowed()) return null;
     const session = result.data?.session;
     if (session?.user?.id !== owner) throw new Error("TASK_OWNER_CHANGED");
-    if (voice && (verifyOnly || !hasVoiceProfile()) && !voiceCandidate(session.user)) return null;
+    if (desktop && (verifyOnly || !hasVoiceProfile()) && !voiceCandidate(session.user)) return null;
     if (typeof session.access_token !== "string" || !/^[\w.-]+$/.test(session.access_token)
       || (session.expires_at && session.expires_at * 1000 <= Date.now())) return null;
     return fetch(endpoint, {
@@ -1370,9 +1397,54 @@
     });
   }
 
+  function vectorBackend() {
+    return ownsWorkspace(vectorOwner) ? vectorMode : "";
+  }
+
+  // Keep the active index stable for this login. A failure after a successful
+  // lookup must not send the next write or clear to a different database.
+  async function vectorRpc(name, args, signal) {
+    const user = args?.p_owner;
+    const allowed = ["xiaohe_vector_known", "xiaohe_vector_upsert", "xiaohe_vector_match", "xiaohe_vector_clear"];
+    const check = () => {
+      if (!client || !allowed.includes(name) || !ownsWorkspace(user) || user === "guest"
+        || activeUser.is_anonymous || signal?.aborted) throw new Error("VECTOR_ACCESS_DENIED");
+    };
+    check();
+    if (vectorBackend() !== "cloudflare") {
+      const query = client.rpc(name, args);
+      const result = await (signal ? query.abortSignal(signal) : query);
+      check();
+      if (!result?.error) {
+        vectorOwner = user;
+        vectorMode = "pgvector";
+        return result;
+      }
+      // PGRST202 means the requested RPC is absent from the schema cache.
+      // Never switch on permission failures, network errors or timeouts.
+      if (result.error.code !== "PGRST202" || vectorBackend() === "pgvector" || !canUseDesktop()) return result;
+    }
+    if (!canUseDesktop()) throw new Error("VECTOR_ACCESS_DENIED");
+    const response = await postPrivateTutor(vectorEndpoint, user, JSON.stringify({ name, args }), signal);
+    const result = response && await response.json();
+    check();
+    if (!canUseDesktop() || vectorBackend() === "pgvector") throw new Error("VECTOR_ACCESS_DENIED");
+    if (!response?.ok) {
+      if (result?.error?.message === "VECTOR_INDEX_CLEARED") return result;
+      throw new Error("VECTOR_STORE_UNAVAILABLE");
+    }
+    if (result?.error || result?.data == null) throw new Error("VECTOR_STORE_UNAVAILABLE");
+    vectorOwner = user;
+    vectorMode = "cloudflare";
+    return result;
+  }
+
   window.CloudAuth = Object.freeze({
+    vectorRpc,
+    vectorBackend,
     postTutorChat,
     postTutorVoice,
+    postBrowserTask,
     isConfigured: configured,
     isSignedIn: () => Boolean(activeUser),
     isAdmin: () => activeRole === "admin",
@@ -1383,7 +1455,8 @@
       role: activeRole,
       roleStatus,
       ownsPrivateLessons: activeOwnsPrivateLessons,
-      canUseDesktopVoice: canUseDesktopVoice()
+      canUseDesktopVoice: canUseDesktop(),
+      canUseDesktopBrowser: canUseBrowser()
     }),
     refreshRole: async () => {
       await fetchActiveRole();

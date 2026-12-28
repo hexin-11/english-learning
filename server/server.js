@@ -602,6 +602,46 @@ async function tutorPage(url, res) {
   }
 }
 
+function tutorOwnerEmail() {
+  if (process.env.TUTOR_OWNER_EMAIL) return process.env.TUTOR_OWNER_EMAIL;
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, "worker", "wrangler.jsonc"), "utf8")).vars.TUTOR_OWNER_EMAIL;
+  } catch {
+    return "";
+  }
+}
+
+let browserRunning = false;
+async function localBrowser(req, res) {
+  const origin = "http://" + req.headers.host;
+  // applyCors has already checked the local Host and bound port. Also require
+  // this local page's own Origin, even when a public site is on the CORS list.
+  if (req.headers.origin !== origin) return sendJson(res, 403, { error: "FORBIDDEN" });
+  if (req.method !== "POST") return sendJson(res, 405, { error: "METHOD_NOT_ALLOWED" });
+  if (!rateAllowed("browser:loopback")) return sendJson(res, 429, { error: "RATE_LIMITED" });
+  const { mobileBrowser } = await import("../worker/src/tutor-relay.mjs");
+  const { BROWSER_TIMEOUT } = await import("../worker/src/browser-protocol.mjs");
+  const request = new Request(origin + "/api/browser", {
+    method: "POST", headers: req.headers, body: req, duplex: "half"
+  });
+  const response = await mobileBrowser(request, { TUTOR_OWNER_EMAIL: tutorOwnerEmail() }, {}, async body => {
+    if (browserRunning || res.destroyed) return;
+    browserRunning = true;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    const timer = setTimeout(stop, BROWSER_TIMEOUT);
+    res.once("close", stop);
+    try {
+      return await require("./ielts-browser").runBrowserTask(body, { signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+      res.off("close", stop);
+      browserRunning = false;
+    }
+  });
+  if (!res.destroyed) sendJson(res, response.status, await response.json());
+}
+
 async function handle(req, res) {
   if (!applyCors(req, res)) {
     sendJson(res, 403, { error: "ORIGIN_NOT_ALLOWED", message: "此网页来源未获准访问小何。" });
@@ -615,6 +655,7 @@ async function handle(req, res) {
   }
 
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
+  if (LOCAL && url.pathname === "/api/browser") return localBrowser(req, res);
   if (req.method === "GET" && url.pathname === "/api/ielts-dates") {
     const { handleRequest } = await workerChatPromise;
     const response = await handleRequest(new Request("http://127.0.0.1" + url.pathname + url.search), {});

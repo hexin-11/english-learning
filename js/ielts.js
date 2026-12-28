@@ -4,6 +4,7 @@
   const official = window.IELTSPracticeSets || [];
   const files = window.IELTSPracticeStore;
   const grading = window.IELTSGrading;
+  const knowledge = window.IELTSKnowledge;
   const resultKey = "hexin-ielts-results:v1";
   const labels = { listening: "听力", reading: "阅读", writing: "写作", speaking: "口语", imported: "我的试卷", wrong: "错题库" };
   const modules = { academic: "学术类", general: "培训类", shared: "通用" };
@@ -73,6 +74,7 @@
   const caption = set => [set.year || modules[set.module], labels[set.skill],
     set.questions.length ? set.questions.length + " 题" : "自评"].filter(Boolean).join(" · ");
   function cleanup() {
+    knowledge?.setInProgress("");
     generation++;
     if (active) {
       active.controller.abort();
@@ -142,7 +144,12 @@
       const actions = make("div", "ielts-actions");
       if (local(set) && !wrong) actions.append(button("删除", async () => {
         if (ownerId !== owner() || !window.confirm("删除这份试卷、音频和本机练习记录吗？")) return;
-        try { await files.remove(set.id); save(set, null); catalogue(); }
+        try {
+          knowledge?.remove(set.id);
+          await files.remove(set.id);
+          save(set, null);
+          catalogue();
+        }
         catch { warn("删除失败，请检查浏览器存储。"); }
       }, "ielts-link"));
       if (rec.last?.answers && !wrong) actions.append(button("上次答卷", () => start(set, false, rec.last)));
@@ -222,6 +229,7 @@
     const questions = indexes.map(index => set.questions[index]);
     if (questions.some(question => !question)) { warn("试卷已更新，请重新开始练习。"); return; }
     if (previous) { report(run, paper, work, questions, previous.answers, previous.retry); return; }
+    knowledge?.setInProgress(set.id);
     const form = make("form", "ielts-form");
     const head = make("h3", "", questions.length ? retry ? "错题重练" : "答题卡" : "我的作答");
     const count = make("span", "ielts-meta");
@@ -285,6 +293,8 @@
   }
 
   function report(run, paper, work, questions, values, retry) {
+    knowledge?.setInProgress("");
+    run.explanations = new Map();
     const result = grading.grade(questions, values);
     work.replaceChildren();
     const header = make("h3", "", result.total ? retry ? "重练结果" : "练习结果" : "对照自评");
@@ -297,7 +307,9 @@
       work.append(make("p", "ielts-sub", "写作和口语不自动打分。"), make("p", "ielts-essay", values[0] || "未填写"));
     }
     if (paper.answerUrl) work.append(link(result.total ? "查看官方答案" : "查看参考材料", paper.answerUrl + "#page=" + (paper.answerPage || 1)));
-    for (const row of result.rows.length ? result.rows : [{ number: "", answer: values[0] }]) {
+    const rows = result.rows.length ? result.rows : [{ number: "", answer: values[0] }];
+    if (knowledge) work.append(knowledgeControls(run, paper, rows));
+    for (const row of rows) {
       const block = make("div", "ielts-row");
       if (result.total) {
         const line = make("div", "ielts-check " + (row.correct ? "is-right" : "is-wrong"));
@@ -315,6 +327,82 @@
     work.append(actions);
     work.scrollTop = 0;
     if (window.innerWidth < 800) work.scrollIntoView({ block: "start" });
+  }
+
+  function knowledgeControls(run, paper, rows) {
+    const container = make("div", "ielts-knowledge");
+    const status = make("p", "ielts-sub");
+    status.setAttribute("role", "status");
+    const valid = () => active === run && ownerId === owner();
+    const remove = button("移除本组资料", () => {
+      if (!valid() || !window.confirm("从当前浏览器的小何知识库中移除这组片段吗？练习记录会保留。")) return;
+      try {
+        knowledge.remove(paper.id);
+        remove.hidden = true;
+        status.textContent = "本组片段已移除。";
+      } catch { status.textContent = "移除失败，请检查登录状态和浏览器存储。"; }
+    }, "ielts-link");
+    remove.hidden = !knowledge.has(paper.id);
+    const collect = button("收录到小何知识库", async () => {
+      if (!valid()) return;
+      const dialog = make("dialog", "ielts-note-dialog");
+      dialog.setAttribute("aria-labelledby", "ielts-note-heading");
+      const heading = make("h3", "", "选择要收录的片段");
+      heading.id = "ielts-note-heading";
+      const privacy = make("p", "ielts-sub", "片段按账号保存在当前浏览器。问小何时，相关片段会发送给模型。开启语义检索后，候选片段也可能用于计算向量。请检查内容，取消勾选不想收录的题。");
+      const list = make("div", "ielts-note-list", "正在查找题目和原文…");
+      list.setAttribute("role", "status");
+      const actions = make("div", "ielts-actions");
+      const cancel = button("取消", () => dialog.close());
+      const confirm = make("button", "button button-primary", "确认收录");
+      confirm.type = "button";
+      confirm.disabled = true;
+      actions.append(cancel, confirm);
+      dialog.append(heading, privacy, list, actions);
+      session.append(dialog);
+      dialog.onclose = () => dialog.remove();
+      dialog.showModal();
+      try {
+        const preview = await knowledge.preview(paper, rows.map(row => ({ number: row.number, key: row.key })),
+          run.viewer, run.explanations, run.controller.signal);
+        if (!valid() || !dialog.open) return;
+        list.replaceChildren();
+        if (!preview.items.length) {
+          list.textContent = "暂未找到可收录的文字。等试卷加载完成，或先请小何讲解再试。";
+          return;
+        }
+        const selected = new Set();
+        preview.items.forEach((item, index) => {
+          const label = make("label");
+          const choice = make("input");
+          choice.type = "checkbox";
+          choice.checked = true;
+          selected.add(index);
+          choice.onchange = () => {
+            if (choice.checked) selected.add(index);
+            else selected.delete(index);
+            confirm.disabled = !selected.size;
+          };
+          const content = make("span");
+          content.append(make("strong", "", item.source));
+          for (const part of item.parts) content.append(make("span", "", part.text));
+          label.append(choice, content);
+          list.append(label);
+        });
+        confirm.disabled = false;
+        confirm.onclick = () => {
+          if (!valid() || !selected.size) return;
+          try {
+            preview.save(selected);
+            status.textContent = "已收录 " + selected.size + " 道题的片段。";
+            remove.hidden = false;
+          } catch { status.textContent = "保存失败，请重新打开收录窗口或检查存储空间。"; }
+          dialog.close();
+        };
+      } catch { list.textContent = "无法整理片段，请重新打开试卷后再试。"; }
+    });
+    container.append(collect, remove, status);
+    return container;
   }
 
   async function explain(run, paper, row, block, trigger) {
@@ -339,6 +427,7 @@
       try {
         const answer = await window.XiaoHeIELTS.explain(material, run.controller.signal);
         if (active === run && ownerId === owner()) {
+          run.explanations.set(String(row.number || ""), answer);
           status.textContent = answer;
           ask.textContent = "重新讲解";
         }

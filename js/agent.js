@@ -4,6 +4,12 @@
   const STORAGE_KEY = "hexin-xiaohe-chat:v1";
   const TASK_STORAGE_KEY = "hexin-xiaohe-task:v1";
   const originalHistories = new WeakMap();
+  const retrievalSources = new WeakMap();
+
+  function sourceNames(items) {
+    if (!Array.isArray(items)) return [];
+    return [...new Set(items.filter(value => typeof value === "string" && value.trim() && value.length <= 100))].slice(0, 8);
+  }
   const POSITION_STORAGE_KEY = "hexin-xiaohe-position:v1";
   const TASK_BUDGET_MS = 120000;
   const TEAM_TOKEN_BUDGET = 20000;
@@ -86,7 +92,7 @@
       searchFailed: "暂时无法完成联网搜索，请稍后重试。",
       semantic: "语义检索",
       fallbackSearch: "暂用关键词",
-      semanticConsent: "本页开启后，将分批把问题、课程、历史对话和学习记忆的文字片段发送给 Cloudflare 计算向量，消耗 Workers AI 额度。向量仅在本页缓存。要开启吗？",
+      semanticConsent: "本页开启后，将分批把问题、课程、雅思资料、历史对话和学习记忆的文字片段发送给 Cloudflare 计算向量，消耗 Workers AI 额度。向量仅在本页缓存。要开启吗？",
       localHistory: "登录后对话与学习记忆会自动同步"
       ,copyMessage: "复制回答"
       ,copied: "已复制"
@@ -161,7 +167,7 @@
       searchFailed: "Web search is temporarily unavailable. Please try again.",
       semantic: "Semantic search",
       fallbackSearch: "Keyword fallback",
-      semanticConsent: "Send excerpts from your questions, lessons, chats and learning memory to Cloudflare for embeddings? This uses Workers AI quota. Vectors stay in this tab.",
+      semanticConsent: "Send excerpts from your questions, lessons, IELTS materials, chats and learning memory to Cloudflare for embeddings? This uses Workers AI quota. Vectors stay in this tab.",
       localHistory: "Sign in to sync chats and learning memory"
       ,copyMessage: "Copy response"
       ,copied: "Copied"
@@ -236,7 +242,7 @@
       searchFailed: "지금은 웹을 검색할 수 없어요. 잠시 후 다시 시도해 주세요.",
       semantic: "의미 검색",
       fallbackSearch: "키워드 검색 중",
-      semanticConsent: "질문, 수업, 대화 및 학습 기억 일부를 Cloudflare에 보내 벡터를 계산할까요? Workers AI 한도를 사용하며 벡터는 이 탭에만 저장됩니다.",
+      semanticConsent: "질문, 수업, IELTS 자료, 대화 및 학습 기억 일부를 Cloudflare에 보내 벡터를 계산할까요? Workers AI 한도를 사용하며 벡터는 이 탭에만 저장됩니다.",
       localHistory: "로그인하면 대화와 학습 기억이 동기화됩니다"
       ,copyMessage: "답변 복사"
       ,copied: "복사됨"
@@ -311,7 +317,7 @@
       searchFailed: "ウェブ検索を利用できません。しばらくしてからお試しください。",
       semantic: "意味検索",
       fallbackSearch: "キーワードで検索中",
-      semanticConsent: "質問、教材、会話、学習メモの一部を Cloudflare に送信してベクトルを作成しますか？ Workers AI の利用枠を使い、このタブだけで保存します。",
+      semanticConsent: "質問、教材、IELTS 資料、会話、学習メモの一部を Cloudflare に送信してベクトルを作成しますか？ Workers AI の利用枠を使い、このタブだけで保存します。",
       localHistory: "ログインすると会話と学習記憶が同期されます"
       ,copyMessage: "回答をコピー"
       ,copied: "コピーしました"
@@ -524,6 +530,8 @@
         const content = role === "assistant" ? cleanAssistantText(rawContent) : rawContent;
         const timestamp = Number(item?.timestamp);
         return role && content ? [{ role, content, timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0,
+          ...(item.external === true ? { external: true } : {}),
+          sources: sourceNames(item.sources),
           activity: role === "assistant" ? teamActivity(item.activity) : undefined }] : [];
       });
     } catch (_error) {
@@ -545,6 +553,8 @@
       role: message.role,
       content: message.content,
       activity: message.activity,
+      ...(message.sources?.length ? { sources: message.sources } : {}),
+      ...(message.external ? { external: true } : {}),
       timestamp: Number(message.timestamp) || 0
     }));
     try {
@@ -674,7 +684,7 @@
   }
 
   function completedConversationHistory(messages) {
-    const history = Array.isArray(messages) ? [...messages] : [];
+    const history = Array.isArray(messages) ? messages.filter(item => !item.external) : [];
     while (history.length && history.at(-1)?.role === "user") history.pop();
     return history.map(({ role, content, timestamp }) => ({ role, content, timestamp }));
   }
@@ -806,7 +816,7 @@
     }, 1600);
   }
 
-  function messageElement(role, content, temporary, imagePreview, timestamp, activity) {
+  function messageElement(role, content, temporary, imagePreview, timestamp, activity, sources) {
     const item = document.createElement("article");
     item.className = `agent-message agent-message-${role}${temporary ? " is-typing" : ""}`;
     if (temporary) item.dataset.agentTyping = "true";
@@ -839,6 +849,19 @@
     if (image) item.append(image);
     item.append(body);
     if (role === "assistant" && activity?.length) item.append(teamDetails(activity));
+    if (role === "assistant" && sources?.length) {
+      const details = document.createElement("details");
+      details.className = "agent-team-activity xh-citations";
+      const summary = document.createElement("summary");
+      summary.textContent = "检索资料 · " + sources.length;
+      details.append(summary);
+      for (const source of sources) {
+        const row = document.createElement("div");
+        row.textContent = source;
+        details.append(row);
+      }
+      item.append(details);
+    }
     if (!temporary) {
       const meta = document.createElement("footer");
       meta.className = "agent-message-meta";
@@ -866,7 +889,8 @@
     const list = $("#agent-messages");
     list.replaceChildren();
     if (!state.messages.length) list.append(messageElement("assistant", text("welcome"), false, "", Date.now()));
-    state.messages.forEach((message) => list.append(messageElement(message.role, message.content, false, message.imagePreview, message.timestamp, message.activity)));
+    state.messages.forEach(message => list.append(messageElement(message.role, message.content, false, message.imagePreview,
+      message.timestamp, message.activity, message.sources)));
     scrollToLatest();
   }
 
@@ -1106,13 +1130,16 @@
   }
 
   function parseWebSearch(message) {
+    const browser = window.XiaoHeBrowser?.parse(message);
+    if (browser) return { browser };
     const match = /^(联网搜索|百度搜索|web search|baidu search)(?:\s*[:：]\s*|\s+|$)([\s\S]*)$/i.exec(message);
     if (!match) return null;
     const provider = /^(?:百度|baidu)/i.test(match[1]) ? "baidu" : "mwmbl";
     return { provider, query: match[2].trim() };
   }
 
-  async function requestWebSearch(search) {
+  async function requestWebSearch(search, signal) {
+    if (search.browser) return window.XiaoHeBrowser.request(search.browser, signal);
     if (!search.query) throw new Error(text("searchQueryRequired"));
     if (!apiBase()) throw new Error("NO_BACKEND");
     const controller = new AbortController();
@@ -1174,6 +1201,9 @@
       if (!specialist && window.XiaoHeRetrieval) updateSemanticButton();
       const { history, context, trace, earlierSteps } = window.XiaoHeToolContext.budgetContext(
         { ...sources, ...progress }, message, options);
+      if (Array.isArray(context?.ieltsKnowledge)) {
+        retrievalSources.set(task, sourceNames(context.ieltsKnowledge.map(item => item?.source)));
+      }
       const url = `${apiBase()}/api/chat/stream`;
       const body = JSON.stringify({
         message,
@@ -1575,6 +1605,14 @@
       evidence = agents.material(plan, research.results);
       if (evidence.some((source) => !source)) return { reply: agents.label("empty", locale()) };
     }
+    if (window.XiaoHeRetrieval?.references) {
+      const materials = await window.XiaoHeRetrieval.references(plan.request, { scope: task, signal });
+      checkActive();
+      if (materials.length) {
+        evidence.push({ knowledge: materials });
+        retrievalSources.set(task, sourceNames(materials.map(item => item.source)));
+      }
+    }
     const current = task.team;
     const drill = plan.roles.includes("practice") && agents.vocabularyPractice(plan, evidence);
     if (drill && !plan.roles.includes("teacher") && !current.completed.length && !current.next) {
@@ -1691,7 +1729,8 @@
       const task = newToolTask(message, previous, attachment);
       const memoryChange = !search && !attachment && window.XiaoHeMemory?.observeUserMessage?.(message);
       if (owner !== taskOwner()) return;
-      state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "", timestamp: Date.now() });
+      state.messages.push({ role: "user", content: message, imagePreview: attachment?.preview || "", timestamp: Date.now(),
+        ...(search?.browser ? { external: true } : {}) });
       const handled = memoryChange?.action === "forgot" || memoryChange?.action === "cancelled";
       if (handled) {
         const content = memoryChange.action === "cancelled" ? "已取消，长期记忆没有改动。"
@@ -1803,7 +1842,7 @@
       let reply;
       let provider;
       if (search) {
-        reply = await requestWebSearch(search);
+        reply = await requestWebSearch(search, controller.signal);
       } else if (directCalls.length) {
         onTools(directCalls);
         addTaskSteps(directCalls.length);
@@ -1820,7 +1859,9 @@
           || "我没有完成这次操作，请再说一次你要修改的课程和内容。";
       }
       const timestamp = Date.now();
-      state.messages.push({ role: "assistant", content: reply, timestamp, activity: teamActivity(task.team?.activity) });
+      state.messages.push({ role: "assistant", content: reply, timestamp, activity: teamActivity(task.team?.activity),
+        sources: retrievalSources.get(task),
+        ...(search?.browser ? { external: true } : {}) });
       if (task.trace.length) {
         const traceSucceeded = task.trace.every((round) => round.results.every((entry) => entry?.result?.ok === true));
         window.XiaoHeMemory?.recordTask?.(task.message, reply, traceSucceeded);
@@ -1925,6 +1966,7 @@
       adoptStoredTask();
     });
     window.addEventListener("hexin:auth-changed", refreshOwner);
+    window.addEventListener("xiaohe:index-change", updateSemanticButton);
     $("#agent-clear").addEventListener("click", async () => {
       if (state.busy) return;
       const button = $("#agent-clear");
@@ -2013,7 +2055,7 @@
     document.addEventListener("pointerdown", (event) => {
       const panel = $("#agent-panel");
       if (panel.hidden) return;
-      if (panel.contains(event.target) || launcher.contains(event.target)) return;
+      if (panel.contains(event.target) || launcher.contains(event.target) || event.target.closest?.(".xh-panel")) return;
       setOpen(false);
     });
     window.requestAnimationFrame(restoreLauncherPosition);

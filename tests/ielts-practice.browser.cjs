@@ -125,6 +125,25 @@ async function exercise(browser, mobile) {
     assert.doesNotMatch(JSON.stringify(payload), /do-not-send-this-second-attempt|https:|base64|第 2 题/);
     await snap("explanation");
 
+    const notes = page.locator(".ielts-note-dialog");
+    await byName(session, "收录到小何知识库").click();
+    await notes.getByText("确认收录").waitFor();
+    await notes.locator("input").first().waitFor();
+    assert.equal(await page.evaluate(() => IELTSKnowledge.has("l01")), false);
+    assert.equal(await notes.locator("input").count(), 8);
+    assert.doesNotMatch(await notes.innerText(), /Mkere|Westall|W-E-S-T-A-L-L|do-not-send-this-second-attempt|wrong-first-only/i);
+    assert.match(await notes.innerText(), /注意定位这道题要求的信息/);
+    await checkFit();
+    await snap("knowledge");
+    await byName(notes, "取消").click();
+    assert.equal(await page.evaluate(() => IELTSKnowledge.has("l01")), false);
+    await byName(session, "收录到小何知识库").click();
+    for (let i = 1; i < 8; i++) await notes.locator("input").nth(i).uncheck();
+    await byName(notes, "确认收录").click();
+    await session.getByText("已收录 1 道题的片段。").waitFor();
+    assert.equal(await page.evaluate(() => IELTSKnowledge.has("l01")), true);
+    assert.equal(messages.length, 1, "saving study notes should make no extra tutor calls");
+
     await page.reload();
     await start.waitFor();
     assert.match(await start.innerText(), /6 \/ 8/);
@@ -132,6 +151,9 @@ async function exercise(browser, mobile) {
     await byName(start, "上次答卷").click();
     assert.match(await session.locator(".ielts-score").innerText(), /6 \/ 8/);
     assert.ok((await session.innerText()).includes(entries[1]));
+    const saved = await page.evaluate(() => IELTSKnowledge.documents().filter(d => d.setId === "l01" && d.source.includes("第")));
+    assert.ok(saved.length >= 2 && saved.every(d => d.source.includes("第 1 题") && d.wrong));
+    assert.ok(saved.some(d => d.text.includes(reply)));
     await byName(session, "返回题库").click();
     await tab("wrong");
     await byName(start, "重练错题").waitFor();
@@ -139,11 +161,16 @@ async function exercise(browser, mobile) {
     await snap("wrong");
     await byName(start, "重练错题").click();
     await fields.first().waitFor();
+    assert.equal(await page.evaluate(() => IELTSKnowledge.documents().some(d => d.text.includes("注意定位这道题要求的信息"))), false);
     assert.deepEqual(await fields.evaluateAll(nodes => nodes.map(n => n.dataset.number)), ["1", "2"]);
     await fields.first().fill(gold[0].toLowerCase());
     await fields.last().fill(gold[1]);
     await submit();
     assert.match(await session.locator(".ielts-score").innerText(), /2 \/ 2[\s\S]*100%/);
+    assert.equal(await page.evaluate(() => IELTSKnowledge.documents().some(d => d.wrong)), false);
+    page.once("dialog", dialog => dialog.accept());
+    await byName(session, "移除本组资料").click();
+    assert.equal(await page.evaluate(() => IELTSKnowledge.has("l01")), false);
     await byName(session, "返回题库").click();
     await page.locator("#ielts-list .ielts-empty").waitFor();
     assert.match(await wrong.innerText(), /0/);
