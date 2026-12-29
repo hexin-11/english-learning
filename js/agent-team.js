@@ -11,7 +11,7 @@
   const existingQuiz = /(?:讲解|分析|解释|批改).{0,5}这.{0,3}(?:练习题|测验|小测)|\b(?:explain|correct|review)\s+(?:this|these|those|the|my)\b.{0,30}\b(?:exercises?|quiz|questions?)\b/i;
   const fillIn = /填空|fill.in.the.blank|빈칸|穴埋め/i;
   const teach = /讲解|讲讲|解析|分析|讲清|解释|总结|改错|批改|纠正|教我|\b(?:explain|teach|correct|summari[sz]e)\b|설명|해설|解説|説明/i;
-  const grammarTopic = /语法|句型|时态|从句|过去时|现在时|将来时|grammar|tense|文法|문법/i;
+  const grammarTopic = /语法|句型|时态|从句|过去时|现在时|将来时|完成时|进行时|被动语态|主谓一致|虚拟语气|grammar|tense|文法|문법/i;
   const wordTopic = /单词|词汇|vocabulary|words?/i;
   const mistakes = /错词|拼错|错题|拼写错误|错单词|\b(?:my mistakes|misspelled words|spelling mistakes)\b|오답|틀린 단어|間違えた単語/i;
   const mistakeWords = /错词|单词|拼错|words?\b|틀린 단어|間違えた単語/i;
@@ -184,6 +184,9 @@
     if (role === "teacher" && plan.vocabulary && !plan.grammar) {
       guard += "只给单词、词义和简短例句，不要分析句子成分。";
     }
+    if (role === "teacher" && plan.grammar) {
+      guard += "讲解语法时用提问的语言先点明语法名称和规则，再给英文例句。直接开始讲解，不复述或翻译任务要求。";
+    }
     if (role === "practice" && plan.fill) guard += "把句子中要考的词换成空格，保留其他词。";
     if (role === "practice" && plan.grammar) guard += "考查语法结构，不要把普通名词挖空。";
     if (role !== "teacher" && plan.count) guard += "题数必须是" + plan.count + "，每题用不同的句子，单独一行，以 1. 2. 这样的数字编号。";
@@ -264,13 +267,64 @@
     return kept.join("\n").trim();
   }
 
+  function chineseGrammar(plan) {
+    return plan.grammar && /[\u4e00-\u9fff]/u.test(plan.request)
+      && !/翻译|译成|只给英文|不要中文|(?:用|以|全|纯|只要|使用)(?:英文|英语|韩语|日语)|in English/i.test(plan.request);
+  }
+
+  function checkTenseRule(plan, value) {
+    if (!chineseGrammar(plan)) return value;
+    // Some teaching drafts present the regular ending as the rule for every
+    // verb. Correct the unsupported generalization, preserving the example.
+    if (/一般过去时|simple past|past simple/i.test(plan.request)) {
+      const subject = /^(?:the )?(?:simple past|past simple)(?: tense)? is /i;
+      const usage = value.match(/^(?:the )?(?:simple past|past simple)(?: tense)? is used [^.!?\n]+\.\s*/i)?.[0] || "";
+      const remainder = value.slice(usage.length);
+      const lead = remainder.match(subject)?.[0] || (usage && remainder.match(/^it(?: is|'s) /i)?.[0]);
+      const rule = lead && remainder.slice(lead.length).match(/^formed by adding [“"']?-?ed[”"']? to (?:the )?(?:base form of (?:the |a )?)?verbs?\./i);
+      if (rule && !/\b(?:ir)?regular\b/i.test(usage)) {
+        value = "一般过去时表示过去发生的动作或存在的状态。肯定句中，规则动词的过去式通常加 -ed，不规则动词的形式需要单独记。"
+          + remainder.slice(lead.length + rule[0].length);
+      }
+    }
+    // Use the learner's terminology when the model switches languages
+    // inside a Chinese explanation. Leave quoted example sentences alone.
+    const terms = [
+      ["一般过去时", /(?:simple past tense|past simple tense)/gi],
+      ["一般现在时", /(?:simple present tense|present simple tense)/gi],
+      ["现在完成时", /present perfect tense/gi],
+      ["现在进行时", /present (?:continuous|progressive) tense/gi],
+      ["过去进行时", /past (?:continuous|progressive) tense/gi]
+    ];
+    for (const [label, term] of terms) {
+      if (plan.request.includes(label)) value = value.replace(term, (match, offset, text) =>
+        /[\u4e00-\u9fff]\s*$/.test(text.slice(0, offset)) ? label : match);
+    }
+    return value;
+  }
+
   function draftText(plan, value, role) {
     let text = value.trim().replace(/_{2,}|[（(]\s*[）)]/g, "（　）");
     if (plan.hideKey || role === "practice") text = exerciseText(plan, text, role, plan.hideKey);
     if (role === "teacher") {
+      text = checkTenseRule(plan, text);
       text = text.split("\n").filter((line, i, lines) => !i || line.trim() !== lines[i - 1].trim()).join("\n");
     }
     return text;
+  }
+
+  // Do not let a translated task description or an English-only explanation
+  // pass straight to review when a Chinese learner asked for grammar help.
+  function needsExplanationRepair(plan, reply) {
+    if (!chineseGrammar(plan) || /^(?:ASK|DELEGATE|REVISE|NOTE|BID)\b/.test(reply)) return false;
+    const body = reply.replace(/^TAKE[^\n]*\n/, "").trim();
+    return !/[\u4e00-\u9fff]{2}/u.test(body) ||
+      /^(?:please\s+)?(?:explain|describe|teach)\b[^\n]{0,200}\band\s+(?:give|create|write|provide)\b/i.test(body);
+  }
+
+  function repairPrompt(plan, specialist) {
+    return { ...specialist, message: "小何分工 teacher\n用户要求：" + plan.request +
+      "\n本次分工：你只负责中文讲解。上一稿没有按要求用中文讲解，请重新写。先用中文说明这个语法点的名称、用法和适用条件，给一个英文例句和中文解释。练习由其他人负责。不翻译指令，不显示答案，不写分工过程。" };
   }
 
   function validPractice(plan, text) {
@@ -645,5 +699,5 @@
   }
 
   window.XiaoHeTeam = Object.freeze({ plan, assignment, material, vocabularyPractice, prepareDraft, finalize, label,
-    createTeam, validate, drafts, describe, invite, prompt, applyTurn });
+    createTeam, validate, drafts, describe, invite, prompt, applyTurn, needsExplanationRepair, repairPrompt });
 })();

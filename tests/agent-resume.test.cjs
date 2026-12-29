@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
+const loadAgent = require("./agent-graph-vm.cjs");
 const XiaoHeContext = require("../js/agent-context.js");
 const XiaoHeToolContext = require("../js/agent-tool-context.js");
 
@@ -44,7 +44,7 @@ function page({ values = new Map(), clock = { now: 0 }, owner = { id: "user-a" }
   class TestDate extends Date {
     static now() { return clock.now; }
   }
-  vm.runInNewContext(instrumentedSource, {
+  loadAgent(instrumentedSource, {
     window,
     document: { readyState: "loading", addEventListener() {}, querySelector: () => null },
     Date: TestDate,
@@ -57,7 +57,7 @@ function page({ values = new Map(), clock = { now: 0 }, owner = { id: "user-a" }
       if (typeof queued === "function") return queued();
       return new Response(JSON.stringify({ type: "done", provider, ...queued }) + "\n");
     }
-  }, { filename: "agent.js" });
+  });
   const run = (task) => window.runToolTask(task, null, { onTools() {}, onDelta() {} });
   return { window, values, requests, actions, confirmations, run };
 }

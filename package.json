@@ -4,6 +4,10 @@
   "private": true,
   "description": "何鑫的英语学习网站与小何学习助手",
   "scripts": {
+    "build:langgraph": "node scripts/build-langgraph.cjs",
+    "check:langgraph": "node scripts/build-langgraph.cjs --check",
+    "test:graph": "npm run check:langgraph && node tests/agent-graph.test.cjs",
+    "test:graph-browser": "node tests/agent-graph.browser.cjs",
     "start": "node server/server.js",
     "tutor:local": "node server/server.js --local-tutor",
     "tutor:dual": "node server/server.js --local-tutor --dual",
@@ -16,7 +20,7 @@
     "tutor:bridge": "node server/tutor-bridge.js",
     "tutor:bridge:r7": "node server/tutor-bridge.js --dual-r7",
     "test:mobile": "node tests/agent-mobile.test.cjs && node tests/tutor-bridge.test.cjs && node tests/tutor-relay.test.mjs",
-    "test:team": "node tests/agent-team.test.cjs && node tests/team-permissions.test.mjs && node tests/agent-negotiation.test.cjs",
+    "test:team": "npm run test:graph && node tests/agent-team.test.cjs && node tests/team-permissions.test.mjs && node tests/agent-negotiation.test.cjs",
     "test:team-browser": "node tests/agent-negotiation.browser.cjs",
     "test:calendar": "node tests/calendar-store.test.cjs && node tests/ielts-dates.test.mjs",
     "test:calendar-browser": "node tests/calendar.browser.cjs",
@@ -41,9 +45,12 @@
     "ws": "8.21.0"
   },
   "devDependencies": {
+    "@langchain/core": "1.5.7",
+    "@langchain/langgraph": "1.8.2",
     "esbuild": "0.28.1",
     "miniflare": "4.20260721.0",
-    "wrangler": "4.113.0"
+    "wrangler": "4.113.0",
+    "zod": "4.6.7"
   },
   "overrides": {
     "sharp": "0.35.3"

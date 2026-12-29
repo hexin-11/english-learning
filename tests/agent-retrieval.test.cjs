@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const loadAgent = require("./agent-graph-vm.cjs");
 const XiaoHeContext = require("../js/agent-context.js");
 const XiaoHeToolContext = require("../js/agent-tool-context.js");
 
@@ -23,11 +24,11 @@ function page(endpoint, fetch, clock = Date) {
   };
   const sandbox = vm.createContext({ window, fetch, Date: clock, AbortController, TextDecoder, CustomEvent: class {},
     document: { readyState: "loading", addEventListener() {}, querySelector: () => null } });
-  for (const name of ["agent-memory", "agent-tools", "agent-retrieval", "agent-team", "agent"]) {
-    let script = fs.readFileSync(path.resolve(__dirname, "../js", name + ".js"), "utf8");
-    if (name === "agent") script = script.replace(/\}\)\(\);\s*$/, "Object.assign(window,{newToolTask,runToolTask,loadPendingTask});})();");
-    vm.runInContext(script, sandbox, { filename: name });
+  const source = name => fs.readFileSync(path.resolve(__dirname, "../js", name + ".js"), "utf8");
+  for (const name of ["agent-memory", "agent-tools", "agent-retrieval", "agent-team"]) {
+    vm.runInContext(source(name), sandbox, { filename: name });
   }
+  loadAgent(source("agent").replace(/\}\)\(\);\s*$/, "Object.assign(window,{newToolTask,runToolTask,loadPendingTask});})();"), sandbox);
   return window;
 }
 

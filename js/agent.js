@@ -71,6 +71,7 @@
       taskStalled: "连续三轮没有获得新结果。",
       taskUnavailable: "模型或网络暂时不可用。",
       taskInterrupted: "上次运行已中断。",
+      retrying: "连接暂时中断，正在重试…",
       taskUnverified: "有一步的结果待确认，请查看学习记录。",
       taskImageNeeded: "重新添加原来的图片后可以继续。",
       taskNotSaved: "任务进度暂时只能保留在这个页面。",
@@ -146,6 +147,7 @@
       taskStalled: "Three rounds brought no new results.",
       taskUnavailable: "The model or network is temporarily unavailable.",
       taskInterrupted: "The last run was interrupted.",
+      retrying: "Connection interrupted. Retrying…",
       taskUnverified: "One action needs checking in your learning records.",
       taskImageNeeded: "Attach the original image again to resume.",
       taskNotSaved: "Task progress is currently available only on this page.",
@@ -221,6 +223,7 @@
       taskStalled: "세 번 연속 새 결과가 없었어요.",
       taskUnavailable: "모델 또는 네트워크에 일시적으로 연결할 수 없어요.",
       taskInterrupted: "이전 실행이 중단되었어요.",
+      retrying: "연결이 끊겨 다시 시도하고 있어요.",
       taskUnverified: "확인이 필요한 작업이 있어요. 학습 기록을 확인해 주세요.",
       taskImageNeeded: "원래 이미지를 다시 첨부하면 계속할 수 있어요.",
       taskNotSaved: "작업 진행 상황은 현재 페이지에서만 유지돼요.",
@@ -296,6 +299,7 @@
       taskStalled: "3 回続けて新しい結果がありませんでした。",
       taskUnavailable: "モデルまたはネットワークが一時的に利用できません。",
       taskInterrupted: "前回の実行が中断されました。",
+      retrying: "接続が中断したため再試行しています…",
       taskUnverified: "確認が必要な操作があります。学習記録をご確認ください。",
       taskImageNeeded: "元の画像を再度添付すると再開できます。",
       taskNotSaved: "タスクの進捗はこのページでのみ保持されます。",
@@ -1179,7 +1183,17 @@
     return { trace, earlierSteps };
   }
 
-  async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false, specialist }) {
+  async function retrieveContext(task, attachment, { signal, scope }) {
+    if (!apiBase()) throw new Error("NO_BACKEND");
+    const original = originalHistories.get(task) || completedConversationHistory(state.messages);
+    if (!window.XiaoHeRetrieval) return { history: task.history, context: window.XiaoHeTools?.context?.(task.message) || {} };
+    return window.XiaoHeRetrieval.prepare(task.message, original.length ? original : task.history, {
+      provider: task.continuationProvider || "browser", image: Boolean(attachment),
+      hasTrace: task.trace.length > 0, continued: task.trace.length > 0, signal, scope
+    });
+  }
+
+  async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false, specialist, sources: prepared }) {
     if (!apiBase()) throw new Error("NO_BACKEND");
     const message = specialist?.message || task.message;
     const continuationProvider = specialist ? "" : task.continuationProvider;
@@ -1192,11 +1206,8 @@
     if (signal?.aborted) abort();
     const timer = window.setTimeout(abort, Math.min(REQUEST_TIMEOUT_MS, remaining));
     try {
-      const original = originalHistories.get(task) || completedConversationHistory(state.messages);
-      const sources = specialist ? { history: specialist.history, context: {} } : window.XiaoHeRetrieval
-        ? await window.XiaoHeRetrieval.prepare(message, original.length ? original : task.history, {
-          ...options, signal: controller.signal, continued: options.hasTrace, scope: task
-        }) : { history: task.history, context: window.XiaoHeTools?.context?.(message) || {} };
+      const sources = specialist ? { history: specialist.history, context: {} } :
+        prepared || await retrieveContext(task, attachment, { signal: controller.signal, scope: task });
       assertTaskOwner(task);
       if (!specialist && window.XiaoHeRetrieval) updateSemanticButton();
       const { history, context, trace, earlierSteps } = window.XiaoHeToolContext.budgetContext(
@@ -1219,16 +1230,27 @@
       });
       const tutorResponse = attachment ? null : await window.CloudAuth?.postTutorChat?.(url, task.owner, body, controller.signal);
       assertTaskOwner(task);
-      const response = tutorResponse || await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-        signal: controller.signal
-      });
+      let response = tutorResponse;
+      if (!response) {
+        try {
+          response = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+            signal: controller.signal
+          });
+        } catch (error) {
+          // Only retry a connection failure before a response stream exists.
+          if (error?.name === "TypeError" && !controller.signal.aborted) error.retryable = true;
+          throw error;
+        }
+      }
       if (!response.ok) {
         const payload = await response.json().catch(() => ({}));
         const error = new Error(payload.message || "REQUEST_FAILED");
         error.code = payload.error;
+        error.retryable = [502, 503, 504].includes(response.status) &&
+          !/QUOTA|RATE_LIMIT|CAPACITY|NOT_CONFIGURED|AUTH|DENIED/.test(payload.error || "");
         throw error;
       }
       if (!response.body) throw new Error("EMPTY_REPLY");
@@ -1284,11 +1306,10 @@
         "若作答正确请解释为什么，若为主观题只给具体修改建议。最后给一条下次能用的办法。" +
         "材料不足时请说明还缺什么，不要推测原文、录音或官方分数。用简短中文回答。\n" +
         String(material).slice(0, 1780);
-      const task = { owner: taskOwner(), message, history: [], trace: [] };
-      const result = await requestReply(task, null, { specialist: { role: "teacher", message, history: [] },
-        signal, remaining: 60000 });
+      const task = { id: window.crypto?.randomUUID?.() || String(Date.now()), owner: taskOwner(), message, history: [], trace: [] };
+      const result = await runToolTask(task, null, { explanation: { role: "teacher", message, history: [] }, signal });
       assertTaskOwner(task);
-      return cleanAssistantText(result.reply);
+      return result.reply;
     }
   });
 
@@ -1401,8 +1422,8 @@
         result = { ...blockedActions.get(operationKey), repeatedCallSkipped: true };
       } else {
         const needsApproval = window.XiaoHeTools.requiresConfirmation(call, message);
-        const approved = needsApproval && window.confirm(
-          `${text("approval")}\n\n${window.XiaoHeTools.describe(call, policy)}${text("approvalQuestion")}`
+        const approved = needsApproval && await window.XiaoHeGraph.approve(
+          `${text("approval")}\n\n${window.XiaoHeTools.describe(call, policy)}${text("approvalQuestion")}`, checkActive
         );
         checkActive();
         if (needsApproval && !approved) {
@@ -1546,17 +1567,10 @@
     });
   }
 
-  async function runStudyTeam(task, deadline, signal) {
+  function restoreTeamPlan(task) {
     const agents = window.XiaoHeTeam;
     const plan = agents?.plan(task.message, window.XiaoHeTools, { resuming: true });
     const team = task.team;
-    const checkActive = () => {
-      assertTaskOwner(task);
-      if (signal?.aborted) throw new Error("TASK_INTERRUPTED");
-    };
-    const canContinue = () => !signal?.aborted && Date.now() < deadline;
-    const checkpoint = () => { checkActive(); checkpointTask(task); };
-    checkActive();
     // Recreate the read-only plan on resume. A checkpoint never grants a tool permission.
     let round = task.trace[0];
     // An older read-only plan combined the entire lesson with all mistakes.
@@ -1583,124 +1597,73 @@
       || task.trace.length > 1 || (round && (round.calls.length !== plan.calls.length
         || round.results.length !== plan.calls.length || round.calls.some((call, i) =>
           toolExecutionKey(call) !== toolExecutionKey(plan.calls[i]))))) throw new Error("INVALID_TEAM_TASK");
-    task.pauseReason = "taskInterrupted";
     state.taskProgress = teamProgress(task, plan);
-    const show = (title) => {
-      updateTypingStatus(title);
-      renderTaskProgress(text("team"), title);
-    };
-    checkpoint();
-    let evidence = [];
-    if (plan.calls.length) {
-      const research = round || { calls: plan.calls, results: plan.calls.map(() => null) };
-      if (!round) task.trace.push(research);
-      if (research.results.some((result) => !result)) {
-        show(agents.label("research", locale()));
-        checkpoint();
-        await executeToolCalls(plan.calls, toolCaches([]), { results: research.results, message: task.message,
-          checkpoint, checkActive, canContinue, retrieval: { scope: task, signal } });
-        checkActive();
-        if (!canContinue()) return { paused: "taskBudget" };
-      }
-      evidence = agents.material(plan, research.results);
-      if (evidence.some((source) => !source)) return { reply: agents.label("empty", locale()) };
-    }
-    if (window.XiaoHeRetrieval?.references) {
-      const materials = await window.XiaoHeRetrieval.references(plan.request, { scope: task, signal });
-      checkActive();
-      if (materials.length) {
-        evidence.push({ knowledge: materials });
-        retrievalSources.set(task, sourceNames(materials.map(item => item.source)));
-      }
-    }
-    const current = task.team;
-    const drill = plan.roles.includes("practice") && agents.vocabularyPractice(plan, evidence);
-    if (drill && !plan.roles.includes("teacher") && !current.completed.length && !current.next) {
-      return { reply: cleanAssistantText(drill), provider: "browser" };
-    }
-    const seen = new Map();
-    // A per-run estimate for messages sent and received by this browser,
-    // independent of provider billing, system prompts and server retries.
-    let tokensLeft = TEAM_TOKEN_BUDGET;
-    let noProgress = 0;
-    while (current.completed.at(-1)?.role !== "reviewer") {
-      checkActive();
-      if (!canContinue()) return { paused: "taskBudget" };
-      const turn = agents.invite(plan, current, drill);
-      let result;
-      const title = turn.actor === "browser" ? agents.label(turn.job, locale()) : agents.describe(turn, locale());
-      show(title);
-      if (turn.actor === "browser") {
-        result = { reply: drill, provider: "browser" };
-      } else {
-        const specialist = agents.prompt(plan, current, turn, evidence, task.history);
-        const estimate = window.XiaoHeContext.estimateTokens;
-        const input = estimate(specialist);
-        if (input + 384 > tokensLeft) return { paused: "taskTeamBudget" };
-        try {
-          result = await requestReply(task, null, { specialist, signal, remaining: deadline - Date.now() });
-          tokensLeft -= input + estimate(result.reply);
-        } catch (error) {
-          if (error?.code === "TIMEOUT" && deadline - Date.now() < 2000) return { paused: "taskBudget" };
-          throw error;
-        }
-      }
-      checkActive();
-      const changed = agents.applyTurn(plan, current, turn, result, evidence, seen);
-      checkpoint();
-      state.taskProgress = teamProgress(task, plan);
-      renderTaskProgress(text("team"), title);
-      noProgress = changed ? 0 : noProgress + 1;
-      if (noProgress >= NO_PROGRESS_ROUNDS) return { paused: "taskStalled" };
-    }
-    const review = current.completed.at(-1);
-    return { reply: cleanAssistantText(agents.finalize(plan, agents.drafts(current), review.reply, locale(), evidence)),
-      provider: review.provider };
+    return plan;
   }
 
-  async function runToolTask(task, attachment, { onDelta, onTools, signal }) {
-    const deadline = Date.now() + TASK_BUDGET_MS;
-    if (task.team) return runStudyTeam(task, deadline, signal);
+  async function runToolTask(task, attachment, { onDelta, onTools, signal, single, explanation }) {
+    const deadline = Date.now() + (explanation ? 60000 : TASK_BUDGET_MS);
+    const agents = window.XiaoHeTeam;
     const caches = toolCaches(task.trace, task.message);
-    const lastRound = task.trace.at(-1);
-    let round = lastRound?.calls.some((_call, index) => !lastRound.results[index]) ? lastRound : null;
-    let stalled = task.pauseReason === "taskStalled";
-    let noProgress = 0;
-    const checkActive = () => assertTaskOwner(task);
-    const checkpoint = () => checkpointTask(task);
-    const canContinue = () => Date.now() < deadline;
-    task.pauseReason = "taskInterrupted";
-    checkpoint();
-
-    while (canContinue()) {
-      checkActive();
-      if (!round) {
-        let response;
-        try {
-          response = await requestReply(task, attachment, { onDelta, remaining: deadline - Date.now(), signal, stalled });
-        } catch (error) {
-          if (!canContinue() && error?.code === "TIMEOUT") return { paused: "taskBudget" };
-          throw error;
+    const checkActive = () => {
+      assertTaskOwner(task);
+      if (signal?.aborted) throw new Error("TASK_INTERRUPTED");
+    };
+    const checkpoint = () => { checkActive(); checkpointTask(task); };
+    const canContinue = () => !signal?.aborted && Date.now() < deadline;
+    const retrieval = { signal, scope: task };
+    const title = turn => turn.actor === "browser" ? agents.label(turn.job, locale()) : agents.describe(turn, locale());
+    const show = label => {
+      updateTypingStatus(label);
+      renderTaskProgress(text("team"), label);
+    };
+    checkActive();
+    return window.XiaoHeGraph.run({
+      task, single, explanation, active: checkActive, checkpoint, timeLeft: () => deadline - Date.now(),
+      maxIdle: NO_PROGRESS_ROUNDS, teamBudget: TEAM_TOKEN_BUDGET, language: locale(),
+      estimate: value => window.XiaoHeContext.estimateTokens(value),
+      agents, teamPlan: () => restoreTeamPlan(task),
+      addSteps: addTaskSteps,
+      retrying: () => updateTypingStatus(text("retrying")),
+      finish: ({ reply, provider }) => ({ reply: cleanAssistantText(reply), provider }),
+      retrieve: () => retrieveContext(task, attachment, retrieval),
+      model: options => requestReply(task, options.specialist ? null : attachment, {
+        ...options, signal, remaining: deadline - Date.now(), onDelta: options.specialist ? undefined : onDelta
+      }),
+      async tools(round) {
+        onTools?.(round.calls.filter((_call, index) => !round.results[index]));
+        await executeToolCalls(round.calls, caches, { message: task.message, results: round.results,
+          checkpoint, checkActive, canContinue, retrieval });
+      },
+      async research(plan) {
+        if (!plan.calls.length) return [];
+        let round = task.trace[0];
+        if (!round) {
+          round = { calls: plan.calls, results: plan.calls.map(() => null) };
+          task.trace.push(round);
         }
+        if (round.results.some(result => !result)) {
+          show(agents.label("research", locale()));
+          checkpoint();
+          await executeToolCalls(plan.calls, toolCaches([]), { results: round.results, message: task.message,
+            checkpoint, checkActive, canContinue, retrieval });
+          checkActive();
+          if (round.results.some(result => !result)) return null;
+        }
+        return agents.material(plan, round.results);
+      },
+      async knowledge(plan) {
+        const hits = await window.XiaoHeRetrieval?.references?.(plan.request, retrieval) || [];
         checkActive();
-        if (!response.toolCalls.length) return { reply: cleanAssistantText(response.reply), provider: response.provider };
-        round = { calls: response.toolCalls, provider: response.provider, results: new Array(response.toolCalls.length).fill(null) };
-        task.trace.push(round);
-        task.continuationProvider = response.provider;
-        addTaskSteps(round.calls.length);
-        checkpoint();
-        stalled = false;
+        if (hits.length) retrievalSources.set(task, sourceNames(hits.map(item => item.source)));
+        return hits;
+      },
+      show: turn => show(title(turn)),
+      record(plan, turn) {
+        state.taskProgress = teamProgress(task, plan);
+        renderTaskProgress(text("team"), title(turn));
       }
-      const pending = round.calls.filter((_call, index) => !round.results[index]);
-      onTools(pending);
-      await executeToolCalls(round.calls, caches, { message: task.message, results: round.results, checkpoint, checkActive, canContinue, retrieval: { signal, scope: task } });
-      if (round.calls.some((_call, index) => !round.results[index])) break;
-      const progress = round.results.some(({ result }) => result.ok && !result.repeatedCallSkipped);
-      noProgress = progress ? 0 : noProgress + 1;
-      if (noProgress >= NO_PROGRESS_ROUNDS) return { paused: "taskStalled" };
-      round = null;
-    }
-    return { paused: "taskBudget" };
+    });
   }
 
   async function sendMessage(rawMessage) {
@@ -1841,17 +1804,18 @@
     try {
       let reply;
       let provider;
-      if (search) {
-        reply = await requestWebSearch(search, controller.signal);
-      } else if (directCalls.length) {
+      const single = managed ? undefined : async () => {
+        if (search) return { reply: await requestWebSearch(search, controller.signal) };
         onTools(directCalls);
         addTaskSteps(directCalls.length);
-        const results = await executeToolCalls(directCalls, toolCaches([]), { message: task.message, checkActive: () => assertTaskOwner(task) });
+        const results = await executeToolCalls(directCalls, toolCaches([]), {
+          message: task.message, checkActive: () => assertTaskOwner(task)
+        });
         task.trace.push({ calls: directCalls, results });
-      } else {
-        ({ reply, paused, provider } = await runToolTask(task, attachment, { onDelta: showDelta, onTools, signal: controller.signal }));
-        if (paused) return;
-      }
+        return {};
+      };
+      ({ reply, paused, provider } = await runToolTask(task, attachment, { onDelta: showDelta, onTools, signal: controller.signal, single }));
+      if (paused) return;
       assertTaskOwner(task);
       if (!reply) {
         const trace = task.trace;

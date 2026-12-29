@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const loadAgent = require("./agent-graph-vm.cjs");
 
 const worker = "https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev";
 const token = "fixture.owner.only";
@@ -63,7 +64,7 @@ function page(stored = new Map()) {
     window.verifyDesktopVoice = verifyDesktopVoice;
     window.setUser();
   })();`), sandbox);
-  vm.runInContext(source("agent.js").replace(/\}\)\(\);\s*$/, `
+  loadAgent(source("agent.js").replace(/\}\)\(\);\s*$/, `
     Object.assign(window, { newToolTask, runConversation, requestReply, sendMessage, resumePendingTask,
       endPendingTask, init, conversation: () => state.messages });
   })();`), sandbox);

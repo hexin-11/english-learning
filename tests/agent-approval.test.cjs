@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const loadAgent = require("./agent-graph-vm.cjs");
 
 const source = (name) => fs.readFileSync(path.join(__dirname, "..", "js", name), "utf8");
 const runner = source("agent.js").replace(/\}\)\(\);\s*$/, `
@@ -47,7 +48,7 @@ function page() {
     document: { readyState: "loading", addEventListener() {}, querySelector: () => null }
   });
   vm.runInContext(source("agent-tools.js"), context, { filename: "agent-tools.js" });
-  vm.runInContext(runner, context, { filename: "agent.js" });
+  loadAgent(runner, context);
   const run = (message, calls, trace = [], options = {}) => window.executeToolCalls(calls, window.toolCaches(trace, message), { message, ...options });
   return { tools: window.XiaoHeTools, window, confirmations, answers, writes, run };
 }

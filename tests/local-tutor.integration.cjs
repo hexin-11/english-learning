@@ -16,7 +16,7 @@ async function run() {
   assert.equal(health.model, tutorProfile().model);
   const root = await (await fetch(endpoint)).text();
   assert.match(root, /xiaohe-local-tutor/);
-  for (const [, file] of root.matchAll(/(?:src|href)="((?:css|js|data|assets)\/[^"]+)"/g)) {
+  for (const [, file] of root.matchAll(/(?:src|href)="((?:css|js|data|assets|vendor)\/[^"]+)"/g)) {
     const asset = await fetch(endpoint + "/" + file);
     assert.equal(asset.status, 200, file);
     await asset.arrayBuffer();
