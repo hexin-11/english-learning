@@ -1,7 +1,8 @@
 import { AGENT_PROMPT } from "./prompt.mjs";
 import { configuredChatVendors, privateOpenAI, requestOpenAI, requestVendorChat } from "./chat-vendors.mjs";
 import { searchPublicWeb } from "./web-search.mjs";
-import { ieltsDatesResponse } from "./ielts-dates.mjs";
+import { ieltsDatesResponse, syncExamDates } from "./ielts-dates.mjs";
+export { ExamSchedule } from "./ielts-dates.mjs";
 import { createEmbeddings } from "./embeddings.mjs";
 import { vectorCacheRequest } from "./vector-cache.mjs";
 export { VectorCache } from "./vector-cache.mjs";
@@ -1198,7 +1199,7 @@ export async function handleRequest(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/api/ielts-dates") {
     if (!rateAllowed("ielts:" + clientIp(request), 60)) return json({ error: "RATE_LIMITED" }, 429, cors);
-    return ieltsDatesResponse(request, cors);
+    return ieltsDatesResponse(request, cors, env.EXAM_SCHEDULE);
   }
   if (url.pathname.startsWith("/api/tutor/")) return bridgeRequest(request, env, url.pathname);
   if (url.pathname === "/api/vectors") {
@@ -1333,6 +1334,9 @@ export async function handleRequest(request, env) {
 }
 
 export default {
+  scheduled(controller, env) {
+    return syncExamDates(controller, env);
+  },
   fetch(request, env) {
     return handleRequest(request, env);
   }

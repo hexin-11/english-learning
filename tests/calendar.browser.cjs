@@ -1,5 +1,5 @@
 // Optional headless check. Playwright and Chrome are provided by the developer runtime.
-const { chromium } = require("playwright");
+const { chromium } = require("playwright-core");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");

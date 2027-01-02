@@ -61,7 +61,37 @@
       failed: "ログイン状態とブラウザの空き容量をご確認ください。", required: "予定の名前を入力してください。"
     }
   };
-  const t = messages[lang] || messages.zh;
+  const examText = {
+    zh: {
+      region: "国家或地区", city: "城市", venue: "考点", any: "全部", allVenues: "全部考点", nationalPlan: "全国计划",
+      published: "已公布", unpublished: "尚未公布", unsynced: "数据未同步", book: "官方报名", daysShown: "个考试日",
+      direct: "该考点需到官方报名页查日期和余位。", notFound: "暂未同步到本月考期，不代表没有考试。",
+      awaiting: "官网最近公布的全国计划尚未覆盖本月。", gap: "部分考点需在报名页单独查询。", checked: "上次核对",
+      seeNational: "查看全国计划", noVenue: "暂无考点明细", currentOnly: "仅供参考，请重新核对考期。"
+    },
+    en: {
+      region: "Country or region", city: "City", venue: "Test centre", any: "All", allVenues: "All centres", nationalPlan: "National schedule",
+      published: "Published", unpublished: "Not announced yet", unsynced: "Not synced", book: "Book IELTS", daysShown: " test days",
+      direct: "Check the official booking page for this centre’s dates and seats.", notFound: "No synced dates for this month. Tests may still be available.",
+      awaiting: "The latest national schedule does not cover this month yet.", gap: "Some centres list dates only when booking.", checked: "Last checked",
+      seeNational: "National schedule", noVenue: "No centre details", currentOnly: "Check the saved dates before booking."
+    },
+    ko: {
+      region: "국가 또는 지역", city: "도시", venue: "시험장", any: "전체", allVenues: "모든 시험장", nationalPlan: "전국 일정",
+      published: "발표됨", unpublished: "발표 전", unsynced: "미동기화", book: "공식 접수", daysShown: "일 시험",
+      direct: "해당 시험장의 일정과 좌석은 공식 접수 페이지에서 확인하세요.", notFound: "동기화된 일정이 없어도 시험이 있을 수 있습니다.",
+      awaiting: "전국 일정에 아직 이 달이 포함되지 않았습니다.", gap: "일부 시험장은 접수 페이지에서 확인하세요.", checked: "확인일",
+      seeNational: "전국 일정 보기", noVenue: "시험장 정보 없음", currentOnly: "접수 전에 저장된 일정을 확인하세요."
+    },
+    ja: {
+      region: "国・地域", city: "都市", venue: "試験会場", any: "すべて", allVenues: "全会場", nationalPlan: "全国日程",
+      published: "公表済み", unpublished: "未発表", unsynced: "未同期", book: "公式申込", daysShown: "日間の試験",
+      direct: "この会場の日程と空席は公式申込ページをご確認ください。", notFound: "未同期のため、試験がある可能性があります。",
+      awaiting: "全国日程にはまだこの月が含まれていません。", gap: "一部の会場は申込ページでご確認ください。", checked: "確認日",
+      seeNational: "全国日程を見る", noVenue: "会場情報なし", currentOnly: "保存された日程を再確認してください。"
+    }
+  };
+  const t = { ...(messages[lang] || messages.zh), ...(examText[lang] || examText.zh) };
   root.querySelectorAll("[data-cal]").forEach(node => { node.textContent = t[node.dataset.cal]; });
   for (const id of ["prev", "next", "day-add"]) $(id).setAttribute("aria-label", id === "day-add" ? t.add : t[id]);
   const pad = n => String(n).padStart(2, "0");
@@ -90,21 +120,63 @@
     return node;
   };
 
-  const locations = window.IELTSDates?.locations || [];
-  const placeName = data => lang === "zh" ? data.label : data.labelEn || data.label;
+  const directory = window.IELTSDirectory;
+  const locations = directory.cities;
+  const placeName = data => (lang === "ko" && data.labelKo) || (lang === "ja" && data.labelJa) ||
+    (lang === "zh" ? data.label : data.labelEn || data.label);
   const locationSelect = $("location");
-  locationSelect.add(new Option(t.choose, ""));
+  const regionSelect = $("region"), venueSelect = $("venue");
   const regionNames = typeof Intl.DisplayNames === "function" && new Intl.DisplayNames(locale, { type: "region" });
-  const groups = new Map();
-  for (const place of locations) {
-    if (!groups.has(place.region)) {
-      const group = make("optgroup");
-      group.label = regionNames && /^[A-Z]{2}$/.test(place.region) ? regionNames.of(place.region) : place.region;
-      groups.set(place.region, group);
-      locationSelect.append(group);
-    }
-    groups.get(place.region).append(new Option(placeName(place), place.id));
+  const regions = [...new Set(locations.map(p => p.region))];
+  const providerName = provider => provider === "bc" ? "British Council" : "IDP";
+  regionSelect.add(new Option(t.any, ""));
+  for (const code of regions) {
+    const name = code === "CN" && lang === "zh" ? "中国大陆" : regionNames?.of(code) || code;
+    regionSelect.add(new Option(name, code));
   }
+  function populate(place) {
+    const city = place?.cityId ? directory.byId.get(place.cityId) : place;
+    const region = city?.region || "";
+    regionSelect.value = region;
+    locationSelect.replaceChildren(new Option(t.choose, ""));
+    for (const p of locations.filter(p => !region || p.region === region)) {
+      const label = p.scope === "national" ? t.nationalPlan : placeName(p).split(" · ").at(-1);
+      locationSelect.add(new Option(region ? label : placeName(p), p.id));
+    }
+    locationSelect.value = city?.id || "";
+    const venues = directory.members.get(city?.id) || [];
+    venueSelect.disabled = !venues.length;
+    venueSelect.replaceChildren(new Option(!venues.length && city?.scope === "city" ? t.noVenue : t.allVenues, ""));
+    for (const provider of ["idp", "bc"]) {
+      const group = make("optgroup");
+      group.label = providerName(provider);
+      for (const item of venues.filter(v => v.provider === provider)) {
+        group.append(new Option(placeName(item), item.id));
+      }
+      if (group.childElementCount) venueSelect.append(group);
+    }
+    venueSelect.value = place?.cityId ? place.id : "";
+    const options = new Map();
+    if (place) {
+      for (const item of [place, ...(place.cityId ? [] : venues)]) {
+        if (!options.has(item.provider) && item.bookingUrl) options.set(item.provider, item.bookingUrl);
+        else if (item.provider === "bc" && item.bookingUrl && item.bookingUrl !== options.get("bc")) {
+          options.set("bc", "https://ieltsregistration.britishcouncil.org/");
+        }
+      }
+      if (place.id === "cn") options.set("idp", "https://sign.idpielts.cn/kaoshibaoming/");
+    }
+    $("booking").replaceChildren();
+    for (const [provider, url] of options) {
+      const link = make("a", "", (provider === "bc" ? "BC" : "IDP") + " " + t.book);
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.title = providerName(provider);
+      $("booking").append(link);
+    }
+  }
+  populate(null);
   for (let i = 0; i < 7; i++) $("week").append(make("span", "", weekLabel.format(Date.UTC(2024, 0, 1 + i))));
 
   let today = localDay();
@@ -176,26 +248,49 @@
 
   function drawExams() {
     const month = selected.slice(0, 7);
-    $("source").href = place?.sources?.[month] || place?.source || "https://ielts.org/take-a-test/book-a-test";
+    const announcement = place?.bulletin && month >= place.bulletin.start && month <= place.bulletin.end;
+    const historic = place?.region === "CN" && month > "2026-12" && !place.sources?.[month] && !place.cityId;
+    const mainlandCity = historic && place.scope === "city";
+    const citySchedule = mainlandCity && directory.members.get(place.id)?.find(v => v.feed === "idp-cn");
+    $("source").hidden = Boolean(place?.region === "CN" &&
+      ((place.bookingOnly && place.provider === "bc") || (mainlandCity && !citySchedule)));
+    $("source").href = place?.sources?.[month] || (announcement ? place.bulletin.url : "") ||
+      citySchedule?.source || (place?.id === "cn" && historic ? "https://www.chinaielts.org/press-office" : place?.source) ||
+      "https://ielts.org/take-a-test/book-a-test";
     const all = place ? [...place.computer, ...place.paper].sort() : [];
     const nearest = all.find(day => day >= today);
     $("nearest").hidden = !nearest;
     $("nearest").onclick = nearest ? () => select(nearest) : null;
+    $("state").hidden = !place;
+    $("asof").textContent = "";
     if (!place) { $("coverage").textContent = t.hint; return; }
-    const notes = [t[status], place.scope === "national" ? t.national : t.partial];
-    if (!all.some(day => day.startsWith(month))) {
-      notes.push(t.missing);
-      const national = locations.find(loc => loc.id === "cn");
-      if (place.id.startsWith("cn-") && national && types.some(mode => national[mode].some(d => d.startsWith(month)))) {
+    const count = new Set(all.filter(day => day.startsWith(month))).size;
+    const published = count || place.publishedMonths?.includes(month);
+    const pending = !published && place.scope === "national" && place.bulletin && month > place.bulletin.end &&
+      month >= today.slice(0, 7) && !status;
+    // Absence from a partial list never proves that a month has no tests.
+    const state = status === "loading" ? "loading" : status === "offline" ? "unsynced"
+      : published ? "published" : pending ? "unpublished" : "unsynced";
+    $("state").dataset.state = state;
+    $("state").textContent = t[state] + (published && !status ? " · " + count + t.daysShown : "");
+    if (place.checkedAt || (count && place.asOf)) {
+      $("asof").textContent = (place.checkedAt ? t.checked : t.updated) + " " + (place.checkedAt || place.asOf);
+    }
+    const notes = [];
+    if (status === "offline") notes.push(count ? t.offline : t.notFound);
+    else if (pending) notes.push(t.awaiting);
+    else if (!published && !status) notes.push(place.bookingOnly ? t.direct : t.notFound);
+    if (place.scope === "national") notes.push(t.national);
+    else if (count) notes.push(t.partial);
+    if (place.partial && count) notes.push(t.gap);
+    if (!count && place.region === "CN" && place.scope !== "national") {
+      const national = directory.byId.get("cn");
+      if (national) {
         $("nearest").hidden = false;
-        $("nearest").textContent = placeName(national);
-        $("nearest").onclick = () => {
-          locationSelect.value = national.id;
-          locationSelect.dispatchEvent(new Event("change"));
-        };
+        $("nearest").textContent = t.seeNational;
+        $("nearest").onclick = () => choose(national.id);
       }
     }
-    if (place.asOf) notes.push(t.updated + " " + place.asOf);
     $("coverage").textContent = notes.filter(Boolean).join(" ");
   }
 
@@ -250,11 +345,13 @@
 
   // Only a catalog id goes to the Worker. Personal events never enter this request.
   async function refresh(force = false) {
-    const saved = locations.find(entry => entry.id === store.getLocation()) || null;
+    const saved = directory.byId.get(store.getLocation()) || null;
     if (saved?.id === place?.id && !force) { render(); return; }
     inFlight?.abort();
-    locationSelect.value = saved?.id || "";
-    if (place?.id !== saved?.id) place = saved;
+    if (place?.id !== saved?.id) {
+      populate(saved);
+      place = saved ? directory.snapshot(saved) : null;
+    }
     status = place?.live ? "loading" : "";
     render();
     lastCheck = Date.now();
@@ -272,8 +369,14 @@
       const validDay = value => typeof value === "string" && /^[1-9]\d{3}-\d\d-\d\d$/.test(value) &&
         Number.isFinite(instant(value).getTime()) && key(instant(value)) === value;
       if (data.id !== saved.id || !validDay(data.asOf) ||
-        !types.every(type => Array.isArray(data[type]) && data[type].every(validDay))) throw new Error("format");
-      place = { ...saved, computer: data.computer, paper: data.paper, asOf: data.asOf };
+        !types.every(type => Array.isArray(data[type]) && data[type].length <= 1500 && data[type].every(validDay))) throw new Error("format");
+      const bulletin = data.bulletin;
+      const validBulletin = saved.id === "cn" && validDay(bulletin?.start + "-01") &&
+        validDay(bulletin?.end + "-01") && /^https:\/\/www\.chinaielts\.org\/press-office\/[\w-]+$/.test(bulletin.url);
+      place = { ...saved, computer: data.computer, paper: data.paper, asOf: data.asOf,
+        checkedAt: validDay(data.checkedAt) ? data.checkedAt : "", partial: Boolean(data.partial),
+        publishedMonths: Array.isArray(data.publishedMonths) ? data.publishedMonths.filter(m => validDay(m + "-01")) : [],
+        bulletin: validBulletin ? bulletin : null };
       status = data.stale ? "offline" : "";
     } catch {
       if (controller !== inFlight || saved.id !== place?.id) return;
@@ -324,10 +427,18 @@
     else return;
     event.preventDefault();
   });
-  locationSelect.addEventListener("change", () => {
-    try { store.setLocation(locationSelect.value); showError("error"); }
-    catch { locationSelect.value = place?.id || ""; showError("error", t.failed); }
+  function choose(id) {
+    try {
+      if (store.getLocation() === id) populate(place);
+      else store.setLocation(id);
+      showError("error");
+    } catch { populate(place); showError("error", t.failed); }
+  }
+  regionSelect.addEventListener("change", () => {
+    choose(locations.find(p => p.region === regionSelect.value)?.id || "");
   });
+  locationSelect.addEventListener("change", () => choose(locationSelect.value));
+  venueSelect.addEventListener("change", () => choose(venueSelect.value || locationSelect.value));
   window.addEventListener("hexin:calendar-changed", () => {
     if (editor && editor.owner !== window.AccountWorkspace?.currentOwner()) $("dialog").close();
     refresh();

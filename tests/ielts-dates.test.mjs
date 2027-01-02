@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import catalogue from "../data/ielts-dates.js";
+import directory from "../data/ielts-directory.js";
 import { ieltsDatesResponse, parseIeltsListings } from "../worker/src/ielts-dates.mjs";
 
 const all = catalogue.locations;
@@ -60,18 +61,31 @@ try {
   };
   assert.equal((await request("https://example.net")).status, 400);
   assert.equal((await request("kr-seoul", "POST")).status, 405);
-  assert.deepEqual(await (await request("cn")).json(), places.get("cn"));
-  assert.equal(calls, 0);
+  const beijing = await (await request("cn-beijing")).json();
+  assert.deepEqual(beijing.computer, places.get("cn-beijing").computer);
+  assert.equal(beijing.stale,true);
+  assert.equal(calls,1); // one shared snapshot of rendered IDP listings
+  assert.deepEqual((await (await request("cn-suzhou-xjtlu")).json()).computer, places.get("cn").computer.filter(d => d.startsWith("2027-")));
+  assert.equal(calls, 1);
+  const mainland = await (await request("cn")).json();
+  assert.equal(mainland.stale, true);
+  assert.deepEqual(mainland.computer, places.get("cn").computer);
+  const beforeBusan = calls;
   const response = await request("kr-busan");
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), "https://example.com");
   assert.deepEqual((await response.json()).paper, ["2027-01-08"]);
+  assert.equal(calls - beforeBusan, 2); // city and the independently published Lexis centre
+  const afterBusan = calls;
   await request("kr-busan");
-  assert.equal(calls, 1);
+  assert.equal(calls, afterBusan);
   for (const [id, reason] of [["kr-daegu", "NO_LISTINGS"], ["jp-tokyo", "NETWORK"], ["tw-taipei", "HTTP_403"]]) {
     const response = await request(id);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual(await response.json(), { ...places.get(id), stale: true, reason });
+    const fallback = await response.json();
+    assert.equal(fallback.stale, true);
+    assert.equal(fallback.reason, reason);
+    assert.deepEqual(fallback.computer, directory.snapshot(directory.byId.get(id)).computer);
   }
 } finally {
   globalThis.fetch = original;

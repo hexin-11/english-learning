@@ -1,0 +1,40 @@
+name: Refresh public IDP China dates
+on:
+  schedule:
+    - cron: '23 20 * * *' # 04:23 Asia/Shanghai
+  workflow_dispatch:
+
+concurrency:
+  group: daily-ielts-mainland
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+      - run: node tests/ielts-idp-mainland.test.cjs
+      - name: Read academic dates from the public booking page
+        run: node scripts/collect-idp-mainland.cjs "$RUNNER_TEMP/idp-cn.json"
+      - name: Publish only verified dates to the calendar branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/idp-cn.json"
+          endpoint="repos/$GITHUB_REPOSITORY/contents/idp-cn.json"
+          sha=$(gh api "$endpoint?ref=ielts-calendar" --jq .sha)
+          if [[ "$sha" == "$(git hash-object "$file")" ]]; then
+            echo "Already up to date"
+            exit 0
+          fi
+          gh api --silent -X PUT "$endpoint" -f branch=ielts-calendar -f sha="$sha" \
+            -f message="Refresh IDP China Academic test dates" -f content="$(base64 -w0 "$file")"

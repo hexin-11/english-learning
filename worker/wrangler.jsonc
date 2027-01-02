@@ -5,6 +5,7 @@
   "compatibility_date": "2026-07-22",
   "workers_dev": true,
   "preview_urls": false,
+  "triggers": { "crons": ["*/15 * * * *"] },
   "observability": {
     "enabled": true
   },
@@ -14,12 +15,14 @@
   "durable_objects": {
     "bindings": [
       { "name": "TUTOR_RELAY", "class_name": "TutorRelay" },
-      { "name": "VECTOR_CACHE", "class_name": "VectorCache" }
+      { "name": "VECTOR_CACHE", "class_name": "VectorCache" },
+      { "name": "EXAM_SCHEDULE", "class_name": "ExamSchedule" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["TutorRelay"] },
-    { "tag": "v2", "new_sqlite_classes": ["VectorCache"] }
+    { "tag": "v2", "new_sqlite_classes": ["VectorCache"] },
+    { "tag": "v3", "new_sqlite_classes": ["ExamSchedule"] }
   ],
   "vars": {
     "TUTOR_OWNER_EMAIL": "hexin20021111@gmail.com",

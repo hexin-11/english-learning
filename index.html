@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
   <link rel="stylesheet" href="css/style.css?v=20270102password">
-  <link rel="stylesheet" href="css/calendar.css?v=20261227dates">
+  <link rel="stylesheet" href="css/calendar.css?v=20270102venues">
   <link rel="stylesheet" href="css/ielts.css?v=20261229rag">
   <link rel="stylesheet" href="css/agent-knowledge.css?v=20261229rag">
   <link rel="stylesheet" href="css/ielts-import.css?v=20261227practice">
@@ -60,7 +60,11 @@
   <script src="js/assessment.js?v=20261226mic" defer></script>
   <script src="js/app.js?v=20261227practice" defer></script>
   <script src="data/ielts-dates.js?v=20261227dates" defer></script>
-  <script src="js/calendar.js?v=20261227dates" defer></script>
+  <script src="data/ielts-idp.js?v=20270102venues" defer></script>
+  <script src="data/ielts-british-council.js?v=20270102venues" defer></script>
+  <script src="data/ielts-mainland.js?v=20270102venues" defer></script>
+  <script src="data/ielts-directory.js?v=20270102venues" defer></script>
+  <script src="js/calendar.js?v=20270102venues" defer></script>
   <script src="data/ielts-practice.js?v=20261229rag" defer></script>
   <script src="js/agent-browser.js?v=20261229rag" defer></script>
   <script src="js/ielts-practice-store.js?v=20261227practice" defer></script>
@@ -322,9 +326,15 @@
           </div>
           <div class="cal-side">
             <div class="cal-exams">
-              <label for="cal-location" data-cal="location">雅思学术类考点</label>
-              <select id="cal-location" aria-describedby="cal-coverage"></select>
+              <h3 data-cal="location">雅思学术类考期</h3>
+              <div class="cal-filters">
+                <label><span data-cal="region">国家或地区</span><select id="cal-region"></select></label>
+                <label><span data-cal="city">城市</span><select id="cal-location" aria-describedby="cal-coverage"></select></label>
+                <label class="cal-venue"><span data-cal="venue">考点</span><select id="cal-venue" aria-describedby="cal-coverage"></select></label>
+              </div>
+              <div class="cal-state-row" role="status"><strong id="cal-state" hidden></strong><span id="cal-asof"></span></div>
               <p class="cal-note" id="cal-coverage" role="status"></p>
+              <div id="cal-booking"></div>
               <div class="cal-links">
                 <a id="cal-source" target="_blank" rel="noopener noreferrer" data-cal="source">查看官方考期</a>
                 <button type="button" id="cal-nearest" hidden data-cal="nearest">最近考期</button>
