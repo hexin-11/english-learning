@@ -104,7 +104,16 @@ async function waitForPage(page, current, previous, size, eligible = false) {
 }
 async function collect(page, days) {
   const asOf = chinaDay(), until = dayAt(asOf, days - 1);
-  await page.goto(official, { waitUntil: "domcontentloaded", timeout: 55000 });
+  // Some third-party assets on the Chinese site hang on overseas runners.
+  // Wait for the public results rather than the whole document.
+  await page.route("**/*", route => {
+    const request = route.request();
+    if (["image","media","font"].includes(request.resourceType())) return route.abort();
+    return route.continue();
+  });
+  const response = await page.goto(official, { waitUntil: "commit", timeout: 60000 });
+  if (!response?.ok()) throw new Error("IDP page unavailable: " + response?.status());
+  await page.locator(".sort-title:visible").waitFor({ timeout: 75000 });
   const first = await waitForPage(page, 1, "", 10);
   console.log("IDP public list loaded", first.count);
   await selectOption(page, "考试类型", "雅思机考学术类");

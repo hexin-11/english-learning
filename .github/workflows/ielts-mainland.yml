@@ -23,7 +23,11 @@ jobs:
       - run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund
       - run: node tests/ielts-idp-mainland.test.cjs
       - name: Read academic dates from the public booking page
-        run: node scripts/collect-idp-mainland.cjs "$RUNNER_TEMP/idp-cn.json"
+        run: |
+          node scripts/collect-idp-mainland.cjs "$RUNNER_TEMP/idp-cn.json" || {
+            sleep 15
+            node scripts/collect-idp-mainland.cjs "$RUNNER_TEMP/idp-cn.json"
+          }
       - name: Publish only verified dates to the calendar branch
         env:
           GH_TOKEN: ${{ github.token }}
