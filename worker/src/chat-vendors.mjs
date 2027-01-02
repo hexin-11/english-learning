@@ -110,10 +110,13 @@ function parseToolCalls(calls, tools, status) {
   });
 }
 
+export const OPENAI_MODEL_CHOICES = Object.freeze(["gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano"]);
+
 // This provider is never added to the public model list or selected by CHAT_VENDOR_MODE.
 // The caller must also verify the owner before adding it to a request's providers.
-export function privateOpenAI(env) {
+export function privateOpenAI(env, choice = "openai") {
   if (readSetting(env, "OPENAI_ENABLED") !== "true" || !readSetting(env, "OPENAI_API_KEY") || !env.TUTOR_OWNER_EMAIL) return null;
+  if (choice !== "openai") return OPENAI_MODEL_CHOICES.includes(choice) ? { id: "openai", model: choice, choice } : null;
   return { id: "openai", model: readSetting(env, "OPENAI_MODEL") || "gpt-5.4-mini" };
 }
 
@@ -133,8 +136,8 @@ function responsesInput(messages) {
   });
 }
 
-export async function requestOpenAI(env, { messages, tools = [], maxTokens, signal }) {
-  const vendor = privateOpenAI(env);
+export async function requestOpenAI(env, { messages, tools = [], maxTokens, signal, modelChoice }) {
+  const vendor = privateOpenAI(env, modelChoice);
   if (!vendor) throw vendorError("AGENT_NOT_CONFIGURED", 503);
   const [system, ...input] = messages;
   let response, payload;

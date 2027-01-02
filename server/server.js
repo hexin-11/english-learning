@@ -26,6 +26,11 @@ const tutor = pythonService(profile.args);
 const localTutor = LOCAL && hasTutorAdapters(profile);
 const MODEL = String(process.env.GEMINI_MODEL || "gemini-3.5-flash").trim();
 const API_KEY = String(process.env.GEMINI_API_KEY || "").trim();
+const selectableModels = [
+  ...(API_KEY ? [{ id: "gemini", model: MODEL }] : []),
+  ...(localTutor ? [{ id: "local", model: profile.model }] : [])
+];
+const modelUnavailable = { error: "MODEL_UNAVAILABLE", message: "所选模型当前无法在本机处理这次请求，请选择其他模型。" };
 const BODY_LIMIT = 4 * 1024 * 1024;
 const MESSAGE_LIMIT = 2000;
 const IMAGE_BYTE_LIMIT = 1536 * 1024;
@@ -656,6 +661,9 @@ async function handle(req, res) {
 
   const url = new URL(req.url, `http://${req.headers.host || "127.0.0.1"}`);
   if (LOCAL && url.pathname === "/api/browser") return localBrowser(req, res);
+  if (req.method === "GET" && url.pathname === "/api/chat/models") {
+    return sendJson(res, 200, { models: selectableModels });
+  }
   if (req.method === "GET" && url.pathname === "/api/ielts-dates") {
     const { handleRequest } = await workerChatPromise;
     const response = await handleRequest(new Request("http://127.0.0.1" + url.pathname + url.search), {});
@@ -688,7 +696,7 @@ async function handle(req, res) {
     return;
   }
 
-  if (!isEmbeddingRequest && !(isChatRequest && localTutor) && !isChatStreamRequest && !isWebSearchRequest && !API_KEY) {
+  if ((isLessonVisionRequest || isLessonStructureRequest) && !API_KEY) {
     sendJson(res, 503, { error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" });
     return;
   }
@@ -711,8 +719,22 @@ async function handle(req, res) {
         return sendJson(res, 503, { error: "EMBEDDING_UNAVAILABLE" });
       }
     }
+    const chat = isChatRequest || isChatStreamRequest;
+    const { modelChoice = "auto" } = chat ? body ?? {} : {};
+    if (modelChoice !== "auto") {
+      const { OPENAI_MODEL_CHOICES } = await chatVendorsPromise;
+      if (!["local", "gemini", "cloudflare-workers-ai", "openai", ...OPENAI_MODEL_CHOICES].includes(modelChoice)) {
+        return sendJson(res, 400, { error: "INVALID_MODEL_CHOICE", message: "请选择列表中的模型。" });
+      }
+      if (body.image && modelChoice !== "gemini") {
+        return sendJson(res, 400, { error: "MODEL_IMAGE_UNSUPPORTED", message: "图片识别仅支持自动模式或 Gemini，请切换后再试。" });
+      }
+      if (!selectableModels.some(({ id }) => id === modelChoice)) return sendJson(res, 503, modelUnavailable);
+    }
     const question = cleanMessage(body?.message);
-    if (localTutor && (isChatRequest || isChatStreamRequest) && question && eligible(body, question)) {
+    const useTutor = localTutor && chat && modelChoice !== "gemini" && question && eligible(body, question);
+    if (modelChoice === "local" && !useTutor) return sendJson(res, 503, modelUnavailable);
+    if (useTutor) {
       const started = Date.now();
       const budget = Math.min(60000, Math.max(1, Number(body.requestBudgetMs) || 60000));
       try {
@@ -722,6 +744,7 @@ async function handle(req, res) {
         res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
         return res.end(JSON.stringify({ type: "done", ...result }) + "\n");
       } catch {
+        if (modelChoice === "local") return sendJson(res, 503, modelUnavailable);
         body.requestBudgetMs = budget - (Date.now() - started);
         if (body.requestBudgetMs <= 0 || (!API_KEY && !process.env.GROQ_API_KEY)) {
           return sendJson(res, 503, { error: "LOCAL_MODEL_UNAVAILABLE", message: "本地教学模型暂时不可用。" });
@@ -731,6 +754,9 @@ async function handle(req, res) {
     if (isChatStreamRequest) {
       await streamBrowserChat(req, res, body);
       return;
+    }
+    if (isChatRequest && !API_KEY) {
+      return sendJson(res, 503, { error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" });
     }
     if (isWebSearchRequest) {
       const { searchPublicWeb } = await webSearchPromise;

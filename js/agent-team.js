@@ -684,6 +684,7 @@
     if (old && !seen.has(job)) newWork(seen, job, old.reply);
     const changed = newWork(seen, job, reply);
     const step = { role: job, actor, reply, provider: result.provider };
+    if (result.model) step.model = result.model;
     if (old) Object.assign(old, step);
     else team.completed.push(step);
     delete team.next;

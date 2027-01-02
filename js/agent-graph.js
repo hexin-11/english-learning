@@ -160,7 +160,7 @@
         if (current.completed.at(-1)?.role === "reviewer") {
           const review = current.completed.at(-1);
           const reply = agents.finalize(plan, agents.drafts(current), review.reply, language, state.evidence);
-          return { answer: runtime.finish({ reply, provider: review.provider }) };
+          return { answer: runtime.finish({ reply, provider: review.provider, model: review.model }) };
         }
         if (!guard()) return budget();
         const turn = agents.invite(plan, current, state.drill);

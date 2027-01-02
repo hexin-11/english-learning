@@ -1,5 +1,5 @@
 // Run with Chrome and Playwright. All requests are answered locally.
-const { chromium } = require("playwright");
+const { chromium } = require("playwright-core");
 const path = require("node:path");
 const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");

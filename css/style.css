@@ -4854,6 +4854,66 @@ body.lesson-is-dragging {
   gap: 3px;
 }
 
+.agent-model-picker {
+  position: relative;
+  display: flex;
+  margin-right: 3px;
+  align-items: center;
+}
+
+#agent-model-select {
+  width: min(132px, 38vw);
+  min-width: 0;
+  height: 34px;
+  padding: 0 23px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+#agent-model-select:disabled { opacity: .65; cursor: default; }
+.agent-model-picker svg {
+  position: absolute;
+  right: 7px;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-model-notice {
+  padding: 7px 13px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.agent-model-notice button {
+  margin-inline-start: 6px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.agent-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .agent-icon-button {
   display: grid;
   width: 32px;
@@ -6597,6 +6657,13 @@ html[data-theme="dark"] .agent-launcher img {
   .agent-header {
     min-height: 70px;
     padding-block: 9px;
+  }
+
+  @media (max-width: 370px) {
+    .agent-header { padding-inline: 9px; gap: 6px; }
+    .agent-identity > span { display: none; }
+    .agent-header-actions { gap: 0; }
+    .agent-status { font-size: 9px; }
   }
 
   .agent-messages {

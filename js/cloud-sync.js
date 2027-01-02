@@ -1625,6 +1625,12 @@
     return postPrivateTutor(endpoint, owner, body, signal);
   }
 
+  const modelsEndpoint = tutorWorker + "/api/chat/models";
+  async function getTutorModels(owner, signal, base) {
+    if (base !== tutorWorker) return null;
+    return postPrivateTutor(modelsEndpoint, owner, undefined, signal);
+  }
+
   async function postBrowserTask(owner, body, signal) {
     if (!owner || owner === "guest" || !canUseBrowser()) return null;
     const payload = typeof body === "string" ? body : JSON.stringify(body);
@@ -1674,6 +1680,12 @@
     if (desktop && (verifyOnly || !hasVoiceProfile()) && !voiceCandidate(session.user)) return null;
     if (typeof session.access_token !== "string" || !/^[\w.-]+$/.test(session.access_token)
       || (session.expires_at && session.expires_at * 1000 <= Date.now())) return null;
+    if (endpoint === modelsEndpoint) {
+      return fetch(modelsEndpoint, {
+        method: "GET", headers: { Authorization: `Bearer ${session.access_token}` },
+        redirect: "error", credentials: "omit", cache: "no-store", signal
+      });
+    }
     return fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
@@ -1729,6 +1741,7 @@
   window.CloudAuth = Object.freeze({
     vectorRpc,
     vectorBackend,
+    getTutorModels,
     postTutorChat,
     postTutorVoice,
     postBrowserTask,

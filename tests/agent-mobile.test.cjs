@@ -81,6 +81,26 @@ function page(stored = new Map()) {
   return { fixture, window, sent, ask, chat, stored, open, emit, status: document.querySelector("#agent-status") };
 }
 
+async function checkModelListAccess() {
+  const { window, sent, fixture } = page();
+  const { signal } = new AbortController();
+  const getModels = window.CloudAuth.getTutorModels;
+  assert.equal(await getModels("alice", signal, "https://untrusted.invalid"), null);
+  await assert.rejects(getModels("bob", signal, worker), /TASK_OWNER_CHANGED/);
+  assert.equal(sent.length, 0);
+  await getModels("alice", signal, worker);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, worker + "/api/chat/models");
+  const { options } = sent[0];
+  assert.equal(options.method, "GET");
+  assert.equal(options.headers.Authorization, "Bearer " + token);
+  assert.equal(options.redirect, "error");
+  assert.equal(options.cache, "no-store");
+  fixture.owner = "guest";
+  await assert.rejects(getModels("alice", signal, worker), /TASK_OWNER_CHANGED/);
+  assert.equal(sent.length, 1);
+}
+
 async function checkTabRecovery() {
   const historyKey = "hexin-xiaohe-chat:v1";
   const taskKey = "hexin-xiaohe-task:v1";
@@ -265,6 +285,7 @@ async function checkVoiceRecovery() {
 (async () => {
   await checkVoiceAccess();
   await checkVoiceRecovery();
+  await checkModelListAccess();
   await checkTabRecovery();
   const { fixture, window, sent, ask, chat, status, stored } = page();
   fixture.provider = "local-qwen";

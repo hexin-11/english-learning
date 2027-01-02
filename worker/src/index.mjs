@@ -1,5 +1,5 @@
 import { AGENT_PROMPT } from "./prompt.mjs";
-import { configuredChatVendors, privateOpenAI, requestOpenAI, requestVendorChat } from "./chat-vendors.mjs";
+import { OPENAI_MODEL_CHOICES, configuredChatVendors, privateOpenAI, requestOpenAI, requestVendorChat } from "./chat-vendors.mjs";
 import { searchPublicWeb } from "./web-search.mjs";
 import { ieltsDatesResponse, syncExamDates } from "./ielts-dates.mjs";
 export { ExamSchedule } from "./ielts-dates.mjs";
@@ -932,6 +932,26 @@ function chatProviders(env) {
   ];
 }
 
+const PUBLIC_MODEL_CHOICES = new Set(["gemini", "cloudflare-workers-ai"]);
+const MODEL_CHOICES = new Set(["auto", ...PUBLIC_MODEL_CHOICES, "local", "openai", ...OPENAI_MODEL_CHOICES]);
+
+function canVerifyOwner(request) {
+  return request.headers.has("Authorization") && request.headers.get("Origin") !== "null";
+}
+
+async function chatModelList(request, env, providers, cors) {
+  const headers = { ...cors, "Cache-Control": "private, no-store", Vary: "Origin, Authorization" };
+  if (!rateAllowed("models:" + clientIp(request), 60)) return json({ error: "RATE_LIMITED" }, 429, headers);
+  const models = providers.filter(({ id }) => PUBLIC_MODEL_CHOICES.has(id));
+  const ownerModel = privateOpenAI(env);
+  const local = env.TUTOR_RELAY && env.TUTOR_RELAY_SECRET;
+  if ((ownerModel || local) && canVerifyOwner(request) && await verifiedOwnerId(request, env)) {
+    if (ownerModel) models.push(ownerModel, ...OPENAI_MODEL_CHOICES.map(model => ({ id: model, model })));
+    if (local) models.push({ id: "local", model: "Qwen2-VL-2B+7B-Instruct+xiaohe-lora" });
+  }
+  return json({ models }, 200, headers);
+}
+
 function cooldownKey(provider) {
   return `${provider.id}:${provider.model}`;
 }
@@ -970,7 +990,7 @@ async function createVendorReply(env, provider, message, history, context, trace
       maxTokens: profile.mode === "deep" ? 1500 : 900,
       signal: controller.signal
     };
-    const result = provider.id === "openai" ? await requestOpenAI(env, options)
+    const result = provider.id === "openai" ? await requestOpenAI(env, { ...options, modelChoice: provider.choice })
       : await requestVendorChat(env, provider.id, options);
     const reply = cleanAssistantText(result.reply);
     const toolCalls = result.toolCalls;
@@ -989,10 +1009,8 @@ async function createVendorReply(env, provider, message, history, context, trace
   }
 }
 
-async function createHybridChat(env, promptContext, image, stream, continuationProvider, requestBudgetMs, task, ownerProvider) {
+async function createHybridChat(env, promptContext, image, stream, continuationProvider, requestBudgetMs, task, configured) {
   const { finalOnly } = promptContext;
-  const configured = chatProviders(env).filter((provider) => !image || provider.id === "gemini");
-  if (!image && ownerProvider) configured.unshift(ownerProvider);
   if (!configured.length) throw publicError("AGENT_NOT_CONFIGURED", 503);
 
   let providers = image ? configured : configured.filter((provider) => cooldownRemaining(provider) === 0);
@@ -1216,6 +1234,9 @@ export async function handleRequest(request, env) {
   }
   const model = String(env.GEMINI_MODEL || "gemini-flash-latest").trim();
   const providers = chatProviders(env);
+  if (request.method === "GET" && url.pathname === "/api/chat/models") {
+    return chatModelList(request, env, providers, cors);
+  }
   const providerIds = providers.map((provider) => provider.id);
   const hasGemini = providerIds.includes("gemini");
   const hasWorkersAI = providerIds.includes("cloudflare-workers-ai");
@@ -1247,9 +1268,7 @@ export async function handleRequest(request, env) {
   const isLessonVisionRequest = request.method === "POST" && url.pathname === "/api/lesson-vision";
   const isLessonStructureRequest = request.method === "POST" && url.pathname === "/api/lesson-structure";
   if (!isEmbeddingRequest && !isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) return json({ error: "NOT_FOUND" }, 404, cors);
-  const ownerModel = (isChatRequest || isChatStreamRequest) && request.headers.has("Authorization")
-    && request.headers.get("Origin") !== "null" ? privateOpenAI(env) : null;
-  if (!isWebSearchRequest && !isEmbeddingRequest && !configured && !ownerModel) {
+  if ((isLessonStructureRequest || isLessonVisionRequest) && !configured) {
     return json({ error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" }, 503, cors);
   }
   if (!(isEmbeddingRequest ? rateAllowed(`embedding:${clientIp(request)}`, 30) : rateAllowed(clientIp(request)))) {
@@ -1293,6 +1312,14 @@ export async function handleRequest(request, env) {
         requestId: result.requestId
       }, 200, cors);
     }
+    const { modelChoice = "auto" } = body;
+    if (!MODEL_CHOICES.has(modelChoice)) {
+      return json({ error: "INVALID_MODEL_CHOICE", message: "请选择列表中的模型。" }, 400, cors);
+    }
+    const auto = modelChoice === "auto";
+    if (image && !auto && modelChoice !== "gemini") {
+      return json({ error: "MODEL_IMAGE_UNSUPPORTED", message: "图片识别仅支持自动模式或 Gemini，请切换后再试。" }, 400, cors);
+    }
     const message = cleanMessage(body.message) || (image ? "请仔细识别这张图片，并结合英语学习给出准确、简洁的说明。" : "");
     if (!message) return json({ error: "EMPTY_MESSAGE", message: "请输入想对小何说的话。" }, 400, cors);
     if (image && !hasGemini) return json({ error: "VISION_NOT_CONFIGURED", message: "图片识别需要配置 Gemini。" }, 503, cors);
@@ -1300,11 +1327,19 @@ export async function handleRequest(request, env) {
     const started = Date.now();
     const budget = Number.isFinite(body.requestBudgetMs) ? Math.min(REQUEST_TIMEOUT_MS, body.requestBudgetMs) : REQUEST_TIMEOUT_MS;
     // Share one server-side account check. No request body field grants model access.
-    const verification = !image && ownerModel ? verifiedOwnerId(request, env) : undefined;
-    const tuned = image ? null : await mobileTutor(request, env, message, promptContext, budget, verification);
-    const ownerProvider = !tuned && verification && await verification ? ownerModel : null;
+    const privateAccess = !image && canVerifyOwner(request);
+    const ownerModel = privateAccess ? privateOpenAI(env, auto ? "openai" : modelChoice) : null;
+    const verification = ownerModel ? verifiedOwnerId(request, env) : undefined;
+    const tuned = privateAccess && (auto || modelChoice === "local")
+      ? await mobileTutor(request, env, message, promptContext, budget, verification) : null;
+    // Restrict the pool before considering tool continuations, cooldowns or upstream retries.
+    const selected = providers.filter(({ id }) => image ? id === "gemini" : auto || id === modelChoice);
+    if (!tuned && ownerModel && await verification) selected.unshift(ownerModel);
+    if (!auto && !tuned && !selected.length) {
+      return json({ error: "MODEL_UNAVAILABLE", message: "所选模型当前不可用，请检查登录状态或选择其他模型。" }, 503, cors);
+    }
     const result = tuned ? (isChatStreamRequest ? replyAsStream(tuned) : tuned)
-      : await createHybridChat(env, promptContext, image, isChatStreamRequest, body.continuationProvider, budget - (Date.now() - started), message, ownerProvider);
+      : await createHybridChat(env, promptContext, image, isChatStreamRequest, body.continuationProvider, budget - (Date.now() - started), message, selected);
     if (isChatStreamRequest) {
       return new Response(result, {
         status: 200,

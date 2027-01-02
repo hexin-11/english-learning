@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
-  <link rel="stylesheet" href="css/style.css?v=20270102password">
+  <link rel="stylesheet" href="css/style.css?v=20270102models">
   <link rel="stylesheet" href="css/calendar.css?v=20270102venues">
   <link rel="stylesheet" href="css/ielts.css?v=20261229rag">
   <link rel="stylesheet" href="css/agent-knowledge.css?v=20261229rag">
@@ -40,7 +40,7 @@
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20270102reset" defer></script>
   <script src="js/sync-core.js?v=20261227dates" defer></script>
-  <script src="js/cloud-sync.js?v=20270102password" defer></script>
+  <script src="js/cloud-sync.js?v=20270102models" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
   <script src="js/agent-context.js?v=20261217recall" defer></script>
   <script src="js/agent-tool-context.js?v=20261229rag" defer></script>
@@ -49,10 +49,11 @@
   <script src="js/agent-vector-store.js?v=20261229rag" defer></script>
   <script src="js/agent-knowledge.js?v=20261229rag" defer></script>
   <script src="js/agent-retrieval.js?v=20261229rag" defer></script>
-  <script src="js/agent-team.js?v=20261230graph" defer></script>
+  <script src="js/agent-team.js?v=20270102models" defer></script>
   <script src="vendor/xiaohe-langgraph.js?v=1.8.2" defer></script>
-  <script src="js/agent-graph.js?v=20261230graph" defer></script>
-  <script src="js/agent.js?v=20270102owner" defer></script>
+  <script src="js/agent-graph.js?v=20270102models" defer></script>
+  <script src="js/agent-models.js?v=20270102models" defer></script>
+  <script src="js/agent.js?v=20270102models" defer></script>
   <script src="js/agent-cat-motion.js?v=20261206cat" defer></script>
   <script src="js/lesson-editor.js?v=20260723b" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
@@ -846,6 +847,13 @@
           <small class="agent-status" id="agent-status" data-status="checking">正在连接</small>
         </div>
         <div class="agent-header-actions">
+          <label class="agent-model-picker">
+            <span id="agent-model-label" class="sr-only">选择模型</span>
+            <select id="agent-model-select" aria-labelledby="agent-model-label" disabled>
+              <option value="auto">自动选择</option>
+            </select>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </label>
           <button class="agent-icon-button" id="agent-clear" type="button" aria-label="清空对话">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5"></path></svg>
           </button>
@@ -855,6 +863,7 @@
         </div>
       </header>
 
+      <div class="agent-model-notice" id="agent-model-notice" role="status" hidden></div>
       <div class="agent-task-progress" id="agent-task-progress" role="status" aria-live="polite" hidden>
         <div class="agent-task-progress-copy">
           <strong id="agent-task-progress-title">正在处理任务</strong>

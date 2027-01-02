@@ -262,9 +262,11 @@ npm run worker:deploy
 
 在绑定了赠送额度的组织下创建项目密钥。密钥以 `OPENAI_API_KEY` 存为 Cloudflare Worker Secret。确认账单后才将 Worker 开关 `OPENAI_ENABLED` 设为字符串 `true`。如需让手动配置在后续部署中保留，可将开关也作为 Secret 保存。默认模型为 `gpt-5.4-mini`，可通过 `OPENAI_MODEL` 指定支持 Responses 和函数调用的模型。不要把密钥放进静态网页或版本库。
 
-`/health` 中的 `capabilities.ownerOpenAI` 仅代表配置已就绪。实际使用 OpenAI 回复时，聊天面板状态显示 OpenAI。用 `npm run test:openai` 运行模拟测试，不会消耗额度。
+`/health` 中的 `capabilities.ownerOpenAI` 仅代表配置已就绪。打开小何，在聊天窗顶部选择模型。默认使用自动选择。站长登录后可手动选择 GPT-5.4、GPT-5.4 mini、GPT-5.4 nano 和已配置的本机微调模型。本机微调需要电脑在线并运行服务。公共选项按配置显示 Gemini 和 Cloudflare Workers AI。模型列表由 `GET /api/chat/models` 按账号权限返回，每次请求都会核验私有模型的访问权限。
 
-赠送额度到期或耗尽后，已有付费余额或自动充值可能产生费用。若只使用赠送额度，请检查接收组织的[账单设置](https://platform.openai.com/settings/organization/billing/overview)。模型返回额度不足时会回退，但这一机制无法区分赠送额度与已购额度。详见[官方额度说明](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)。
+选择会按账号保存在当前浏览器中。手动指定的模型不可用时，任务会暂停。切换模型后点「继续任务」可保留已完成的步骤。图片识别请选自动或 Gemini。回复旁会显示实际使用的模型。运行 `npm run test:openai` 和 `npm run test:models-browser` 可在模拟环境中验证权限和模型切换，不消耗额度。
+
+赠送额度到期或耗尽后，已有付费余额或自动充值可能产生费用。若只使用赠送额度，请检查接收组织的[账单设置](https://platform.openai.com/settings/organization/billing/overview)。自动模式在模型返回额度不足时会回退，但这一机制无法区分赠送额度与已购额度。详见[官方额度说明](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)。
 
 ### 联网搜索公开网页
 

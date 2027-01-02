@@ -5,6 +5,15 @@
   const TASK_STORAGE_KEY = "hexin-xiaohe-task:v1";
   const originalHistories = new WeakMap();
   const retrievalSources = new WeakMap();
+  let modelPicker;
+
+  function selectedModel() {
+    return modelPicker?.value() || "auto";
+  }
+
+  function taskProvider(task) {
+    return window.XiaoHeModels?.provider(task.modelChoice) || task.continuationProvider || "";
+  }
 
   function sourceNames(items) {
     if (!Array.isArray(items)) return [];
@@ -70,6 +79,7 @@
       taskTeamBudget: "本次协作已达到预计用量上限，继续后会保留已有分工和成果。",
       taskStalled: "连续三轮没有获得新结果。",
       taskUnavailable: "模型或网络暂时不可用。",
+      modelUnavailable: "所选模型暂时不可用。可以切换模型后继续，已完成的步骤会保留。",
       taskInterrupted: "上次运行已中断。",
       retrying: "连接暂时中断，正在重试…",
       taskUnverified: "有一步的结果待确认，请查看学习记录。",
@@ -146,6 +156,7 @@
       taskTeamBudget: "The team reached its estimated token budget. Resume to keep the assignments and drafts.",
       taskStalled: "Three rounds brought no new results.",
       taskUnavailable: "The model or network is temporarily unavailable.",
+      modelUnavailable: "The selected model is unavailable. Switch models and resume to keep your progress.",
       taskInterrupted: "The last run was interrupted.",
       retrying: "Connection interrupted. Retrying…",
       taskUnverified: "One action needs checking in your learning records.",
@@ -222,6 +233,7 @@
       taskTeamBudget: "협업 토큰 예산에 도달했어요. 계속하면 분담 내용과 초안이 유지돼요.",
       taskStalled: "세 번 연속 새 결과가 없었어요.",
       taskUnavailable: "모델 또는 네트워크에 일시적으로 연결할 수 없어요.",
+      modelUnavailable: "선택한 모델을 사용할 수 없어요. 모델을 바꾸고 이어서 진행하세요.",
       taskInterrupted: "이전 실행이 중단되었어요.",
       retrying: "연결이 끊겨 다시 시도하고 있어요.",
       taskUnverified: "확인이 필요한 작업이 있어요. 학습 기록을 확인해 주세요.",
@@ -298,6 +310,7 @@
       taskTeamBudget: "今回のチームの推定トークン上限に達しました。分担と下書きを保持して再開できます。",
       taskStalled: "3 回続けて新しい結果がありませんでした。",
       taskUnavailable: "モデルまたはネットワークが一時的に利用できません。",
+      modelUnavailable: "選択したモデルは利用できません。モデルを変更して途中から再開できます。",
       taskInterrupted: "前回の実行が中断されました。",
       retrying: "接続が中断したため再試行しています…",
       taskUnverified: "確認が必要な操作があります。学習記録をご確認ください。",
@@ -420,6 +433,7 @@
     const task = {
       id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
       owner: taskOwner(),
+      modelChoice: selectedModel(),
       message,
       history: window.XiaoHeContext.selectHistory(history, message),
       needsImage: Boolean(attachment),
@@ -535,6 +549,7 @@
         const timestamp = Number(item?.timestamp);
         return role && content ? [{ role, content, timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0,
           ...(item.external === true ? { external: true } : {}),
+          ...(role === "assistant" && typeof item.modelLabel === "string" ? { modelLabel: item.modelLabel.slice(0, 40) } : {}),
           sources: sourceNames(item.sources),
           activity: role === "assistant" ? teamActivity(item.activity) : undefined }] : [];
       });
@@ -557,6 +572,7 @@
       role: message.role,
       content: message.content,
       activity: message.activity,
+      ...(message.modelLabel ? { modelLabel: message.modelLabel } : {}),
       ...(message.sources?.length ? { sources: message.sources } : {}),
       ...(message.external ? { external: true } : {}),
       timestamp: Number(message.timestamp) || 0
@@ -821,7 +837,7 @@
     }, 1600);
   }
 
-  function messageElement(role, content, temporary, imagePreview, timestamp, activity, sources) {
+  function messageElement(role, content, temporary, imagePreview, timestamp, activity, sources, modelLabel) {
     const item = document.createElement("article");
     item.className = `agent-message agent-message-${role}${temporary ? " is-typing" : ""}`;
     if (temporary) item.dataset.agentTyping = "true";
@@ -880,6 +896,12 @@
         copyButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg><span></span>';
         meta.append(copyButton);
       }
+      if (role === "assistant" && modelLabel) {
+        const model = document.createElement("span");
+        model.className = "agent-model-name";
+        model.textContent = modelLabel;
+        meta.append(model);
+      }
       const time = document.createElement("time");
       time.className = "agent-message-time";
       if (timestamp) time.dateTime = new Date(timestamp).toISOString();
@@ -895,7 +917,7 @@
     list.replaceChildren();
     if (!state.messages.length) list.append(messageElement("assistant", text("welcome"), false, "", Date.now()));
     state.messages.forEach(message => list.append(messageElement(message.role, message.content, false, message.imagePreview,
-      message.timestamp, message.activity, message.sources)));
+      message.timestamp, message.activity, message.sources, message.modelLabel)));
     scrollToLatest();
   }
 
@@ -912,6 +934,7 @@
     $("#agent-widget").classList.toggle("is-open", open);
     if (open) {
       if (!state.busy) renderHistory();
+      modelPicker?.refresh();
       checkBackend();
       window.requestAnimationFrame(placePanel);
       window.setTimeout(() => {
@@ -963,6 +986,7 @@
 
   function updateTaskControls() {
     const task = state.pendingTask;
+    modelPicker?.update(state.busy, Boolean(task?.needsImage || state.attachment));
     const blocked = state.busy || Boolean(task);
     const needsImage = task?.needsImage && !state.taskImage;
     $("#agent-send").disabled = blocked;
@@ -1173,7 +1197,7 @@
 
   function modelTaskHistory(task, stalled) {
     const { selectToolTrace, summarizeToolSteps, TOOL_SUMMARY_BUDGET_BYTES } = window.XiaoHeToolContext;
-    const { trace, omitted } = selectToolTrace(task.trace, task.message, { provider: task.continuationProvider });
+    const { trace, omitted } = selectToolTrace(task.trace, task.message, { provider: taskProvider(task) });
     const resumeNote = stalled
       ? "Resumed after repeated tool results. Try a different action if needed, or answer using the completed results. Do not repeat completed actions.\n"
       : "";
@@ -1189,7 +1213,7 @@
     const original = originalHistories.get(task) || completedConversationHistory(state.messages);
     if (!window.XiaoHeRetrieval) return { history: task.history, context: window.XiaoHeTools?.context?.(task.message) || {} };
     return window.XiaoHeRetrieval.prepare(task.message, original.length ? original : task.history, {
-      provider: task.continuationProvider || "browser", image: Boolean(attachment),
+      provider: taskProvider(task) || "browser", image: Boolean(attachment),
       hasTrace: task.trace.length > 0, continued: task.trace.length > 0, signal, scope
     });
   }
@@ -1200,7 +1224,8 @@
     const continuationProvider = specialist ? "" : task.continuationProvider;
     const started = Date.now();
     const progress = specialist ? { trace: [], earlierSteps: "", finalOnly: true } : modelTaskHistory(task, stalled);
-    const options = { provider: continuationProvider || "browser", image: Boolean(attachment), hasTrace: !specialist && task.trace.length > 0 };
+    const pinned = task.modelChoice && task.modelChoice !== "auto";
+    const options = { provider: taskProvider(task) || "browser", image: Boolean(attachment), hasTrace: !specialist && task.trace.length > 0 };
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
@@ -1219,6 +1244,7 @@
       const url = `${apiBase()}/api/chat/stream`;
       const body = JSON.stringify({
         message,
+        ...(pinned ? { modelChoice: task.modelChoice } : {}),
         history,
         image: attachment ? { mimeType: attachment.mimeType, data: attachment.data } : null,
         context,
@@ -1233,6 +1259,9 @@
       assertTaskOwner(task);
       let response = tutorResponse;
       if (!response) {
+        if (pinned && window.XiaoHeModels?.requiresLogin(task.modelChoice, apiBase())) {
+          throw Object.assign(new Error(text("modelUnavailable")), { code: "MODEL_UNAVAILABLE" });
+        }
         try {
           response = await fetch(url, {
             method: "POST",
@@ -1251,7 +1280,7 @@
         const error = new Error(payload.message || "REQUEST_FAILED");
         error.code = payload.error;
         error.retryable = [502, 503, 504].includes(response.status) &&
-          !/QUOTA|RATE_LIMIT|CAPACITY|NOT_CONFIGURED|AUTH|DENIED/.test(payload.error || "");
+          !/QUOTA|RATE_LIMIT|CAPACITY|NOT_CONFIGURED|AUTH|DENIED|MODEL_UNAVAILABLE/.test(payload.error || "");
         throw error;
       }
       if (!response.body) throw new Error("EMPTY_REPLY");
@@ -1278,13 +1307,17 @@
         if (done) break;
       }
       const payload = completed || {};
+      if (pinned && (payload.provider !== taskProvider(task) ||
+          (task.modelChoice.startsWith("gpt-") && payload.model !== task.modelChoice))) {
+        throw Object.assign(new Error(text("modelUnavailable")), { code: "MODEL_UNAVAILABLE" });
+      }
       if (specialist && payload.toolCalls?.length) throw new Error("TEAM_TOOL_DENIED");
       const toolCalls = Array.isArray(payload.toolCalls) ? payload.toolCalls.slice(0, 6).filter((call) => {
         return call && typeof call.name === "string" && call.args && typeof call.args === "object";
       }) : [];
       const reply = typeof payload.reply === "string" ? payload.reply.trim() : "";
       if (!reply && !toolCalls.length) throw new Error("EMPTY_REPLY");
-      return { reply, toolCalls, provider: payload.provider || "" };
+      return { reply, toolCalls, provider: payload.provider || "", model: payload.model };
     } catch (error) {
       if (error?.name === "AbortError") {
         const timeoutError = new Error("TIMEOUT");
@@ -1307,7 +1340,8 @@
         "若作答正确请解释为什么，若为主观题只给具体修改建议。最后给一条下次能用的办法。" +
         "材料不足时请说明还缺什么，不要推测原文、录音或官方分数。用简短中文回答。\n" +
         String(material).slice(0, 1780);
-      const task = { id: window.crypto?.randomUUID?.() || String(Date.now()), owner: taskOwner(), message, history: [], trace: [] };
+      const task = { id: window.crypto?.randomUUID?.() || String(Date.now()), owner: taskOwner(),
+        modelChoice: selectedModel(), message, history: [], trace: [] };
       const result = await runToolTask(task, null, { explanation: { role: "teacher", message, history: [] }, signal });
       assertTaskOwner(task);
       return result.reply;
@@ -1626,7 +1660,7 @@
       agents, teamPlan: () => restoreTeamPlan(task),
       addSteps: addTaskSteps,
       retrying: () => updateTypingStatus(text("retrying")),
-      finish: ({ reply, provider }) => ({ reply: cleanAssistantText(reply), provider }),
+      finish: ({ reply, provider, model }) => ({ reply: cleanAssistantText(reply), provider, model }),
       retrieve: () => retrieveContext(task, attachment, retrieval),
       model: options => requestReply(task, options.specialist ? null : attachment, {
         ...options, signal, remaining: deadline - Date.now(), onDelta: options.specialist ? undefined : onDelta
@@ -1672,6 +1706,7 @@
     const typedMessage = String(rawMessage || "").trim().slice(0, 2000);
     const message = typedMessage || (attachment ? text("imagePrompt") : "");
     if (!message || state.busy || state.pendingTask || state.processingImage) return;
+    if (attachment && modelPicker && !modelPicker.acceptsImage()) return;
 
     const owner = taskOwner();
     return withTaskLock(owner, async () => {
@@ -1722,6 +1757,11 @@
       }
       const image = state.taskImage || state.attachment;
       if (saved.needsImage && !image) return;
+      if (image && modelPicker && !modelPicker.acceptsImage()) return;
+      if (modelPicker && (saved.modelChoice || "auto") !== selectedModel()) {
+        saved.modelChoice = selectedModel();
+        saved.continuationProvider = "";
+      }
       clearAttachment();
       await runConversation(saved, image);
     });
@@ -1805,6 +1845,7 @@
     try {
       let reply;
       let provider;
+      let model;
       const single = managed ? undefined : async () => {
         if (search) return { reply: await requestWebSearch(search, controller.signal) };
         onTools(directCalls);
@@ -1815,7 +1856,7 @@
         task.trace.push({ calls: directCalls, results });
         return {};
       };
-      ({ reply, paused, provider } = await runToolTask(task, attachment, { onDelta: showDelta, onTools, signal: controller.signal, single }));
+      ({ reply, paused, provider, model } = await runToolTask(task, attachment, { onDelta: showDelta, onTools, signal: controller.signal, single }));
       if (paused) return;
       assertTaskOwner(task);
       if (!reply) {
@@ -1825,6 +1866,7 @@
       }
       const timestamp = Date.now();
       state.messages.push({ role: "assistant", content: reply, timestamp, activity: teamActivity(task.team?.activity),
+        modelLabel: window.XiaoHeModels?.modelLabel(provider, model),
         sources: retrievalSources.get(task),
         ...(search?.browser ? { external: true } : {}) });
       if (task.trace.length) {
@@ -1844,7 +1886,7 @@
       if (task.owner !== taskOwner()) return;
       const noBackend = error?.message === "NO_BACKEND";
       const notConfigured = error?.code === "AGENT_NOT_CONFIGURED";
-      if (managed) paused = "taskUnavailable";
+      if (managed) paused = task.modelChoice && task.modelChoice !== "auto" ? "modelUnavailable" : "taskUnavailable";
       else {
         resetTaskProgress();
         const content = noBackend ? text("noBackend") : error?.code === "TIMEOUT" ? text("timeout") : (error?.message && error.message !== "REQUEST_FAILED" ? error.message : text("failed"));
@@ -1876,6 +1918,10 @@
   function init() {
     const widget = $("#agent-widget");
     if (!widget) return;
+    modelPicker = window.XiaoHeModels?.create({ locale, owner: taskOwner, apiBase, changed() {
+      if (state.pendingTask) renderPausedTask();
+      if (state.checked) setStatus("online");
+    } });
     applyCopy();
     renderHistory();
     updateTaskControls();
@@ -1907,6 +1953,8 @@
     $("#agent-task-end").addEventListener("click", endPendingTask);
     const refreshOwner = () => {
       const owner = taskOwner();
+      modelPicker?.restore();
+      if (!$("#agent-panel").hidden) modelPicker?.refresh(true);
       updateSemanticButton();
       if (state.runningOwner && state.runningOwner !== owner) state.taskController?.abort();
       if (state.historyOwner !== owner) {
