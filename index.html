@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
-  <link rel="stylesheet" href="css/style.css?v=20261227team">
+  <link rel="stylesheet" href="css/style.css?v=20270102password">
   <link rel="stylesheet" href="css/calendar.css?v=20261227dates">
   <link rel="stylesheet" href="css/ielts.css?v=20261229rag">
   <link rel="stylesheet" href="css/agent-knowledge.css?v=20261229rag">
@@ -35,12 +35,12 @@
   <script src="js/dictionary.js?v=20260723d" defer></script>
   <script src="js/images.js?v=20260723e" defer></script>
   <script src="js/importer.js?v=20260731visionfast" defer></script>
-  <script src="js/i18n.js?v=20270102reset" defer></script>
+  <script src="js/i18n.js?v=20270102password" defer></script>
   <script src="js/profile.js?v=20270102pwa" defer></script>
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20270102reset" defer></script>
   <script src="js/sync-core.js?v=20261227dates" defer></script>
-  <script src="js/cloud-sync.js?v=20270102reset" defer></script>
+  <script src="js/cloud-sync.js?v=20270102password" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
   <script src="js/agent-context.js?v=20261217recall" defer></script>
   <script src="js/agent-tool-context.js?v=20261229rag" defer></script>
@@ -1097,7 +1097,7 @@
         <form class="account-auth-panel" id="account-login-panel" role="tabpanel" aria-labelledby="account-login-tab">
           <label class="editor-field">
             <span data-i18n="cloud.email">邮箱</span>
-            <input id="account-login-email" type="email" maxlength="254" autocomplete="email" required>
+            <input id="account-login-email" type="email" maxlength="254" autocomplete="username" required>
           </label>
           <label class="editor-field">
             <span data-i18n="cloud.password">密码</span>
@@ -1111,9 +1111,40 @@
             </span>
           </label>
           <p class="account-auth-hint" data-i18n="cloud.loginHint">注册并验证邮箱后，之后直接使用密码登录。</p>
-          <div class="account-auth-actions">
+          <div class="account-auth-actions account-login-actions">
             <button class="button button-primary" id="account-password-sign-in" type="submit" data-i18n="cloud.signIn">登录</button>
-            <button class="button button-quiet" id="account-forgot-password" type="button" data-i18n="cloud.forgotPassword">设置或忘记密码</button>
+            <div class="account-password-links">
+              <button class="button button-quiet" id="account-login-change-password" type="button" data-i18n="cloud.changePasswordTitle">修改密码</button>
+              <button class="button button-quiet" id="account-forgot-password" type="button" data-i18n="cloud.forgotPassword">忘记密码</button>
+            </div>
+          </div>
+        </form>
+
+        <form class="account-auth-panel" id="account-change-login-panel" hidden>
+          <div class="account-subpage-heading">
+            <strong data-i18n="cloud.changePasswordTitle">修改密码</strong>
+            <button class="button button-quiet" id="account-change-login-back" type="button" data-i18n="cloud.backToLogin">返回登录</button>
+          </div>
+          <label class="editor-field">
+            <span data-i18n="cloud.email">邮箱</span>
+            <input id="account-change-login-email" type="email" maxlength="254" autocomplete="username" required>
+          </label>
+          <label class="editor-field">
+            <span data-i18n="cloud.currentPassword">当前密码</span>
+            <input id="account-change-login-current" type="password" maxlength="72" autocomplete="current-password" required>
+          </label>
+          <label class="editor-field">
+            <span data-i18n="cloud.newPassword">新密码</span>
+            <input id="account-change-login-new" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+          </label>
+          <label class="editor-field">
+            <span data-i18n="cloud.confirmPassword">确认密码</span>
+            <input id="account-change-login-confirm" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+          </label>
+          <p class="account-auth-hint" data-i18n="cloud.passwordRule">密码至少 8 位，请不要与其他网站共用。</p>
+          <div class="account-auth-actions">
+            <button class="button button-primary" id="account-change-login-submit" type="submit" data-i18n="cloud.saveNewPassword">保存新密码</button>
+            <button class="button button-quiet" id="account-change-login-forgot" type="button" data-i18n="cloud.forgotPassword">忘记密码</button>
           </div>
         </form>
 
@@ -1180,6 +1211,11 @@
           <strong id="account-user-email"></strong>
           <span class="account-role-badge" id="account-role-badge" hidden></span>
         </div>
+        <button class="account-password-shortcut" id="account-open-password" type="button" aria-controls="account-change-password-form">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
+          <span data-i18n="cloud.managePassword">查看或修改密码</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
         <p class="account-last-sync" id="account-last-sync"></p>
         <p class="account-auto-sync" data-i18n="cloud.autoSyncOn">自动同步已开启；其他设备的更新会自动出现在这里。</p>
 
@@ -1225,9 +1261,14 @@
 
         <form class="account-settings-block" id="account-change-password-form">
           <div>
-            <strong data-i18n="cloud.changePasswordTitle">修改密码</strong>
-            <p class="account-auth-hint" data-i18n="cloud.passwordRule">密码至少 8 位，请不要与其他网站共用。</p>
+            <strong data-i18n="cloud.managePassword">查看或修改密码</strong>
+            <input class="account-password-email" id="account-password-email" type="email" maxlength="254" autocomplete="username" aria-label="邮箱" data-i18n-aria="cloud.email" readonly>
           </div>
+          <label class="editor-field">
+            <span data-i18n="cloud.currentPassword">当前密码</span>
+            <input id="account-current-password" type="password" maxlength="72" autocomplete="current-password" aria-describedby="account-password-hint" required>
+          </label>
+          <p class="account-auth-hint" id="account-password-hint" data-i18n="cloud.savedPasswordHint">点当前密码，选择设备为这个账号保存的密码，再点眼睛查看。未保存时只能查看自己输入的密码。</p>
           <label class="editor-field">
             <span data-i18n="cloud.newPassword">新密码</span>
             <input id="account-new-password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
@@ -1236,8 +1277,10 @@
             <span data-i18n="cloud.confirmPassword">确认密码</span>
             <input id="account-new-password-confirm" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
           </label>
+          <p class="account-auth-hint" data-i18n="cloud.passwordRule">密码至少 8 位，请不要与其他网站共用。</p>
           <div class="account-auth-actions">
             <button class="button button-primary" id="account-update-password" type="submit" data-i18n="cloud.updatePassword">保存密码</button>
+            <button class="button button-quiet" id="account-settings-forgot" type="button" data-i18n="cloud.forgotPassword">忘记密码</button>
           </div>
         </form>
       </section>

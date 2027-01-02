@@ -46,6 +46,9 @@
   let initializedUserId = "";
   let pendingCloudRow = null;
   let recoveryUserId = "";
+  let revealedPassword = null;
+  let revealTimer = 0;
+  let passwordChangePending = false;
   let resetTimer = 0;
   const resetDeadlines = new Map();
   let uploadTimer = 0;
@@ -329,6 +332,9 @@
     element.textContent = message || "";
     element.dataset.kind = kind || "info";
     delete element.dataset.resetWait;
+    if ((kind === "error" || kind === "success") && $("#account-dialog")?.open) {
+      element.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function setIndicator(status) {
@@ -344,6 +350,7 @@
       "#account-save-recovery-password",
       "#account-update-email",
       "#account-update-password",
+      "#account-change-login-submit",
       "#account-sign-out",
       "#sync-now",
       "#sync-download",
@@ -382,6 +389,7 @@
   }
 
   function showSignedOut() {
+    maskPasswords(true);
     $("#cloud-unconfigured").hidden = true;
     $("#account-auth-form").hidden = false;
     $("#account-session").hidden = true;
@@ -396,15 +404,14 @@
     const adminLink = $("#open-admin-console");
     if (roleBadge) roleBadge.hidden = true;
     if (adminLink) adminLink.hidden = true;
-    $("#account-login-password").value = "";
-    $("#account-register-password").value = "";
-    $("#account-register-confirm").value = "";
     setAuthView("login");
   }
 
   function showSignedIn() {
+    maskPasswords(true);
     $("#cloud-unconfigured").hidden = true;
     $("#account-auth-form").hidden = true;
+    $("#account-reset-panel").hidden = true;
     $("#account-session").hidden = false;
     $("#account-settings").hidden = true;
     $("#account-recovery").hidden = true;
@@ -889,11 +896,61 @@
     setStatus(t("waitingToSave"));
   }
 
+  function maskPasswords(clear = false) {
+    clearTimeout(revealTimer);
+    if (revealedPassword) {
+      const { input, button } = revealedPassword;
+      input.type = "password";
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", t("showPassword"));
+      revealedPassword = null;
+    }
+    if (clear) {
+      document.querySelectorAll("#account-dialog input[type=password]").forEach(input => { input.value = ""; });
+    }
+  }
+
+  function setupPasswordVisibility(dialog) {
+    dialog.querySelectorAll('input[type="password"]').forEach(input => {
+      const label = input.closest("label");
+      const wrap = document.createElement("div");
+      wrap.className = "account-password-wrap";
+      label.before(wrap);
+      input.setAttribute("autocapitalize", "none");
+      input.setAttribute("autocorrect", "off");
+      input.spellcheck = false;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "account-password-eye";
+      button.setAttribute("aria-controls", input.id);
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", t("showPassword"));
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m3 3 18 18"/></svg>';
+      wrap.append(label, button);
+      button.addEventListener("click", () => {
+        const show = revealedPassword?.input !== input;
+        maskPasswords();
+        if (!show) return;
+        input.type = "text";
+        button.setAttribute("aria-pressed", "true");
+        button.setAttribute("aria-label", t("hidePassword"));
+        revealedPassword = { input, button };
+        revealTimer = window.setTimeout(() => maskPasswords(), 15000);
+      });
+    });
+    dialog.addEventListener("submit", () => maskPasswords(), true);
+    dialog.addEventListener("close", () => maskPasswords(true));
+    window.addEventListener("pagehide", () => maskPasswords(true));
+  }
+
   function setAuthView(view) {
-    const next = ["login", "register", "reset"].includes(view) ? view : "login";
+    const next = ["login", "register", "reset", "change"].includes(view) ? view : "login";
+    maskPasswords(true);
+    $(".account-auth-tabs").hidden = next === "change" || next === "reset";
     $("#account-login-panel").hidden = next !== "login";
     $("#account-register-panel").hidden = next !== "register";
     $("#account-reset-panel").hidden = next !== "reset";
+    $("#account-change-login-panel").hidden = next !== "change";
     updateResetButton();
     document.querySelectorAll("[data-auth-view]").forEach((button) => {
       const active = button.dataset.authView === next;
@@ -901,11 +958,7 @@
       button.setAttribute("aria-selected", String(active));
       button.tabIndex = active ? 0 : -1;
     });
-    const firstInput = next === "register"
-      ? $("#account-register-email")
-      : next === "reset"
-        ? $("#account-reset-email")
-        : $("#account-login-email");
+    const firstInput = next === "change" ? $("#account-change-login-email") : $("#account-" + next + "-email");
     window.setTimeout(() => firstInput?.focus(), 0);
   }
 
@@ -1053,6 +1106,17 @@
     return remaining;
   }
 
+  function openPasswordReset(email) {
+    const input = $("#account-reset-email");
+    input.value = activeUser?.email || email.trim();
+    input.readOnly = Boolean(activeUser);
+    $("#account-reset-back").textContent = t(activeUser ? "backToAccount" : "backToLogin");
+    $("#account-settings").hidden = true;
+    $("#account-auth-form").hidden = false;
+    setAuthView("reset");
+    setStatus("");
+  }
+
   async function requestPasswordReset(event) {
     event?.preventDefault?.();
     if (!client || busy || updateResetButton()) return;
@@ -1089,7 +1153,7 @@
         setStatus(/network|failed to fetch/i.test(error?.message) ? t("networkError") : t("resetSendFailed"), "error");
       }
     } finally {
-      emailInput.readOnly = false;
+      emailInput.readOnly = Boolean(activeUser);
       setBusy(false);
     }
   }
@@ -1097,6 +1161,7 @@
   function showRecoveryForm(userId) {
     if (!userId || recoveryUserId === userId) return;
     recoveryUserId = userId;
+    maskPasswords(true);
     // Defer switching workspaces, which can reload the page while typing.
     stopContinuousSync();
     clearTimeout(uploadTimer);
@@ -1152,19 +1217,22 @@
     }
   }
 
-  function openAccountSettings() {
+  function openAccountSettings(passwordOnly = false) {
     if (!activeUser) return;
+    maskPasswords(true);
+    $("#account-change-email-form").hidden = passwordOnly;
+    $("#account-password-email").value = activeUser.email || "";
     $("#account-session").hidden = true;
     $("#account-settings").hidden = false;
     $("#account-new-email").value = "";
-    $("#account-new-password").value = "";
-    $("#account-new-password-confirm").value = "";
     setStatus("");
   }
 
   function closeAccountSettings() {
+    maskPasswords(true);
     $("#account-settings").hidden = true;
     $("#account-session").hidden = false;
+    setStatus("");
     updateLastSync();
   }
 
@@ -1198,23 +1266,80 @@
   }
 
   async function updateAccountPassword(event) {
-    event?.preventDefault?.();
-    if (!client || busy || !activeUser) return;
-    const passwordInput = $("#account-new-password");
-    const confirmInput = $("#account-new-password-confirm");
+    event.preventDefault();
+    if (!client || busy || passwordChangePending || recoveryUserId) return;
+    const form = event.currentTarget;
+    const signedIn = form.id === "account-change-password-form";
+    const userId = activeUser?.id;
+    if (signedIn !== Boolean(userId) || form.closest("[hidden]")) return;
+    const emailInput = $(signedIn ? "#account-password-email" : "#account-change-login-email");
+    const currentInput = $(signedIn ? "#account-current-password" : "#account-change-login-current");
+    const passwordInput = $(signedIn ? "#account-new-password" : "#account-change-login-new");
+    const confirmInput = $(signedIn ? "#account-new-password-confirm" : "#account-change-login-confirm");
+    const email = signedIn ? activeUser.email : emailInput.value.trim();
+    if (!email || !validEmail(emailInput) || !currentInput.value) {
+      setStatus(t("loginFields"), "error");
+      return;
+    }
     if (!validPasswordPair(passwordInput, confirmInput)) return;
+    if (currentInput.value === passwordInput.value) {
+      setStatus(t("passwordMustChange"), "error");
+      return;
+    }
+    passwordChangePending = true;
     setBusy(true);
     setStatus(t("updatingPassword"));
+    let temporary;
+    let verified = false;
+    const inputs = [emailInput, currentInput, passwordInput, confirmInput];
+    inputs.forEach(input => { input.readOnly = true; });
     try {
-      const result = await client.auth.updateUser({ password: passwordInput.value });
+      // An isolated check must not sign the browser into a new workspace or
+      // replace the main session, even if the old password is incorrect.
+      const config = window.APP_CONFIG;
+      temporary = window.supabase.createClient(config.supabaseUrl.trim(), config.supabasePublishableKey.trim(), {
+        auth: {
+          persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
+          storageKey: "hexin-password-check"
+        }
+      });
+      const check = await temporary.auth.signInWithPassword({ email, password: currentInput.value });
+      if (check.error) throw check.error;
+      verified = Boolean(check.data?.session?.user?.id);
+      if (!verified) throw new Error("missing_verification");
+      const current = await client.auth.getSession();
+      if (current.error) throw current.error;
+      if (activeUser?.id !== userId || current.data.session?.user?.id !== userId ||
+          (signedIn && check.data.session.user.id !== userId)) {
+        maskPasswords(true);
+        setStatus(t("accountChanged"), "error");
+        return;
+      }
+      if (!$("#account-dialog").open || form.closest("[hidden]") || !currentInput.value || !passwordInput.value) return;
+      const auth = signedIn ? client.auth : temporary.auth;
+      const result = await auth.updateUser({ password: passwordInput.value, current_password: currentInput.value });
       if (result.error) throw result.error;
-      passwordInput.value = "";
-      confirmInput.value = "";
+      maskPasswords(true);
+      if (!signedIn) {
+        $("#account-login-email").value = email;
+        setAuthView("login");
+      }
       setStatus(t("passwordUpdated"), "success");
     } catch (error) {
-      setIndicator("error");
-      setStatus(friendlyError(error), "error");
+      const message = String(error?.message || "");
+      const incorrect = ["invalid_credentials", "current_password_invalid"].includes(error?.code)
+        || /invalid login credentials|incorrect current password/i.test(message);
+      if (incorrect) currentInput.value = "";
+      let reason = friendlyError(error);
+      if (incorrect) reason = t("wrongCurrentPassword");
+      else if (reason === message) reason = t("changeFailed");
+      setStatus(reason, "error");
     } finally {
+      if (verified) {
+        try { await temporary.auth.signOut({ scope: "local" }); } catch (_error) { /* Memory-only session. */ }
+      }
+      inputs.forEach(input => { input.readOnly = input.id === "account-password-email"; });
+      passwordChangePending = false;
       setBusy(false);
     }
   }
@@ -1300,6 +1425,9 @@
           return;
         }
         if (pendingRecovery) return;
+        // Keep a token refresh or password update from closing the editor.
+        if (session?.user?.id && session.user.id === activeUser?.id && session.user.email === activeUser?.email
+          && (passwordChangePending || !$("#account-settings").hidden || !$("#account-reset-panel").hidden)) return;
         if (recoveryUserId) {
           if (session?.user?.id === recoveryUserId || event === "INITIAL_SESSION") return;
           recoveryUserId = "";
@@ -1341,6 +1469,7 @@
   function init() {
     const dialog = $("#account-dialog");
     if (!dialog) return;
+    setupPasswordVisibility(dialog);
     restoreResetWaits();
 
     window.addEventListener("hexin:data-changed", markLocalChange);
@@ -1355,6 +1484,7 @@
       }
     });
     document.addEventListener("visibilitychange", () => {
+      if (document.hidden) maskPasswords();
       if (document.visibilityState === "visible") {
         updateResetButton();
         scheduleBackgroundSync(0);
@@ -1383,12 +1513,27 @@
     });
     $("#account-login-panel").addEventListener("submit", signInWithPassword);
     $("#account-register-panel").addEventListener("submit", signUpWithPassword);
-    $("#account-forgot-password").addEventListener("click", () => {
-      $("#account-reset-email").value = $("#account-login-email").value.trim();
-      setAuthView("reset");
+    $("#account-login-change-password").addEventListener("click", () => {
+      $("#account-change-login-email").value = $("#account-login-email").value.trim();
+      setAuthView("change");
       setStatus("");
     });
+    $("#account-change-login-back").addEventListener("click", () => {
+      $("#account-login-email").value = $("#account-change-login-email").value.trim();
+      setAuthView("login");
+      setStatus("");
+    });
+    $("#account-change-login-panel").addEventListener("submit", updateAccountPassword);
+    $("#account-forgot-password").addEventListener("click", () => openPasswordReset($("#account-login-email").value));
+    $("#account-change-login-forgot").addEventListener("click", () => openPasswordReset($("#account-change-login-email").value));
+    $("#account-settings-forgot").addEventListener("click", () => openPasswordReset(""));
     $("#account-reset-back").addEventListener("click", () => {
+      if (activeUser) {
+        $("#account-auth-form").hidden = true;
+        $("#account-reset-panel").hidden = true;
+        openAccountSettings(true);
+        return;
+      }
       $("#account-login-email").value = $("#account-reset-email").value.trim();
       setAuthView("login");
       setStatus(t("signedOutStatus"));
@@ -1399,7 +1544,8 @@
     });
     $("#account-reset-panel").addEventListener("submit", requestPasswordReset);
     $("#account-recovery").addEventListener("submit", saveRecoveredPassword);
-    $("#account-open-settings").addEventListener("click", openAccountSettings);
+    $("#account-open-settings").addEventListener("click", () => openAccountSettings());
+    $("#account-open-password").addEventListener("click", () => openAccountSettings(true));
     $("#account-settings-back").addEventListener("click", closeAccountSettings);
     $("#account-change-email-form").addEventListener("submit", updateAccountEmail);
     $("#account-change-password-form").addEventListener("submit", updateAccountPassword);

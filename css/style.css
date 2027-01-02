@@ -3121,6 +3121,169 @@ body.lesson-is-dragging {
   line-height: 1.6;
 }
 
+.account-login-actions {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.account-password-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.account-password-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.account-password-shortcut svg,
+.account-password-eye svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.account-password-shortcut svg:last-child {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+
+.account-password-email {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+
+.account-password-wrap {
+  min-width: 0;
+  position: relative;
+}
+
+.account-dialog .account-password-wrap input {
+  min-height: 44px;
+  padding-inline-end: 48px;
+}
+
+.account-password-wrap input::-ms-reveal {
+  display: none;
+}
+
+.account-password-eye {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.account-password-eye[aria-pressed="false"] .eye-slash {
+  display: none;
+}
+
+.account-password-eye:hover,
+.account-password-eye[aria-pressed="true"],
+.account-password-shortcut:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.account-dialog .account-settings-block[hidden],
+.account-dialog .account-auth-tabs[hidden] {
+  display: none;
+}
+
+.account-dialog:has(#account-change-login-panel:not([hidden]), #account-settings:not([hidden]))
+  :is(.account-dialog-description, .cloud-privacy, .account-subpage-heading .profile-field-label) {
+  display: none;
+}
+
+.account-dialog .account-auth-panel,
+.account-dialog .account-settings,
+.account-dialog .account-settings-block,
+.account-dialog .account-settings-block > div {
+  min-width: 0;
+}
+
+.account-dialog .account-subpage-heading {
+  align-items: center;
+}
+
+#account-change-password-form,
+#account-change-login-panel {
+  gap: 10px;
+}
+
+#account-password-hint {
+  margin-top: -5px;
+  font-size: 12px;
+}
+
+@media (max-width: 450px) {
+  dialog.account-dialog {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .account-dialog .account-dialog-content {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .account-dialog .dialog-heading .eyebrow,
+  .account-dialog .account-dialog-description {
+    display: none;
+  }
+
+  .account-dialog #account-dialog-title {
+    font-size: clamp(18px, 5.4vw, 20px);
+    text-wrap: balance;
+    word-break: keep-all;
+  }
+
+  .account-dialog .account-settings-block {
+    padding: 12px;
+  }
+
+  .account-dialog .account-password-links {
+    gap: 8px;
+  }
+
+  .account-dialog .account-password-links button.button {
+    flex: 1;
+    padding-inline: 6px;
+  }
+}
+
 .account-auto-sync {
   display: flex;
   align-items: center;
@@ -6472,6 +6635,33 @@ html[data-theme="dark"] .agent-launcher img {
 
   .account-dialog-content {
     padding: 21px 18px;
+  }
+
+  .account-password-links {
+    width: 100%;
+  }
+
+  .account-dialog .account-password-links .button {
+    width: auto;
+    min-height: 44px;
+  }
+
+  .account-dialog .editor-field input {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .account-dialog .account-auth-actions .button {
+    height: auto;
+    white-space: normal;
+  }
+
+  .account-dialog .account-subpage-heading .button {
+    max-width: 52%;
+    padding-inline: 8px;
+    height: auto;
+    white-space: normal;
+    word-break: keep-all;
   }
 
   .account-auth-actions .button,
