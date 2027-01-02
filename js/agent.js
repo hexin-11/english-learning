@@ -2068,7 +2068,8 @@
       if (!retrieval || state.busy) return;
       const enable = !retrieval.isEnabled();
       if (enable && !retrieval.local && !window.confirm(text("semanticConsent"))) return;
-      retrieval.setEnabled(enable);
+      if (!enable && window.XiaoHeKnowledge?.automatic?.()) window.XiaoHeKnowledge.pause();
+      else retrieval.setEnabled(enable);
       updateSemanticButton();
     });
     $("#agent-task-resume").addEventListener("click", resumePendingTask);

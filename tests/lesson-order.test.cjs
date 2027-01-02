@@ -55,3 +55,36 @@ assert.deepEqual(JSON.parse(values.get("hexin-lesson-edits:v1")).order, ["d", "a
 assert.ok(events.some((event) => event.type === "hexin:data-changed"));
 
 console.log("Lesson ordering tests passed.");
+
+// Import, edit, sync and remove against the real data stores. A change event
+// must see the new editor state immediately and must not carry course text.
+{
+  values.clear();
+  const window = Object.assign(new EventTarget(), { localStorage });
+  const ctx = vm.createContext({ window, CustomEvent: globalThis.CustomEvent });
+  for (const file of ["importer", "lesson-editor"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", file + ".js"), "utf8"), ctx);
+  }
+  const observed = [];
+  const imported = window.LessonImporter;
+  window.addEventListener("xiaohe:knowledge-changed", event => {
+    assert.equal(event.detail, null);
+    observed.push(window.LessonEditor.apply(imported.getLessons())[0]?.title);
+  });
+  const item = imported.saveLesson({ ...lesson("imported-a", 1), manual: true });
+  imported.saveLesson(item);
+  window.LessonEditor.rename(item, "edited");
+  window.LessonEditor.rename(item, "edited");
+  const key = "hexin-lesson-edits:v1";
+  const update = title => localStorage.setItem(key, JSON.stringify({ overrides: { [item.id]: { title } } }));
+  update("another tab");
+  window.dispatchEvent(Object.assign(new Event("storage"), { key }));
+  update("synced");
+  window.dispatchEvent(new globalThis.CustomEvent("hexin:snapshot-restored", { detail: { keys: [key] } }));
+  window.dispatchEvent(new globalThis.CustomEvent("hexin:data-changed", { detail: { key: "hexin-english-learning:v1" } }));
+  imported.deleteLesson(item.id);
+  assert.deepEqual(observed, ["Lesson 1", "edited", "another tab", "synced", undefined]);
+  window.dispatchEvent(new Event("hexin:public-lessons-updated"));
+  assert.equal(observed.length, 6);
+  console.log("Course knowledge notifications passed.");
+}

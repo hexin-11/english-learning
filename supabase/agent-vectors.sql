@@ -16,6 +16,9 @@ create table if not exists xiaohe_private.vector_epochs (
   owner_id uuid primary key references auth.users(id) on delete cascade,
   epoch bigint not null default 0 check (epoch >= 0)
 );
+-- NULL keeps legacy accounts opt-in. A pause or clear on one device
+-- invalidates pending writes and prevents automatic rebuilds on the others.
+alter table xiaohe_private.vector_epochs add column if not exists automatic boolean;
 create table if not exists xiaohe_private.bge_m3_v1 (
   owner_id uuid not null references auth.users(id) on delete cascade,
   doc_hash text not null check (doc_hash ~ '^[0-9a-f]{64}$'),
@@ -42,7 +45,7 @@ create policy own_vector on xiaohe_private.bge_m3_v1
   for all to authenticated using (owner_id = (select xiaohe_private.index_owner()))
   with check (owner_id = (select xiaohe_private.index_owner()));
 revoke all on xiaohe_private.vector_epochs, xiaohe_private.bge_m3_v1 from public, anon, authenticated;
-grant select, insert (owner_id), update (epoch) on xiaohe_private.vector_epochs to authenticated;
+grant select, insert (owner_id), update (epoch, automatic) on xiaohe_private.vector_epochs to authenticated;
 grant select, insert (owner_id, doc_hash, embedding), delete on xiaohe_private.bge_m3_v1 to authenticated;
 
 create or replace function xiaohe_private.require_owner(p_owner uuid)
@@ -66,6 +69,23 @@ begin
 end;
 $$;
 
+create or replace function public.xiaohe_vector_auto(p_owner uuid, p_enabled boolean)
+returns boolean language plpgsql security invoker set search_path = ''
+as $$
+begin
+  perform xiaohe_private.require_owner(p_owner);
+  if p_enabled is null then
+    raise exception 'INVALID_VECTOR_PREFERENCE' using errcode = '22023';
+  end if;
+  insert into xiaohe_private.vector_epochs(owner_id) values (p_owner)
+    on conflict (owner_id) do nothing;
+  update xiaohe_private.vector_epochs
+    set automatic = p_enabled, epoch = epoch + case when p_enabled then 0 else 1 end
+    where owner_id = p_owner and automatic is distinct from p_enabled;
+  return p_enabled;
+end;
+$$;
+
 create or replace function public.xiaohe_vector_known(p_owner uuid, p_hashes text[])
 returns jsonb language plpgsql stable security invoker set search_path = ''
 as $$
@@ -73,6 +93,7 @@ begin
   perform xiaohe_private.require_owner(p_owner);
   perform xiaohe_private.require_hashes(p_hashes);
   return jsonb_build_object(
+    'automatic', (select automatic from xiaohe_private.vector_epochs where owner_id = p_owner),
     'epoch', coalesce((select epoch from xiaohe_private.vector_epochs where owner_id = p_owner), 0),
     'hashes', array(select doc_hash from xiaohe_private.bge_m3_v1
       where owner_id = p_owner and doc_hash = any(p_hashes))
@@ -96,8 +117,8 @@ begin
   insert into xiaohe_private.vector_epochs(owner_id) values (p_owner)
     on conflict (owner_id) do nothing;
   select epoch into current_epoch from xiaohe_private.vector_epochs
-    where owner_id = p_owner for update;
-  if p_epoch is distinct from current_epoch then
+    where owner_id = p_owner and automatic is not false for update;
+  if current_epoch is null or p_epoch is distinct from current_epoch then
     raise exception 'VECTOR_INDEX_CLEARED' using errcode = '22023';
   end if;
   -- pgvector rejects NaN, infinity and the wrong dimension. The table
@@ -158,7 +179,7 @@ begin
   perform xiaohe_private.require_owner(p_owner);
   insert into xiaohe_private.vector_epochs(owner_id) values (p_owner)
     on conflict (owner_id) do nothing;
-  update xiaohe_private.vector_epochs set epoch = epoch + 1 where owner_id = p_owner
+  update xiaohe_private.vector_epochs set epoch = epoch + 1, automatic = false where owner_id = p_owner
     returning epoch into new_epoch;
   delete from xiaohe_private.bge_m3_v1 where owner_id = p_owner;
   return new_epoch;
@@ -166,12 +187,14 @@ end;
 $$;
 
 revoke execute on function
+  public.xiaohe_vector_auto(uuid,boolean),
   xiaohe_private.index_owner(),
   xiaohe_private.require_owner(uuid), xiaohe_private.require_hashes(text[]),
   public.xiaohe_vector_known(uuid,text[]), public.xiaohe_vector_upsert(uuid,bigint,jsonb),
   public.xiaohe_vector_match(uuid,real[],text[],integer), public.xiaohe_vector_clear(uuid)
   from public, anon, authenticated;
 grant execute on function
+  public.xiaohe_vector_auto(uuid,boolean),
   xiaohe_private.index_owner(),
   xiaohe_private.require_owner(uuid), xiaohe_private.require_hashes(text[]),
   public.xiaohe_vector_known(uuid,text[]), public.xiaohe_vector_upsert(uuid,bigint,jsonb),

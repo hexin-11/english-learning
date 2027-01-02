@@ -120,7 +120,9 @@
 
   function writeLessons(lessons) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lessons));
+      const serialized = JSON.stringify(lessons);
+      if (window.localStorage.getItem(STORAGE_KEY) === serialized) return;
+      window.localStorage.setItem(STORAGE_KEY, serialized);
       window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key: STORAGE_KEY } }));
     } catch (_error) {
       const error = new Error("浏览器本地空间不足，无法保存这节课。请减少内容后重试。");

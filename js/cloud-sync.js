@@ -324,6 +324,9 @@
       }
       throw error;
     }
+    // Unlike local edits, a cloud restore must not schedule a new upload.
+    const keys = SYNC_KEYS.filter(key => before.entries[key] !== (snapshot.entries[key] ?? null));
+    if (keys.length) window.dispatchEvent(new CustomEvent("hexin:snapshot-restored", { detail: { keys } }));
   }
 
   function setStatus(message, kind) {
@@ -1710,7 +1713,7 @@
   // lookup must not send the next write or clear to a different database.
   async function vectorRpc(name, args, signal) {
     const user = args?.p_owner;
-    const allowed = ["xiaohe_vector_known", "xiaohe_vector_upsert", "xiaohe_vector_match", "xiaohe_vector_clear"];
+    const allowed = ["xiaohe_vector_known", "xiaohe_vector_upsert", "xiaohe_vector_match", "xiaohe_vector_clear", "xiaohe_vector_auto"];
     const check = () => {
       if (!client || !allowed.includes(name) || !ownsWorkspace(user) || user === "guest"
         || activeUser.is_anonymous || signal?.aborted) throw new Error("VECTOR_ACCESS_DENIED");
@@ -1727,8 +1730,9 @@
       }
       // PGRST202 means the requested RPC is absent from the schema cache.
       // Never switch on permission failures, network errors or timeouts.
-      if (result.error.code !== "PGRST202" || vectorBackend() === "pgvector" || !canUseDesktop()) return result;
+      if (name === "xiaohe_vector_auto" || result.error.code !== "PGRST202" || vectorBackend() === "pgvector" || !canUseDesktop()) return result;
     }
+    if (name === "xiaohe_vector_auto") throw new Error("VECTOR_PREFERENCE_UNAVAILABLE");
     if (!canUseDesktop()) throw new Error("VECTOR_ACCESS_DENIED");
     const response = await postPrivateTutor(vectorEndpoint, user, JSON.stringify({ name, args }), signal);
     const result = response && await response.json();

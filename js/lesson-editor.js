@@ -2,7 +2,26 @@
   "use strict";
 
   const STORAGE_KEY = "hexin-lesson-edits:v1";
+  const lessonKeys = [STORAGE_KEY, "hexin-english-imported-lessons:v1"];
   let memoryState = readState();
+
+  function notifyKnowledge() {
+    window.dispatchEvent(new CustomEvent("xiaohe:knowledge-changed"));
+  }
+
+  // Local edits already updated memoryState. Other tabs and snapshot restores
+  // bypass writeState, so refresh the editor before the index reads its lessons.
+  function externalChanges(keys) {
+    if (keys.includes(STORAGE_KEY)) memoryState = readState();
+    if (lessonKeys.some(key => keys.includes(key))) notifyKnowledge();
+  }
+
+  window.addEventListener?.("hexin:data-changed", event => {
+    if (lessonKeys.includes(event.detail?.key)) notifyKnowledge();
+  });
+  window.addEventListener?.("hexin:public-lessons-updated", notifyKnowledge);
+  window.addEventListener?.("hexin:snapshot-restored", event => externalChanges(event.detail.keys));
+  window.addEventListener?.("storage", event => externalChanges(event.key ? [event.key] : lessonKeys));
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -119,7 +138,9 @@
 
   function writeState() {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memoryState));
+      const serialized = JSON.stringify(memoryState);
+      if (window.localStorage.getItem(STORAGE_KEY) === serialized) return;
+      window.localStorage.setItem(STORAGE_KEY, serialized);
       window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key: STORAGE_KEY } }));
     } catch (_error) {
       const error = new Error("浏览器本地空间不足，无法保存课程修改。");

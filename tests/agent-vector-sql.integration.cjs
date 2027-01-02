@@ -41,18 +41,23 @@ async function run(schema) {
     const search = (user, hashes, limit = 128, q = vec) =>
       rows("select * from public.xiaohe_vector_match($1,$2,$3,$4)", [user, q, hashes, limit]);
     const clear = user => call("clear($1)", [user]);
+    const auto = (user, enabled) => call("auto($1,$2)", [user, enabled]);
     await db.exec("set role anon;");
     await assert.rejects(known(a, [h1]), /permission denied/);
+    await assert.rejects(auto(a, true), /permission denied/);
     await db.exec("set role authenticated;");
     await assert.rejects(write(a, [item(h1)]), /OWNER_CHANGED/);
     await signIn(a);
-    assert.deepEqual(await known(a, [h1]), { hashes: [], epoch: 0 });
+    assert.deepEqual(await known(a, [h1]), { hashes: [], epoch: 0, automatic: null });
+    assert.equal(await auto(a, true), true);
+    assert.equal((await known(a, [])).automatic, true);
     assert.equal(await write(a, [item(h1), item(h2, other)]), 2);
     await db.exec(`set request.jwt.claims = '{"is_anonymous":true}'`);
     assert.deepEqual(await rows("select owner_id from xiaohe_private.bge_m3_v1"), []);
     await assert.rejects(known(a, [h1]), /OWNER_CHANGED/);
     await assert.rejects(write(a, [item(h3)]), /OWNER_CHANGED/);
     await assert.rejects(clear(a), /OWNER_CHANGED/);
+    await assert.rejects(auto(a, false), /OWNER_CHANGED/);
     await db.exec(`set request.jwt.claims = '{"is_anonymous":false}'`);
     assert.equal(await write(a, [item(h1)]), 0);
     assert.deepEqual(await search(a, [h1, h2]), [{ doc_hash: h1, score: 1 }, { doc_hash: h2, score: 0 }]);
@@ -67,6 +72,7 @@ async function run(schema) {
     await assert.rejects(search(a, [h1], 129), /INVALID_VECTOR_QUERY/);
     await assert.rejects(search(a, [h1], 1, [1]), /INVALID_VECTOR_QUERY/);
     await signIn(b);
+    await assert.rejects(auto(a, false), /OWNER_CHANGED/);
     await assert.rejects(write(a, [item(h3)]), /OWNER_CHANGED/);
     await assert.rejects(known(a, [h1]), /OWNER_CHANGED/);
     await assert.rejects(search(a, [h1]), /OWNER_CHANGED/);
@@ -80,7 +86,9 @@ async function run(schema) {
     await signIn(a);
     assert.equal(await clear(a), 1);
     await assert.rejects(write(a, [item(h1)]), /INDEX_CLEARED/);
-    assert.deepEqual(await known(a, [h1, h2]), { hashes: [], epoch: 1 });
+    assert.deepEqual(await known(a, [h1, h2]), { hashes: [], epoch: 1, automatic: false });
+    await assert.rejects(write(a, [item(h1)], 1), /INDEX_CLEARED/);
+    await auto(a, true);
     if (schema === "extensions") {
       await db.exec(`
         insert into xiaohe_private.bge_m3_v1(owner_id, doc_hash, embedding)
@@ -93,10 +101,15 @@ async function run(schema) {
       assert.equal((await rows("select count(*) as n from xiaohe_private.bge_m3_v1"))[0].n, 4096);
     }
     await signIn(b);
-    assert.deepEqual(await known(b, [h1, h2]), { hashes: [h1], epoch: 0 });
+    assert.deepEqual(await known(b, [h1, h2]), { hashes: [h1], epoch: 0, automatic: null });
+    await auto(b, false);
+    await auto(b, false);
+    assert.deepEqual(await known(b, [h1]), { hashes: [h1], epoch: 1, automatic: false });
+    await auto(b, true);
+    await assert.rejects(write(b, [item(h2)]), /INDEX_CLEARED/);
     await db.exec(`reset role; delete from auth.users where id = '${b}';`);
     await signIn(b);
-    assert.deepEqual(await known(b, [h1]), { hashes: [], epoch: 0 });
+    assert.deepEqual(await known(b, [h1]), { hashes: [], epoch: 0, automatic: null });
     console.log("pgvector migration, cosine search, RPC grants, RLS and stale writes passed in", schema);
   } finally { await db.close(); }
 }

@@ -23,12 +23,37 @@
     return data;
   }
 
+  function notifyKnowledge() {
+    window.dispatchEvent?.(new CustomEvent("xiaohe:knowledge-changed"));
+  }
+
   function write(user, rows) {
     if (!user || user !== owner()) throw new Error("ACCOUNT_CHANGED");
-    if (rows.length) window.localStorage.setItem(library + user, JSON.stringify(rows));
+    const serialized = rows.length ? JSON.stringify(rows) : null;
+    if (window.localStorage.getItem(library + user) === serialized) {
+      revision++; // A clear still invalidates an outstanding preview.
+      return;
+    }
+    if (rows.length) window.localStorage.setItem(library + user, serialized);
     else window.localStorage.removeItem(library + user);
     revision++;
+    notifyKnowledge();
   }
+
+  window.addEventListener?.("hexin:snapshot-restored", event => {
+    if (event.detail.keys.includes(records) && owner()) notifyKnowledge();
+  });
+  window.addEventListener?.("storage", event => {
+    const user = owner();
+    if (!user) return;
+    if (event.key === library + user) {
+      revision++;
+      notifyKnowledge();
+    } else if (event.key === (user === "guest" ? records + ":guest" : records) ||
+               event.key === records + ":local:" + user) {
+      notifyKnowledge();
+    }
+  });
 
   function tip(paper) {
     if (paper.skill === "listening") {

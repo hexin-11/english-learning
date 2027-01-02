@@ -35,6 +35,7 @@
     const encoder = new TextEncoder();
     const prefix = "xiaohe:v1\0" + owner + "\0" + model + "\0";
     let epoch;
+    let automatic;
 
     function check(signal) {
       if (signal?.aborted) {
@@ -93,6 +94,8 @@
         }
         if (epoch !== undefined && epoch !== data.epoch) throw new Error("VECTOR_INDEX_CLEARED");
         epoch = data.epoch;
+        automatic = data.automatic;
+        if (automatic != null && typeof automatic !== "boolean") throw new Error("INVALID_VECTOR_RESPONSE");
         for (const key of data.hashes) if (page.has(key)) result.add(page.get(key));
       }
       check(signal);
@@ -143,7 +146,20 @@
       hashes.clear();
     }
 
-    return Object.freeze({ known, upsert, match, clear });
+    async function setAutomatic(enabled, { signal } = {}) {
+      if (epoch === undefined) await known([], { signal });
+      // Legacy stores support manual indexing only.
+      if (automatic === undefined) return false;
+      if (automatic !== enabled) {
+        const result = await rpc("auto", { p_enabled: enabled }, signal);
+        if (result !== enabled) throw new Error("INVALID_VECTOR_RESPONSE");
+        automatic = enabled;
+        epoch = undefined;
+      }
+      return true;
+    }
+
+    return Object.freeze({ known, upsert, match, clear, setAutomatic, get automatic() { return automatic; } });
   }
 
   window.XiaoHeVectorStore = Object.freeze({ open, model, capacity, dimensions });

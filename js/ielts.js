@@ -64,10 +64,16 @@
     try {
       const key = keyFor(set);
       const all = records(key);
+      const previousWrong = all[set.id]?.wrong || [];
       if (record) all[set.id] = record;
       else delete all[set.id];
       localStorage.setItem(key, JSON.stringify(all));
       if (key === resultKey) window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key } }));
+      // Only mistake numbers affect the knowledge base. No answers or attempt
+      // history should be attached to this notification.
+      if (JSON.stringify(previousWrong) !== JSON.stringify(record?.wrong || []) && (!local(set) || knowledge?.has(set.id))) {
+        window.dispatchEvent(new CustomEvent("xiaohe:knowledge-changed"));
+      }
     } catch { warn("练习记录未保存。请检查登录状态和浏览器空间。"); }
   }
   const name = set => [set.topic, set.title].filter(Boolean).join(" · ");

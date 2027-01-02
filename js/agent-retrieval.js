@@ -8,7 +8,7 @@
   const correction = /改为|改成|更正|换成|改用|改到|改回|纠正|取消原|\b(?:actually|instead|correction|is now|changed to)\b/i;
   const important = /记住|目标|偏好|必须|以后|每天|不要|决定|计划|约定|截止|\b(?:remember|prefer|always|never|must|deadline|goal)\b/i;
   // Queries, chat history and memory embeddings never leave this tab's cache for storage.
-  // Only the explicitly selected document index may persist across visits.
+  // Only the account's authorized document index may persist across visits.
   const vectors = new Map();
   const budgets = new WeakMap();
   const sensitive = /\b(?:sk-|ark-|AIza|Bearer\s+|gh[pousr]_|xox[baprs]-)[A-Za-z0-9._-]{12,}|(?:密码|password|api[_ -]?key)\s*[:=：]/i;
@@ -19,18 +19,19 @@
   let model = "";
   const controllers = new Set();
 
-  function reset() {
+  function reset({ restoreMode = false } = {}) {
     generation++;
     controllers.forEach((controller) => controller.abort());
     vectors.clear();
     retryAt = 0;
     model = "";
-    if (activeOwner !== owner()) enabled = local || Boolean(window.XiaoHeKnowledge?.mode());
+    if (restoreMode || activeOwner !== owner()) enabled = local || Boolean(window.XiaoHeKnowledge?.mode());
     activeOwner = owner();
   }
 
   function isEnabled() {
     if (activeOwner !== owner()) reset();
+    if (window.XiaoHeKnowledge?.sessionLost?.()) return false;
     return enabled;
   }
 
@@ -62,21 +63,21 @@
 
   // Interleave sources, including unseen documents with zero lexical overlap.
   // A repeated query on later tool rounds reuses its vectors, without another batch.
-  async function batchEmbed(query, groups, { signal, continued = false, scope = {}, indexOnly = false } = {}) {
+  async function batchEmbed(query, groups, { signal, continued = false, scope = {}, indexOnly = false, background } = {}) {
     if (!isEnabled() || !endpoint || retryAt > Date.now() || signal?.aborted) return;
     const key = snippet(query, query);
     if ((!key && !indexOnly) || sensitive.test(query) || (continued && vectors.has(key))) return;
     const budget = budgets.get(scope) || { tokens: 6400, calls: local ? 14 : 5 };
     budgets.set(scope, budget);
     const batchSize = local ? 16 : 64;
-    const count = Math.min(local ? 12 : 3, budget.calls);
+    const count = Math.min(background ? 1 : local ? 12 : 3, budget.calls);
     if (!count) return;
     const pending = new Set();
     if (key && !vectors.has(key)) pending.add(key);
     const queues = groups.map((group) => group.filter((item) => item.text && !sensitive.test(item.text) && !vectors.has(item.text))
       .sort((a, b) => b.priority - a.priority));
     for (let i = 0; pending.size < count * batchSize && queues.some((q) => i < q.length); i++) {
-      for (const queue of queues) if (queue[i]) pending.add(queue[i].text);
+      for (const queue of queues) if (queue[i] && pending.size < count * batchSize) pending.add(queue[i].text);
     }
     if (!pending.size) return;
     const current = generation;
@@ -99,25 +100,30 @@
           cost += next;
         }
         if (!texts.length) break;
+        if (background && !local && !background.reserve()) return;
         budget.tokens -= cost;
         budget.calls--;
         const response = await fetch(`${endpoint}/api/embeddings`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ texts }), signal: controller.signal
         });
-        if (!response.ok) throw new Error("EMBEDDING_UNAVAILABLE");
+        if (!response.ok) {
+          if (background && response.status === 429) background.limited = true;
+          throw new Error("EMBEDDING_UNAVAILABLE");
+        }
         const result = await response.json();
         if (controller.signal.aborted || activeOwner !== owner() || current !== generation) return;
         if (!result.model || !Array.isArray(result.data) || result.data.length !== texts.length) throw new Error("INVALID_BATCH");
         const batch = result.data.map(normalize);
         if (!batch.every((v) => v.length === batch[0].length)) throw new Error("DIMENSION_MISMATCH");
+        if (indexOnly && result.model !== window.XiaoHeKnowledge.model) throw new Error("INVALID_INDEX_MODEL");
         if (model !== result.model) vectors.clear();
         model = result.model;
         texts.forEach((text, index) => vectors.set(text, batch[index]));
         while (vectors.size > 2048) vectors.delete(vectors.keys().next().value);
       }
     } catch {
-      if (generation === current && !signal?.aborted) retryAt = Date.now() + 60000;
+      if (!background && generation === current && !signal?.aborted) retryAt = Date.now() + 60000;
     } finally {
       window.clearTimeout(timer);
       controllers.delete(controller);
@@ -131,8 +137,13 @@
     const report = { scores: new Map(), available: false, saved: 0, total: 0 };
     if (!isEnabled() || options.signal?.aborted || sensitive.test(query)) return report;
     const index = window.XiaoHeKnowledge?.open();
+    const automatic = window.XiaoHeKnowledge?.automatic?.();
+    // In automatic cloud mode only the background job writes documents.
+    // A question never triggers a second indexing job or uploads old chats.
+    const readOnly = automatic && !options.indexOnly;
     if (!index || !documents.some(group => group.length)) {
-      if (!options.indexOnly) await batchEmbed(query, [...transient, ...documents], options);
+      if (readOnly && !index) return report;
+      if (!options.indexOnly) await batchEmbed(query, readOnly ? [] : [...transient, ...documents], options);
       else report.available = Boolean(index);
       return report;
     }
@@ -155,22 +166,33 @@
     try {
       try {
         known = await index.known(texts, params);
+        if (index.automatic === false) {
+          window.XiaoHeKnowledge?.remotePaused?.();
+          return report;
+        }
         report.available = true;
         report.saved = known.size;
       } catch {
-        if (options.indexOnly) return report;
+        if (options.indexOnly || readOnly) return report;
       }
       if (!valid()) return report;
       const missing = new Set(texts.filter(text => !known.has(text)));
       const groups = documents.map(group => group.filter(doc => missing.has(doc.text)));
-      await batchEmbed(query, [...transient, ...groups], { ...options, ...params });
+      await batchEmbed(query, readOnly ? [] : [...transient, ...groups], { ...options, ...params });
       if (!valid() || !report.available) return report;
       const target = vectors.get(snippet(query, query));
       if (model === window.XiaoHeKnowledge.model) {
         if (known.size && target) report.scores = await index.match(target, [...known], params);
-        const entries = [...missing].filter(text => vectors.has(text))
-          .slice(0, options.indexOnly ? 192 : 64).map(text => ({ text, vector: vectors.get(text) }));
-        if (valid() && entries.length) report.saved += await index.upsert(entries, params);
+        if (!readOnly && valid() && missing.size) {
+          const entries = [...missing].filter(text => vectors.has(text))
+            .slice(0, options.indexOnly ? 192 : 64).map(text => ({ text, vector: vectors.get(text) }));
+          if (entries.length) {
+            const saved = await index.upsert(entries, params);
+            // A second device may have inserted the same hashes while we were embedding.
+            report.saved = saved === entries.length ? report.saved + saved : (await index.known(texts, params)).size;
+            report.advanced = report.saved > known.size;
+          }
+        }
       }
     } catch {
       report.available = false;
@@ -198,6 +220,7 @@
     const docs = [];
     for (const lesson of window.XiaoHeTools.lessons()) {
       const add = (kind, value, item) => {
+        if (sensitive.test(value)) return;
         const text = snippet(value, "");
         if (text) docs.push({ lesson, kind, item, text, priority: relevance(text, query), position: position++ });
       };
@@ -208,8 +231,14 @@
           add(kind, [english, chinese].filter(Boolean).join(" "), { english, ipa, chinese });
         }
       }
-      for (const { title, description } of lesson.studyNotes || []) {
+      for (const { title, description, structures, examples } of lesson.studyNotes || []) {
         add("notes", [title, description].filter(Boolean).join(" "), { title, description });
+        for (const structure of structures || []) {
+          add("notes", [title, structure].filter(Boolean).join(" "), { title, description: structure });
+        }
+        for (const { english, ipa, chinese } of examples || []) {
+          add("sentences", [english, chinese].filter(Boolean).join(" "), { english, ipa, chinese });
+        }
       }
     }
     return docs.sort((a, b) => a.position - b.position);
@@ -226,7 +255,8 @@
       record.similarity = Math.max(record.similarity || 0, +semantic.toFixed(3));
       if (item) {
         const items = record[kind] ||= [];
-        if (!items.some((value) => (value.english || value.title) === (item.english || item.title))) items.push(item);
+        if (!items.some(value => kind === "notes" ? value.title === item.title && value.description === item.description :
+          value.english === item.english)) items.push(item);
       }
       results.set(id, record);
     }

@@ -4,7 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const messages = new Map();
 let workspace = "alice", signed = "alice";
-const window = {
+const window = Object.assign(new EventTarget(), {
   AccountWorkspace: { currentOwner: () => workspace },
   CloudAuth: { getState: () => ({ signedIn: signed !== "guest", userId: signed }) },
   localStorage: {
@@ -12,8 +12,10 @@ const window = {
     setItem: (key, value) => messages.set(key, String(value)),
     removeItem: key => messages.delete(key)
   }
-};
-const ctx = vm.createContext({ window });
+});
+let changes = 0;
+window.addEventListener("xiaohe:knowledge-changed", () => changes++);
+const ctx = vm.createContext({ window, CustomEvent });
 for (const file of ["data/ielts-practice.js", "js/ielts-knowledge.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), ctx, { filename: file });
 }
@@ -45,7 +47,9 @@ async function test() {
   assert.equal(knowledge.has(set.id), false, "reviewing a preview must not save it");
   assert.equal(preview.items.length, 2);
   assert.doesNotMatch(JSON.stringify(preview.items), /Mkere|Westall|W-E-S-T-A-L-L/i);
+  assert.equal(changes, 0, "preview must not start indexing");
   preview.save([0]);
+  assert.equal(changes, 1);
   assert.equal(knowledge.has(set.id), true);
   assert.doesNotMatch(messages.get(noteKey), /Mkere|Westall|learner-secret|第 2 题|answers/i);
   assert.match(messages.get(noteKey), /录音稿/);
@@ -58,6 +62,11 @@ async function test() {
   messages.delete(resultKey);
   assert.equal(knowledge.documents().filter(doc => doc.wrong).length, 0);
   (await knowledge.preview(set, rows, viewer, explanations)).save([0]);
+  assert.equal(changes, 1, "unchanged snippets must not trigger another index run");
+  window.dispatchEvent(Object.assign(new Event("storage"), { key: "hexin-ielts-knowledge:v1:bob" }));
+  assert.equal(changes, 1, "another account's snippets must not trigger indexing");
+  window.dispatchEvent(new CustomEvent("hexin:snapshot-restored", { detail: { keys: [resultKey] } }));
+  assert.equal(changes, 2, "synced mistakes must refresh the index");
   assert.equal(knowledge.documents().length, official.length + 3, "repeat collection should not duplicate entries");
   const pending = await knowledge.preview(set, rows, viewer, explanations);
   workspace = "bob";
@@ -69,6 +78,7 @@ async function test() {
   signed = workspace = "alice";
   assert.equal(knowledge.has(set.id), true);
   knowledge.clear();
+  assert.equal(changes, 3);
   assert.throws(() => pending.save([1]), /EXPIRED/);
   assert.equal(messages.has(noteKey), false);
   const personal = { ...set, id: "local-123", title: "私有试卷", topic: "", skill: "reading" };
