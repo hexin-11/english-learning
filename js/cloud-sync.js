@@ -339,7 +339,10 @@
 
   function setIndicator(status) {
     const dot = $("#account-status-dot");
-    if (dot) dot.dataset.status = status;
+    if (!dot) return;
+    // A sync error or offline connection does not end the account session.
+    dot.dataset.signedIn = String(Boolean(activeUser));
+    dot.dataset.status = status;
   }
 
   function setBusy(nextBusy) {
@@ -850,6 +853,7 @@
     clearTimeout(uploadTimer);
     const workspaceChanged = WORKSPACE?.activateUser?.(nextUser.id, nextUser.email) || false;
     activeUser = nextUser;
+    setIndicator("saving");
     activeOwnsPrivateLessons = readPrivateLessonOwnerHint(nextUser.id);
     if (workspaceChanged) {
       reloadWorkspace();
@@ -1166,6 +1170,8 @@
     stopContinuousSync();
     clearTimeout(uploadTimer);
     activeUser = null;
+    setIndicator("local");
+    $("#account-button-label").textContent = t("signIn");
     initializedUserId = "";
     $("#account-recovery").reset();
     $("#account-auth-form").hidden = true;

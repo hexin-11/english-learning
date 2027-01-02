@@ -281,10 +281,6 @@ img {
   flex: 0 0 6px;
 }
 
-.account-status-dot[data-status="online"] {
-  background: var(--ink);
-}
-
 .account-status-dot[data-status="saving"] {
   background: var(--muted);
   animation: account-status-pulse 900ms ease-in-out infinite alternate;
@@ -293,6 +289,14 @@ img {
 .account-status-dot[data-status="error"] {
   background: var(--muted);
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--muted);
+}
+
+.account-status-dot[data-signed-in="true"] {
+  background: #16a34a;
+}
+
+html[data-theme="dark"] .account-status-dot[data-signed-in="true"] {
+  background: #4ade80;
 }
 
 @keyframes account-status-pulse {
@@ -6191,14 +6195,21 @@ html[data-theme="dark"] .agent-launcher img {
   }
 
   .account-button {
+    position: relative;
     width: 30px;
     min-height: 30px;
     padding: 0;
   }
 
   .account-button-label,
-  .account-status-dot {
+  .account-status-dot:not([data-signed-in="true"]) {
     display: none;
+  }
+
+  .account-status-dot[data-signed-in="true"] {
+    position: absolute;
+    top: 4px;
+    right: 4px;
   }
 
   .brand strong {
