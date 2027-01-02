@@ -13,6 +13,8 @@
   const PRIVATE_LESSON_OWNERS_KEY = "hexin-private-lesson-owners:v1";
   const REMEMBER_LOGIN_KEY = "hexin-auth-remember:v1";
   const REMEMBER_LOGIN_MS = 30 * 24 * 60 * 60 * 1000;
+  const RESET_WAIT_KEY = "hexin-reset-waits:v1";
+  const RESET_WAIT_SECONDS = Number(window.APP_CONFIG?.resetEmailCooldownSeconds) || 60;
   const SYNC_KEYS = WORKSPACE?.dataKeys || [
     "hexin-english-learning:v1",
     "hexin-english-imported-lessons:v1",
@@ -43,7 +45,9 @@
   let vectorOwner = "";
   let initializedUserId = "";
   let pendingCloudRow = null;
-  let recoveryMode = false;
+  let recoveryUserId = "";
+  let resetTimer = 0;
+  const resetDeadlines = new Map();
   let uploadTimer = 0;
   let backgroundSyncTimer = 0;
   let pollTimer = 0;
@@ -324,6 +328,7 @@
     if (!element) return;
     element.textContent = message || "";
     element.dataset.kind = kind || "info";
+    delete element.dataset.resetWait;
   }
 
   function setIndicator(status) {
@@ -336,7 +341,6 @@
     [
       "#account-password-sign-in",
       "#account-password-sign-up",
-      "#account-send-reset",
       "#account-save-recovery-password",
       "#account-update-email",
       "#account-update-password",
@@ -348,6 +352,7 @@
       const button = $(selector);
       if (button) button.disabled = busy;
     });
+    updateResetButton();
   }
 
   function updateLastSync() {
@@ -386,7 +391,7 @@
     $("#account-button-label").textContent = t("signIn");
     setIndicator("local");
     setStatus(t("signedOutStatus"));
-    recoveryMode = false;
+    recoveryUserId = "";
     const roleBadge = $("#account-role-badge");
     const adminLink = $("#open-admin-console");
     if (roleBadge) roleBadge.hidden = true;
@@ -432,6 +437,11 @@
     $("#sync-now").hidden = false;
   }
 
+  function isRateLimit(error) {
+    return error?.status === 429 || ["over_request_rate_limit", "over_email_send_rate_limit"].includes(error?.code)
+      || /\brate[ _-]?limit|too many requests/i.test(error?.message || "");
+  }
+
   function friendlyError(error) {
     const message = String(error?.message || "").toLowerCase();
     if (message.includes("sdk_load_failed")) return t("networkError");
@@ -441,7 +451,7 @@
     if (message.includes("password") && (message.includes("weak") || message.includes("short"))) return t("passwordTooShort");
     if (message.includes("new password should be different")) return t("passwordMustChange");
     if (message.includes("token") && (message.includes("expired") || message.includes("invalid"))) return t("invalidCode");
-    if (message.includes("rate") || error?.status === 429) return t("tooManyRequests");
+    if (isRateLimit(error)) return t("tooManyRequests");
     if (message.includes("custom_provider_not_found") || message.includes("provider is not enabled")) return t("wechatUnavailable");
     if (message.includes("failed to fetch") || message.includes("network")) return t("networkError");
     if (message.includes("user_snapshots") || message.includes("relation")) return t("schemaMissing");
@@ -809,6 +819,7 @@
   }
 
   async function adoptSession(session) {
+    if (recoveryUserId) return;
     const nextUser = session?.user || null;
     if (!nextUser || nextUser.id !== activeUser?.id || nextUser.email !== activeUser?.email) {
       resetVoiceAuthorization();
@@ -883,6 +894,7 @@
     $("#account-login-panel").hidden = next !== "login";
     $("#account-register-panel").hidden = next !== "register";
     $("#account-reset-panel").hidden = next !== "reset";
+    updateResetButton();
     document.querySelectorAll("[data-auth-view]").forEach((button) => {
       const active = button.dataset.authView === next;
       button.classList.toggle("is-active", active);
@@ -900,6 +912,7 @@
   function redirectUrl(mode) {
     const redirect = new URL(window.location.href);
     redirect.hash = "";
+    if (mode === "recovery") redirect.search = "";
     if (mode) redirect.searchParams.set("auth", mode);
     else redirect.searchParams.delete("auth");
     return redirect.toString();
@@ -998,32 +1011,98 @@
     }
   }
 
+  // Keep only pending requests in this tab. Server limits also apply across devices.
+  function restoreResetWaits() {
+    try {
+      const waits = JSON.parse(storageGet(window.sessionStorage, RESET_WAIT_KEY) || "[]");
+      for (const [email, until] of waits) {
+        if (typeof email === "string" && Number.isFinite(until)) resetDeadlines.set(email, until);
+      }
+    } catch (_error) { /* The in-memory countdown also works without storage. */ }
+    updateResetButton();
+  }
+
+  function saveResetWaits() {
+    try {
+      if (resetDeadlines.size) storageSet(window.sessionStorage, RESET_WAIT_KEY, JSON.stringify([...resetDeadlines]));
+      else storageRemove(window.sessionStorage, RESET_WAIT_KEY);
+    } catch (_error) { /* Storage may be unavailable in private tabs. */ }
+  }
+
+  function updateResetButton() {
+    const button = $("#account-send-reset");
+    if (!button) return;
+    clearTimeout(resetTimer);
+    const now = Date.now();
+    const previousSize = resetDeadlines.size;
+    let nextExpiry = Infinity;
+    for (const [key, until] of resetDeadlines) {
+      if (until <= now) resetDeadlines.delete(key);
+      else nextExpiry = Math.min(nextExpiry, until);
+    }
+    const email = $("#account-reset-email").value.trim().toLowerCase();
+    const remaining = Math.max(0, (resetDeadlines.get(email) || 0) - now);
+    if (!remaining && $("#cloud-status")?.dataset.resetWait) setStatus("");
+    button.disabled = busy || remaining > 0;
+    button.textContent = remaining ? t("resendAfter", { seconds: Math.ceil(remaining / 1000) }) : t("sendResetLink");
+    if (nextExpiry < Infinity) {
+      const tick = remaining ? (remaining % 1000 || 1000) : Infinity;
+      resetTimer = window.setTimeout(updateResetButton, Math.min(tick, nextExpiry - now));
+    }
+    if (previousSize !== resetDeadlines.size) saveResetWaits();
+    return remaining;
+  }
+
   async function requestPasswordReset(event) {
     event?.preventDefault?.();
-    if (!client || busy) return;
+    if (!client || busy || updateResetButton()) return;
     const emailInput = $("#account-reset-email");
     if (!validEmail(emailInput)) {
       setStatus(t("invalidFields"), "error");
       return;
     }
+    const email = emailInput.value.trim();
+    const key = email.toLowerCase();
+    emailInput.readOnly = true;
     setBusy(true);
     setStatus(t("sendingReset"));
     try {
-      const result = await client.auth.resetPasswordForEmail(emailInput.value.trim(), {
+      const result = await client.auth.resetPasswordForEmail(email, {
         redirectTo: redirectUrl("recovery")
       });
       if (result.error) throw result.error;
+      resetDeadlines.set(key, Date.now() + RESET_WAIT_SECONDS * 1000);
+      saveResetWaits();
+      setIndicator("local");
       setStatus(t("resetEmailSent"), "success");
     } catch (error) {
       setIndicator("error");
-      setStatus(friendlyError(error), "error");
+      if (isRateLimit(error)) {
+        const seconds = Number(/\bafter\s+(\d{1,5})\s+seconds?\b/i.exec(error.message)?.[1]);
+        setStatus(seconds ? t("resetWait", { seconds }) : t("resetLimit"), "error");
+        if (seconds) {
+          resetDeadlines.set(key, Date.now() + seconds * 1000);
+          saveResetWaits();
+          $("#cloud-status").dataset.resetWait = "true";
+        }
+      } else {
+        setStatus(/network|failed to fetch/i.test(error?.message) ? t("networkError") : t("resetSendFailed"), "error");
+      }
     } finally {
+      emailInput.readOnly = false;
       setBusy(false);
     }
   }
 
-  function showRecoveryForm() {
-    recoveryMode = true;
+  function showRecoveryForm(userId) {
+    if (!userId || recoveryUserId === userId) return;
+    recoveryUserId = userId;
+    // Defer switching workspaces, which can reload the page while typing.
+    stopContinuousSync();
+    clearTimeout(uploadTimer);
+    activeUser = null;
+    initializedUserId = "";
+    $("#account-recovery").reset();
     $("#account-auth-form").hidden = true;
     $("#account-session").hidden = true;
     $("#account-settings").hidden = true;
@@ -1036,22 +1115,34 @@
 
   async function saveRecoveredPassword(event) {
     event?.preventDefault?.();
-    if (!client || busy || !activeUser) return;
+    if (!client || busy || !recoveryUserId) return;
+    const expectedUserId = recoveryUserId;
     const passwordInput = $("#account-recovery-password");
     const confirmInput = $("#account-recovery-confirm");
     if (!validPasswordPair(passwordInput, confirmInput)) return;
     setBusy(true);
     setStatus(t("updatingPassword"));
     try {
+      const current = await client.auth.getSession();
+      if (current.error) throw current.error;
+      if (recoveryUserId !== expectedUserId) return;
+      if (current.data.session?.user?.id !== expectedUserId) {
+        recoveryUserId = "";
+        $("#account-recovery").reset();
+        $("#account-recovery").hidden = true;
+        window.history.replaceState({}, "", redirectUrl());
+        await adoptSession(current.data.session);
+        setStatus(t("resetExpired"), "error");
+        return;
+      }
       const result = await client.auth.updateUser({ password: passwordInput.value });
       if (result.error) throw result.error;
-      recoveryMode = false;
+      recoveryUserId = "";
       passwordInput.value = "";
       confirmInput.value = "";
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete("auth");
-      window.history.replaceState({}, "", cleanUrl);
-      showSignedIn();
+      $("#account-recovery").hidden = true;
+      window.history.replaceState({}, "", redirectUrl());
+      await adoptSession(current.data.session);
       setStatus(t("passwordUpdated"), "success");
     } catch (error) {
       setIndicator("error");
@@ -1184,6 +1275,13 @@
     try {
       if (window.navigator?.onLine === false) throw new Error("SDK_LOAD_FAILED");
       const sdk = await loadSdk();
+      // The SDK consumes the fragment before getSession resolves. A query
+      // parameter alone must never turn a different saved login into a reset.
+      const url = new URL(window.location.href);
+      const fragment = new URLSearchParams(url.hash.slice(1));
+      const isRecovery = fragment.get("type") === "recovery";
+      let pendingRecovery = isRecovery || url.searchParams.get("auth") === "recovery"
+        || fragment.get("error_code") === "otp_expired";
       client = sdk.createClient(
         window.APP_CONFIG.supabaseUrl.trim(),
         window.APP_CONFIG.supabasePublishableKey.trim(),
@@ -1197,18 +1295,40 @@
         }
       );
       client.auth.onAuthStateChange((event, session) => {
-        window.setTimeout(async () => {
-          await adoptSession(session);
-          if (event === "PASSWORD_RECOVERY" && session?.user) showRecoveryForm();
-        }, 0);
+        if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
+          showRecoveryForm(session.user.id);
+          return;
+        }
+        if (pendingRecovery) return;
+        if (recoveryUserId) {
+          if (session?.user?.id === recoveryUserId || event === "INITIAL_SESSION") return;
+          recoveryUserId = "";
+          $("#account-recovery").reset();
+          $("#account-recovery").hidden = true;
+        }
+        window.setTimeout(() => adoptSession(session), 0);
       });
-      await refreshPublicLessons({ reload: true });
+      if (!pendingRecovery && !recoveryUserId) await refreshPublicLessons({ reload: true });
       const result = await client.auth.getSession();
       if (result.error) throw result.error;
-      await adoptSession(result.data.session);
-      if (new URL(window.location.href).searchParams.get("auth") === "recovery" && result.data.session?.user) {
-        showRecoveryForm();
+      const session = result.data.session;
+      if (pendingRecovery) {
+        pendingRecovery = false;
+        if (isRecovery && !fragment.has("error") && session?.access_token
+          && fragment.get("access_token") === session.access_token && session.user?.id) {
+          showRecoveryForm(session.user.id);
+        }
+        if (recoveryUserId) return;
+        window.history.replaceState({}, "", redirectUrl());
+        await adoptSession(session);
+        if (recoveryUserId) return;
+        if (!session?.user) setAuthView("reset");
+        setStatus(t("resetExpired"), "error");
+        const dialog = $("#account-dialog");
+        if (!dialog.open) dialog.showModal();
+        return;
       }
+      await adoptSession(session);
     } catch (error) {
       setIndicator("error");
       setStatus(friendlyError(error), "error");
@@ -1221,6 +1341,7 @@
   function init() {
     const dialog = $("#account-dialog");
     if (!dialog) return;
+    restoreResetWaits();
 
     window.addEventListener("hexin:data-changed", markLocalChange);
     window.addEventListener("storage", markLocalChange);
@@ -1234,7 +1355,10 @@
       }
     });
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") scheduleBackgroundSync(0);
+      if (document.visibilityState === "visible") {
+        updateResetButton();
+        scheduleBackgroundSync(0);
+      }
     });
     const rememberInput = $("#account-remember-login");
     if (rememberInput) {
@@ -1268,6 +1392,10 @@
       $("#account-login-email").value = $("#account-reset-email").value.trim();
       setAuthView("login");
       setStatus(t("signedOutStatus"));
+    });
+    $("#account-reset-email").addEventListener("input", () => {
+      updateResetButton();
+      setStatus("");
     });
     $("#account-reset-panel").addEventListener("submit", requestPasswordReset);
     $("#account-recovery").addEventListener("submit", saveRecoveredPassword);
