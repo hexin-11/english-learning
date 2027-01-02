@@ -21,7 +21,7 @@
   }
   const POSITION_STORAGE_KEY = "hexin-xiaohe-position:v1";
   const TASK_BUDGET_MS = 120000;
-  const TEAM_TOKEN_BUDGET = 20000;
+  const TEAM_TOKEN_BUDGET = 16000;
   const NO_PROGRESS_ROUNDS = 3;
   const REQUEST_TIMEOUT_MS = 65000;
   const DRAG_THRESHOLD = 5;

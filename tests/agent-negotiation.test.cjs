@@ -91,10 +91,15 @@ async function test() {
 
   const limited = fixture([...offers, quiz, explanation, "OK"]);
   const context = limited.w.XiaoHeContext;
+  // Two large turns fit in 16k. Resuming must finish the drafts before
+  // pausing again, without repeating the bids or losing either draft.
   limited.w.XiaoHeContext = { ...context, estimateTokens: (value) => value?.message ? 6100 : context.estimateTokens(value) };
   assert.equal((await limited.run(limited.task())).paused, "taskTeamBudget");
-  assert.equal(limited.calls.length, 3);
-  assert.equal(limited.resume().team.completed[0].role, "practice");
+  assert.equal(limited.calls.length, 2);
+  assert.equal(limited.resume().team.offers.length, 2);
+  assert.equal((await limited.run(limited.resume())).paused, "taskTeamBudget");
+  assert.equal(limited.calls.length, 4);
+  assert.deepEqual(Array.from(limited.resume().team.completed, item => item.role), ["practice", "teacher"]);
   assert.match((await limited.run(limited.resume())).reply, /一般过去时/);
   assert.equal(limited.calls.length, 5);
 
