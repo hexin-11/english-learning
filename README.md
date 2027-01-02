@@ -234,7 +234,7 @@ npm run worker:secret
 npm run worker:deploy
 ```
 
-新的文字任务按 Gemini、Cloudflare Workers AI 和已配置的 Groq 的顺序选择模型。正在执行的任务优先沿用上一次成功的可用模型。模型限流或额度不足时，后端会暂时跳过该模型，并带上已完成的工具结果切到其他可用模型。聊天图片识别和课程 OCR 使用 Gemini。
+公共文字任务按 Gemini、Cloudflare Workers AI 和已配置的 Groq 的顺序选择模型。正在执行的任务优先沿用上一次成功的可用模型。模型限流或额度不足时，后端会暂时跳过该模型，并带上已完成的工具结果切到其他可用模型。聊天图片识别和课程 OCR 使用 Gemini。
 
 公开 Worker 的 `CHAT_VENDOR_MODE` 为 `off`，暂停豆包和 DeepSeek。要恢复 APInex 提供的 `free/deepseek-v4.1-flash`，将 `CHAT_VENDOR_MODE` 设为 `free`，确认生产环境已有 `APINEX_API_KEY` 密钥，再部署 Worker。小何切换到这个模型时，文字请求会发给 APInex。免费额度用完时自动切到下一个可用模型。[APInex 免费模型与额度说明](https://apinex.bond/guides/free-llm-api-keys-for-developers-complete-list)
 
@@ -247,6 +247,16 @@ npm run worker:deploy
 ```
 
 执行 `npm run worker:secret` 时在终端安全输入 `GEMINI_API_KEY`，不要把密钥写进 `worker/wrangler.jsonc`、`js/config.js` 或提交到 GitHub。当前公开地址为 `https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev`；访问 `/health` 可以检查 `configured`、`runtime` 和 `capabilities.vision`。`render.yaml` 暂时保留为回滚方案，但网页不再连接 Render。
+
+#### 站长专用的 OpenAI 接口
+
+此功能默认关闭。站长登录后，小何优先尝试符合条件的本机微调模型。本机未响应时，可用 OpenAI Responses API 处理文字任务，再按公共顺序回退。开启后，本次任务所需的对话、课程检索结果和工具步骤可能发送给 OpenAI。请求设置了 `store: false`，沿用网站的权限检查与操作确认。站长身份由 Worker 向 Supabase 验证。访客及其他账号不会使用这把密钥。
+
+在绑定了赠送额度的组织下创建项目密钥。密钥以 `OPENAI_API_KEY` 存为 Cloudflare Worker Secret。确认账单后才将 Worker 开关 `OPENAI_ENABLED` 设为字符串 `true`。如需让手动配置在后续部署中保留，可将开关也作为 Secret 保存。默认模型为 `gpt-5.4-mini`，可通过 `OPENAI_MODEL` 指定支持 Responses 和函数调用的模型。不要把密钥放进静态网页或版本库。
+
+`/health` 中的 `capabilities.ownerOpenAI` 仅代表配置已就绪。实际使用 OpenAI 回复时，聊天面板状态显示 OpenAI。用 `npm run test:openai` 运行模拟测试，不会消耗额度。
+
+赠送额度到期或耗尽后，已有付费余额或自动充值可能产生费用。若只使用赠送额度，请检查接收组织的[账单设置](https://platform.openai.com/settings/organization/billing/overview)。模型返回额度不足时会回退，但这一机制无法区分赠送额度与已购额度。详见[官方额度说明](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)。
 
 ### 联网搜索公开网页
 

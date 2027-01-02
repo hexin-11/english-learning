@@ -1,11 +1,11 @@
 import { AGENT_PROMPT } from "./prompt.mjs";
-import { configuredChatVendors, requestVendorChat } from "./chat-vendors.mjs";
+import { configuredChatVendors, privateOpenAI, requestOpenAI, requestVendorChat } from "./chat-vendors.mjs";
 import { searchPublicWeb } from "./web-search.mjs";
 import { ieltsDatesResponse } from "./ielts-dates.mjs";
 import { createEmbeddings } from "./embeddings.mjs";
 import { vectorCacheRequest } from "./vector-cache.mjs";
 export { VectorCache } from "./vector-cache.mjs";
-import { bridgeRequest, mobileTutor, mobileVoice, mobileBrowser } from "./tutor-relay.mjs";
+import { bridgeRequest, mobileTutor, mobileVoice, mobileBrowser, verifiedOwnerId } from "./tutor-relay.mjs";
 export { TutorRelay } from "./tutor-relay.mjs";
 import XiaoHeContext from "../../js/agent-context.js";
 import XiaoHeToolContext from "../../js/agent-tool-context.js";
@@ -963,12 +963,14 @@ async function createVendorReply(env, provider, message, history, context, trace
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
-    const result = await requestVendorChat(env, provider.id, {
+    const options = {
       messages: compatibleChatMessages(history, message, context, trace),
       tools: compatibleChatTools(!finalOnly).tools,
       maxTokens: profile.mode === "deep" ? 1500 : 900,
       signal: controller.signal
-    });
+    };
+    const result = provider.id === "openai" ? await requestOpenAI(env, options)
+      : await requestVendorChat(env, provider.id, options);
     const reply = cleanAssistantText(result.reply);
     const toolCalls = result.toolCalls;
     if (!reply && !toolCalls.length) throw publicError("EMPTY_RESPONSE", 502);
@@ -986,9 +988,10 @@ async function createVendorReply(env, provider, message, history, context, trace
   }
 }
 
-async function createHybridChat(env, promptContext, image, stream, continuationProvider, requestBudgetMs, task) {
+async function createHybridChat(env, promptContext, image, stream, continuationProvider, requestBudgetMs, task, ownerProvider) {
   const { finalOnly } = promptContext;
   const configured = chatProviders(env).filter((provider) => !image || provider.id === "gemini");
+  if (!image && ownerProvider) configured.unshift(ownerProvider);
   if (!configured.length) throw publicError("AGENT_NOT_CONFIGURED", 503);
 
   let providers = image ? configured : configured.filter((provider) => cooldownRemaining(provider) === 0);
@@ -1229,7 +1232,11 @@ export async function handleRequest(request, env) {
         groq: providerIds.includes("groq"), cloudflareWorkersAI: hasWorkersAI, gemini: hasGemini,
         doubao: providerIds.includes("doubao"), deepseek: providerIds.includes("deepseek")
       },
-      capabilities: { text: configured, streaming: true, vision: hasGemini, lessonVision: hasGemini, lessonStructure: hasGemini, tools: true, planning: true, approvals: true, webSearch: true, embeddings: hasWorkersAI, mobileTutor: Boolean(env.TUTOR_RELAY && env.TUTOR_RELAY_SECRET) }
+      capabilities: {
+        text: configured, streaming: true, vision: hasGemini, lessonVision: hasGemini, lessonStructure: hasGemini,
+        tools: true, planning: true, approvals: true, webSearch: true, embeddings: hasWorkersAI,
+        mobileTutor: Boolean(env.TUTOR_RELAY && env.TUTOR_RELAY_SECRET), ownerOpenAI: Boolean(privateOpenAI(env))
+      }
     }, 200, { ...cors, "Cache-Control": "public, max-age=60, stale-while-revalidate=300" });
   }
   const isChatRequest = request.method === "POST" && url.pathname === "/api/chat";
@@ -1239,7 +1246,9 @@ export async function handleRequest(request, env) {
   const isLessonVisionRequest = request.method === "POST" && url.pathname === "/api/lesson-vision";
   const isLessonStructureRequest = request.method === "POST" && url.pathname === "/api/lesson-structure";
   if (!isEmbeddingRequest && !isChatRequest && !isChatStreamRequest && !isWebSearchRequest && !isLessonVisionRequest && !isLessonStructureRequest) return json({ error: "NOT_FOUND" }, 404, cors);
-  if (!isWebSearchRequest && !isEmbeddingRequest && !configured) {
+  const ownerModel = (isChatRequest || isChatStreamRequest) && request.headers.has("Authorization")
+    && request.headers.get("Origin") !== "null" ? privateOpenAI(env) : null;
+  if (!isWebSearchRequest && !isEmbeddingRequest && !configured && !ownerModel) {
     return json({ error: "AGENT_NOT_CONFIGURED", message: "小何的后端还没有配置密钥。" }, 503, cors);
   }
   if (!(isEmbeddingRequest ? rateAllowed(`embedding:${clientIp(request)}`, 30) : rateAllowed(clientIp(request)))) {
@@ -1289,9 +1298,12 @@ export async function handleRequest(request, env) {
     const promptContext = agentRequestContext(body, message);
     const started = Date.now();
     const budget = Number.isFinite(body.requestBudgetMs) ? Math.min(REQUEST_TIMEOUT_MS, body.requestBudgetMs) : REQUEST_TIMEOUT_MS;
-    const tuned = image ? null : await mobileTutor(request, env, message, promptContext, budget);
+    // Share one server-side account check. No request body field grants model access.
+    const verification = !image && ownerModel ? verifiedOwnerId(request, env) : undefined;
+    const tuned = image ? null : await mobileTutor(request, env, message, promptContext, budget, verification);
+    const ownerProvider = !tuned && verification && await verification ? ownerModel : null;
     const result = tuned ? (isChatStreamRequest ? replyAsStream(tuned) : tuned)
-      : await createHybridChat(env, promptContext, image, isChatStreamRequest, body.continuationProvider, budget - (Date.now() - started), message);
+      : await createHybridChat(env, promptContext, image, isChatStreamRequest, body.continuationProvider, budget - (Date.now() - started), message, ownerProvider);
     if (isChatStreamRequest) {
       return new Response(result, {
         status: 200,

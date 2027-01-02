@@ -788,7 +788,8 @@
     const element = $("#agent-status");
     const labels = { online: "online", checking: "checking", offline: "offline", unconfigured: "unconfigured" };
     element.dataset.status = status;
-    element.textContent = text(status === "online" && provider === "local-qwen" ? "fineTuned" : labels[status] || "offline");
+    element.textContent = status === "online" && provider === "openai" ? "OpenAI"
+      : text(status === "online" && provider === "local-qwen" ? "fineTuned" : labels[status] || "offline");
   }
 
   function formatMessageTime(timestamp) {

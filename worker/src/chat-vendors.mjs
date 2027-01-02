@@ -77,7 +77,8 @@ function classifyHttpError(response, payload, provider) {
   const code = String(payload?.error?.code || "");
   const cooldown = retryDelay(response.headers.get("retry-after"));
   const arkQuota = /^(?:QuotaExceeded(?:\.|$)|AccountQuotaExceeded$|SetLimitExceeded$|ModelAccountTpdRateLimitExceeded$|AccountOverdueError$|OperationDenied\.ServiceOverdue$)/i;
-  if (status === 402 || (provider === "doubao" && arkQuota.test(code))) {
+  if (status === 402 || (provider === "doubao" && arkQuota.test(code)) ||
+      (provider === "openai" && ["insufficient_quota", "credit_balance_exhausted", "billing_hard_limit_reached"].includes(code))) {
     return vendorError("QUOTA_EXHAUSTED", 429, status, cooldown);
   }
   if (status === 429) return vendorError("RATE_LIMITED", 429, status, cooldown);
@@ -107,6 +108,79 @@ function parseToolCalls(calls, tools, status) {
     seenIds.add(id);
     return { id, name, args };
   });
+}
+
+// This provider is never added to the public model list or selected by CHAT_VENDOR_MODE.
+// The caller must also verify the owner before adding it to a request's providers.
+export function privateOpenAI(env) {
+  if (readSetting(env, "OPENAI_ENABLED") !== "true" || !readSetting(env, "OPENAI_API_KEY") || !env.TUTOR_OWNER_EMAIL) return null;
+  return { id: "openai", model: readSetting(env, "OPENAI_MODEL") || "gpt-5.4-mini" };
+}
+
+function responsesInput(messages) {
+  // Replay only the fitted history. No server-side conversation IDs or
+  // account tokens need to go to the model to resume a multi-step task.
+  return messages.flatMap(message => {
+    if (message.role === "tool") {
+      return [{ type: "function_call_output", call_id: message.tool_call_id, output: message.content }];
+    }
+    if (message.tool_calls) {
+      return message.tool_calls.map(call => ({
+        type: "function_call", call_id: call.id, name: call.function.name, arguments: call.function.arguments
+      }));
+    }
+    return [message];
+  });
+}
+
+export async function requestOpenAI(env, { messages, tools = [], maxTokens, signal }) {
+  const vendor = privateOpenAI(env);
+  if (!vendor) throw vendorError("AGENT_NOT_CONFIGURED", 503);
+  const [system, ...input] = messages;
+  let response, payload;
+  try {
+    response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${readSetting(env, "OPENAI_API_KEY")}`
+      },
+      body: JSON.stringify({
+        model: vendor.model, store: false, max_output_tokens: maxTokens,
+        instructions: system.content, input: responsesInput(input),
+        ...(tools.length ? {
+          // Several lesson fields are optional in the existing tool schemas.
+          tools: tools.map(tool => ({ type: "function", ...tool.function, strict: false })),
+          parallel_tool_calls: false
+        } : {})
+      }),
+      signal
+    });
+    payload = await response.json().catch(() => null);
+  } catch {
+    throw vendorError("UPSTREAM_UNAVAILABLE", 502);
+  }
+  if (!response.ok) throw classifyHttpError(response, payload, "openai");
+  if (payload?.status !== "completed" || !Array.isArray(payload.output)) {
+    throw vendorError("EMPTY_RESPONSE", 502);
+  }
+  const calls = [], parts = [];
+  for (const item of payload.output) {
+    if (item?.type === "function_call") {
+      if (!tools.length || (item.status && item.status !== "completed")) throw vendorError("EMPTY_RESPONSE", 502);
+      calls.push({ id: item.call_id, function: { name: item.name, arguments: item.arguments } });
+    } else if (item?.type === "message" && Array.isArray(item.content)) {
+      for (const part of item.content) {
+        if (part?.type === "output_text" && typeof part.text === "string") parts.push(part.text);
+        if (part?.type === "refusal" && typeof part.refusal === "string") parts.push(part.refusal);
+      }
+    }
+  }
+  const toolCalls = parseToolCalls(calls, tools, response.status);
+  const reply = parts.join("\n").trim();
+  if (!reply && !toolCalls.length) throw vendorError("EMPTY_RESPONSE", 502);
+  return { reply, toolCalls, requestId: response.headers.get("x-request-id") || "unavailable" };
 }
 
 export async function requestVendorChat(env, provider, { messages, tools = [], maxTokens, signal, fetchImpl = (...args) => fetch(...args) }) {

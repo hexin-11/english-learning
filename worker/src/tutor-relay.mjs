@@ -138,14 +138,14 @@ async function infer(env, task, context, timeout) {
   return { provider: result.provider, model: result.model, reply: result.reply, toolCalls: calls };
 }
 
-export async function mobileTutor(request, env, task, context, budget) {
+export async function mobileTutor(request, env, task, context, budget, ownerVerification) {
   const intent = context.context?.requestIntent;
   if (!env.TUTOR_RELAY || !env.TUTOR_RELAY_SECRET || !request.headers.has("Authorization")
     || intent?.explicitAction || intent?.blockedActions?.length || budget < 7000
     || context.trace.some((round) => round.provider !== "local-qwen" || round.calls.some((c) => !READ.has(c.name)))) return null;
   const start = Date.now();
   try {
-    if (!await isOwner(request, env)) return null;
+    if (!await (ownerVerification ?? isOwner(request, env))) return null;
     const timeout = Math.min(45000, Math.floor(budget - (Date.now() - start) - 4500));
     if (timeout < 1000) return null;
     return await infer(env, task, context, timeout);
