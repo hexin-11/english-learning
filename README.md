@@ -256,6 +256,12 @@ npm run worker:deploy
 
 执行 `npm run worker:secret` 时在终端安全输入 `GEMINI_API_KEY`，不要把密钥写进 `worker/wrangler.jsonc`、`js/config.js` 或提交到 GitHub。当前公开地址为 `https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev`；访问 `/health` 可以检查 `configured`、`runtime` 和 `capabilities.vision`。`render.yaml` 暂时保留为回滚方案，但网页不再连接 Render。
 
+#### 最近对话
+
+打开小何，点「新对话」开始另一个话题。发送第一条消息后，小何会用这条消息生成标题。「最近」按最后一条消息的时间排列，点标题可以接着聊。双击标题或点铅笔即可重命名，按回车或点到输入框外保存。按 Esc 取消改名。清空按钮只影响当前对话。
+
+升级前的聊天作为一条对话保留。登录后，历史和标题沿用账号的云同步。切换对话会保留暂停的任务，未发送的草稿和图片仅在当前标签页临时保留。各对话独立使用聊天上下文，仍共享同一账号的长期学习记忆。运行 `npm run test:recents-browser` 检查手机和桌面交互。
+
 #### 站长专用的 OpenAI 接口
 
 此功能默认关闭。站长登录后，小何优先尝试符合条件的本机微调模型。本机未响应时，可用 OpenAI Responses API 处理文字任务，再按公共顺序回退。开启后，本次任务所需的对话、课程检索结果和工具步骤可能发送给 OpenAI。请求设置了 `store: false`，沿用网站的权限检查与操作确认。站长身份由 Worker 向 Supabase 验证。访客及其他账号不会使用这把密钥。

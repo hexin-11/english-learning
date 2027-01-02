@@ -1,0 +1,222 @@
+.agent-recent-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.agent-recent-bar button,
+.agent-recents button {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.agent-recent-bar svg,
+.agent-recents svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-recent-title,
+.agent-recent-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-recent-title {
+  text-align: center;
+  font-size: 11px;
+}
+
+.agent-recent-bar button:hover:not(:disabled),
+.agent-recents .agent-recent-close:hover,
+.agent-recent-item:hover,
+.agent-recent-item:focus-within {
+  background: var(--surface-soft);
+}
+
+.agent-recent-bar button:disabled,
+.agent-recents button:disabled {
+  opacity: .48;
+  cursor: default;
+}
+
+.agent-recents button:focus-visible,
+.agent-recent-bar button:focus-visible {
+  outline-offset: -2px;
+}
+
+.agent-recent-warning {
+  flex: none;
+  padding: 7px 13px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--surface-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-recent-backdrop {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  background: rgb(15 15 15 / 28%);
+}
+
+.agent-recents {
+  position: absolute;
+  z-index: 11;
+  inset: 0 auto 0 0;
+  display: flex;
+  width: min(304px, 86%);
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  box-shadow: 6px 0 20px rgb(15 15 15 / 8%);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.agent-recent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px 8px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.agent-recents .agent-recent-close,
+.agent-recents .agent-recent-rename {
+  width: 32px;
+  padding: 0;
+  flex: none;
+  color: var(--muted);
+}
+
+.agent-recent-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px 9px 16px;
+  scrollbar-width: thin;
+}
+
+.agent-recent-date {
+  margin: 15px 9px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.agent-recent-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 3px;
+  margin-bottom: 2px;
+  border-radius: 10px;
+}
+
+.agent-recent-item.is-active {
+  background: var(--surface-hover);
+}
+
+.agent-recents .agent-recent-open {
+  flex: 1;
+  min-height: 36px;
+  justify-content: flex-start;
+  font-weight: 450;
+  text-align: start;
+}
+
+.agent-recents .is-active .agent-recent-open {
+  font-weight: 650;
+}
+
+.agent-recent-open[aria-current="false"] svg { display: none; }
+
+.agent-recent-name {
+  flex: 1;
+}
+
+.agent-recent-paused {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.agent-recent-rename svg {
+  width: 14px;
+  height: 14px;
+}
+
+.agent-recents .agent-recent-rename:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.agent-recents .agent-recent-input {
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  padding: 0 7px;
+  border: 1px solid var(--focus);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  outline: none;
+}
+
+.agent-recent-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--muted);
+  padding: 24px;
+  gap: 6px;
+  text-align: center;
+}
+
+.agent-recent-empty strong { color: var(--ink); }
+.agent-recent-empty svg { width: 26px; height: 26px; margin-bottom: 4px; }
+
+@media (pointer: coarse) {
+  .agent-recents .agent-recent-input { font-size: 16px; height: 40px; }
+  .agent-recents .agent-recent-open { min-height: 40px; }
+  .agent-recents .agent-recent-rename { width: 38px; min-height: 38px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-recents { animation: agent-recent-in 160ms ease-out; }
+  .agent-recent-backdrop { animation: agent-recent-fade 160ms ease-out; }
+  @keyframes agent-recent-in { from { transform: translateX(-100%); } }
+  @keyframes agent-recent-fade { from { opacity: 0; } }
+}

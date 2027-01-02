@@ -5,7 +5,7 @@
   const TASK_STORAGE_KEY = "hexin-xiaohe-task:v1";
   const originalHistories = new WeakMap();
   const retrievalSources = new WeakMap();
-  let modelPicker;
+  let modelPicker, recents;
 
   function selectedModel() {
     return modelPicker?.value() || "auto";
@@ -345,7 +345,10 @@
 
   // Compare against the last successful local read/write. The in-memory
   // conversation may also contain image previews or turns that did not fit.
-  let historySnapshot;
+  const FIRST_CHAT = "original";
+  const drafts = new Map();
+  let historySnapshot, activeChatId = FIRST_CHAT;
+  let chats = new Map();
   const state = {
     historyOwner: taskOwner(),
     messages: loadHistory(),
@@ -393,24 +396,37 @@
     return window.AccountWorkspace?.currentOwner?.() || "guest";
   }
 
-  function loadPendingTask() {
+  // Old accounts have a single checkpoint. Store only paused/running tasks,
+  // keyed by chat, so starting a new conversation cannot consume an old one.
+  function readTasks() {
     try {
-      const task = JSON.parse(window.localStorage.getItem(TASK_STORAGE_KEY) || "null");
-      if (task?.owner !== taskOwner() || typeof task.id !== "string" || typeof task.message !== "string"
-        || !Array.isArray(task.history) || !Array.isArray(task.trace)) return null;
-      const valid = task.trace.every((round) => Array.isArray(round?.calls) && Array.isArray(round?.results)
-        && round.calls.every((call) => typeof call?.name === "string")
-        && round.results.every((entry) => entry === null || (entry?.result && typeof entry.result === "object")));
-      return valid ? task : null;
+      const raw = JSON.parse(window.localStorage.getItem(TASK_STORAGE_KEY) || "null");
+      const owner = taskOwner();
+      return (Array.isArray(raw) ? raw : [raw]).filter(task =>
+        task?.owner === owner && typeof task.id === "string" && typeof task.message === "string"
+        && Array.isArray(task.history) && Array.isArray(task.trace)
+        && task.trace.every(round => Array.isArray(round?.calls) && Array.isArray(round?.results)
+          && round.calls.every(call => typeof call?.name === "string")
+          && round.results.every(entry => entry === null || (entry?.result && typeof entry.result === "object"))));
     } catch (_error) {
-      return null;
+      return [];
     }
+  }
+
+  function loadPendingTask() {
+    return readTasks().find(task => (task.chatId || FIRST_CHAT) === activeChatId) || null;
+  }
+
+  function writeTasks(tasks) {
+    if (!tasks.length) window.localStorage.removeItem(TASK_STORAGE_KEY);
+    else window.localStorage.setItem(TASK_STORAGE_KEY, JSON.stringify(tasks.length === 1 ? tasks[0] : tasks));
   }
 
   function checkpointTask(task) {
     assertTaskOwner(task);
     try {
-      window.localStorage.setItem(TASK_STORAGE_KEY, JSON.stringify(task));
+      const others = readTasks().filter(entry => (entry.chatId || FIRST_CHAT) !== activeChatId);
+      writeTasks([...others, task]);
       state.taskStored = true;
     } catch (_error) {
       state.taskStored = false;
@@ -421,18 +437,22 @@
 
   function removeStoredTask(task) {
     try {
-      if (task && task.id === loadPendingTask()?.id) window.localStorage.removeItem(TASK_STORAGE_KEY);
+      if (!task || task.owner !== taskOwner()) return;
+      const tasks = readTasks();
+      const others = tasks.filter(entry => entry.id !== task.id);
+      if (tasks.length !== others.length) writeTasks(others);
     } catch (_error) { /* The current page can still keep track of the task. */ }
   }
 
   function assertTaskOwner(task) {
-    if (task.owner !== taskOwner()) throw new Error("TASK_OWNER_CHANGED");
+    if (task.owner !== taskOwner() || (task.chatId && task.chatId !== activeChatId)) throw new Error("TASK_OWNER_CHANGED");
   }
 
   function newToolTask(message, history, attachment) {
     const task = {
       id: window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
       owner: taskOwner(),
+      chatId: activeChatId,
       modelChoice: selectedModel(),
       message,
       history: window.XiaoHeContext.selectHistory(history, message),
@@ -537,25 +557,67 @@
     return details;
   }
 
+  function readMessages(messages) {
+    if (!Array.isArray(messages)) return [];
+    return messages.flatMap((item) => {
+      const role = item?.role === "assistant" ? "assistant" : item?.role === "user" ? "user" : "";
+      const rawContent = typeof item?.content === "string" ? item.content.trim() : "";
+      const content = role === "assistant" ? cleanAssistantText(rawContent) : rawContent;
+      const timestamp = Number(item?.timestamp);
+      const sources = sourceNames(item?.sources);
+      return role && content ? [{ role, content, timestamp: timestamp > 0 && timestamp <= 8640000000000000 ? timestamp : 0,
+        ...(item.external === true ? { external: true } : {}),
+        ...(role === "assistant" && typeof item.modelLabel === "string" ? { modelLabel: item.modelLabel.slice(0, 40) } : {}),
+        ...(sources.length ? { sources } : {}),
+        activity: role === "assistant" ? teamActivity(item.activity) : undefined }] : [];
+    });
+  }
+
+  function chatTitle(value) {
+    return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 80).replace(/[\uD800-\uDBFF]$/, "") : "";
+  }
+
+  function suggestedTitle(message) {
+    // Avoid surfacing a pasted secret in a collapsed chat or a tooltip.
+    if (/(?:密码|password|api[_ -]?key)\s*[:=：]|\b(?:sk-|ark-|AIza|Bearer\s+|gh[pousr]_|xox[baprs]-)[A-Za-z0-9._-]{12,}/i.test(message)) {
+      return { zh: "私密对话", en: "Private chat", ko: "비공개 대화", ja: "非公開の会話" }[locale()];
+    }
+    return chatTitle(message);
+  }
+
   function loadHistory(raw) {
+    chats = new Map();
+    activeChatId = FIRST_CHAT;
     try {
       historySnapshot = raw === undefined ? window.localStorage.getItem(STORAGE_KEY) : raw;
-      const parsed = JSON.parse(historySnapshot || "[]");
-      if (!Array.isArray(parsed)) return [];
-      return parsed.flatMap((item) => {
-        const role = item?.role === "assistant" ? "assistant" : item?.role === "user" ? "user" : "";
-        const rawContent = typeof item?.content === "string" ? item.content.trim() : "";
-        const content = role === "assistant" ? cleanAssistantText(rawContent) : rawContent;
-        const timestamp = Number(item?.timestamp);
-        return role && content ? [{ role, content, timestamp: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : 0,
-          ...(item.external === true ? { external: true } : {}),
-          ...(role === "assistant" && typeof item.modelLabel === "string" ? { modelLabel: item.modelLabel.slice(0, 40) } : {}),
-          sources: sourceNames(item.sources),
-          activity: role === "assistant" ? teamActivity(item.activity) : undefined }] : [];
-      });
+      const data = JSON.parse(historySnapshot || "[]");
+      // Keep older snapshots intact until a second conversation or a custom title is needed.
+      const legacy = Array.isArray(data);
+      const entries = legacy ? [{ id: FIRST_CHAT, messages: data }] : data?.version === 2 && data.chats;
+      if (!Array.isArray(entries)) return [];
+      const validId = id => typeof id === "string" && /^[\w.-]{1,100}$/.test(id);
+      if (!legacy && validId(data.activeId)) activeChatId = data.activeId;
+      for (const entry of entries) {
+        if (!validId(entry?.id) || chats.has(entry.id)) continue;
+        const messages = readMessages(entry.messages);
+        if (messages.length) chats.set(entry.id, { id: entry.id, title: chatTitle(entry.title), messages });
+      }
+      return chats.get(activeChatId)?.messages.slice() || [];
     } catch (_error) {
       return [];
     }
+  }
+
+  function updateRecents() {
+    if (!recents) return;
+    const paused = new Set(readTasks().map(task => task.chatId || FIRST_CHAT));
+    const items = Array.from(chats.values(), ({ id, title, messages }) => {
+      const first = messages.find(message => message.role === "user") || messages[0];
+      return { id, title: title || suggestedTitle(first.content), updatedAt: messages.at(-1).timestamp,
+        paused: paused.has(id) && !(state.busy && id === activeChatId) };
+    });
+    items.sort((a, b) => b.updatedAt - a.updatedAt);
+    recents.update({ items, activeId: activeChatId, busy: state.busy || state.processingImage });
   }
 
   function refreshStoredHistory() {
@@ -563,11 +625,34 @@
     let raw;
     try { raw = window.localStorage.getItem(STORAGE_KEY); } catch { return; }
     if (raw === historySnapshot) return;
+    const previousId = activeChatId;
     state.messages = loadHistory(raw);
+    if (previousId !== activeChatId) restoreChatControls(previousId);
     renderHistory();
   }
 
+  function persistChats(nextId = activeChatId) {
+    if (state.historyOwner !== taskOwner()) return false;
+    try {
+      // One atomic write keeps names, selected chat and all message lists together
+      // in the existing account-scoped local and cloud snapshot.
+      const first = chats.get(FIRST_CHAT);
+      const legacy = nextId === FIRST_CHAT && (!chats.size || (chats.size === 1 && first && !first.title));
+      const snapshot = JSON.stringify(legacy ? first?.messages || [] :
+        { version: 2, activeId: nextId, chats: [...chats.values()] });
+      window.localStorage.setItem(STORAGE_KEY, snapshot);
+      historySnapshot = snapshot;
+      window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key: STORAGE_KEY } }));
+      return true;
+    } catch (_error) {
+      // Never evict other conversations to make a new message fit.
+      recents?.warn();
+      return false;
+    }
+  }
+
   function saveHistory() {
+    if (state.historyOwner !== taskOwner()) return;
     const storedMessages = state.messages.map((message) => ({
       role: message.role,
       content: message.content,
@@ -577,50 +662,81 @@
       ...(message.external ? { external: true } : {}),
       timestamp: Number(message.timestamp) || 0
     }));
-    try {
-      const storage = window.localStorage;
-      let snapshot = JSON.stringify(storedMessages);
-      try {
-        storage.setItem(STORAGE_KEY, snapshot);
-      } catch (error) {
-        if (error?.name !== "QuotaExceededError" && error?.name !== "NS_ERROR_DOM_QUOTA_REACHED") throw error;
-        const previous = storage.getItem(STORAGE_KEY) || "[]";
-        snapshot = JSON.stringify(fitStoredHistory(storedMessages, previous));
-        storage.setItem(STORAGE_KEY, snapshot);
-      }
-      historySnapshot = snapshot;
-      window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key: STORAGE_KEY } }));
-    } catch (_error) {
-      // 对话仍可继续，只是不再持久保存。
-    }
+    if (storedMessages.length) {
+      const title = chats.get(activeChatId)?.title || "";
+      chats.set(activeChatId, { id: activeChatId, title, messages: storedMessages });
+    } else chats.delete(activeChatId);
+    persistChats();
+    updateRecents();
   }
 
-  function fitStoredHistory(messages, previous) {
-    const { relevance, utf8Bytes } = window.XiaoHeContext;
-    const turns = [];
-    for (const message of messages) {
-      if (!turns.length || message.role === "user") turns.push([]);
-      turns.at(-1).push(message);
+  function restoreChatControls(previousId) {
+    const input = $("#agent-input");
+    // Drafts and attached images stay in memory in this tab, never in cloud history.
+    if (previousId && (input.value || state.attachment || state.taskImage)) {
+      // An unsubmitted new chat doesn't have a row. Return to its draft via New chat.
+      const draftId = chats.has(previousId) ? previousId : "";
+      drafts.set(draftId, { value: input.value, attachment: state.attachment, taskImage: state.taskImage });
     }
-    const latest = turns.pop() || [];
-    const task = latest.find(({ role }) => role === "user")?.content || "";
-    const latestJson = JSON.stringify(latest);
-    let chars = previous.length - latestJson.length;
-    let bytes = utf8Bytes(previous) - utf8Bytes(latestJson);
-    const ranked = turns.map((turn, index) => ({
-      turn, index, score: relevance(turn.map(({ content }) => content).join("\n"), task)
-    })).sort((left, right) => right.score - left.score || right.index - left.index);
-    const selected = [];
-    for (const entry of ranked) {
-      const json = JSON.stringify(entry.turn);
-      const charCost = json.length - 1;
-      const byteCost = utf8Bytes(json) - 1;
-      if (charCost > chars || byteCost > bytes) continue;
-      selected.push(entry);
-      chars -= charCost;
-      bytes -= byteCost;
+    const key = chats.has(activeChatId) ? activeChatId : "";
+    const draft = drafts.get(key);
+    drafts.delete(key);
+    input.value = draft?.value || "";
+    resizeInput();
+    const clear = $("#agent-clear");
+    delete clear.dataset.confirm;
+    clear.setAttribute("aria-label", text("clear"));
+    state.pendingTask = loadPendingTask();
+    state.taskStored = true;
+    state.taskImage = state.pendingTask ? draft?.taskImage || null : null;
+    resetTaskProgress();
+    clearAttachment();
+    if (draft?.attachment) {
+      state.attachment = draft.attachment;
+      const image = state.attachment;
+      showAttachmentState(image.name, text("imageReady").replace("{size}", formatBytes(image.bytes)), "ready", image.preview);
+      updateTaskControls();
+      renderPausedTask();
     }
-    return [...selected.sort((left, right) => left.index - right.index).flatMap(({ turn }) => turn), ...latest];
+    if ($("#agent-status").dataset.status === "online") setStatus("online");
+    window.XiaoHeRetrieval?.reset?.();
+  }
+
+  function selectChat(id) {
+    const owner = taskOwner();
+    return withTaskLock(owner, () => {
+      if (state.historyOwner !== owner || state.processingImage || (id && !chats.has(id))) return false;
+      if (id === activeChatId || (!id && !state.messages.length && !state.pendingTask)) return true;
+      if (state.pendingTask && !state.taskStored) {
+        recents.warn();
+        return false;
+      }
+      const nextId = id || window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+      if (!persistChats(nextId)) return false;
+      const previousId = activeChatId;
+      activeChatId = nextId;
+      state.messages = chats.get(nextId)?.messages.slice() || [];
+      restoreChatControls(previousId);
+      renderHistory();
+      return true;
+    });
+  }
+
+  function renameChat(id, value) {
+    const owner = taskOwner();
+    const title = chatTitle(value);
+    return withTaskLock(owner, () => {
+      const chat = chats.get(id);
+      if (!chat || !title || state.historyOwner !== owner) return false;
+      const previous = chat.title;
+      chat.title = title;
+      if (!persistChats()) {
+        chat.title = previous;
+        return false;
+      }
+      updateRecents();
+      return true;
+    });
   }
 
   function clamp(value, min, max) {
@@ -913,6 +1029,7 @@
   }
 
   function renderHistory() {
+    updateRecents();
     const list = $("#agent-messages");
     list.replaceChildren();
     if (!state.messages.length) list.append(messageElement("assistant", text("welcome"), false, "", Date.now()));
@@ -933,15 +1050,17 @@
     launcher.setAttribute("aria-expanded", String(open));
     $("#agent-widget").classList.toggle("is-open", open);
     if (open) {
+      refreshStoredHistory();
       if (!state.busy) renderHistory();
       modelPicker?.refresh();
       checkBackend();
       window.requestAnimationFrame(placePanel);
       window.setTimeout(() => {
         const target = state.pendingTask ? $("#agent-task-resume") : $("#agent-input");
-        if (!target.disabled) target.focus();
+        if (!panel.hidden && !recents?.isOpen() && !target.disabled) target.focus();
       }, 120);
     } else {
+      recents?.close();
       launcher.focus();
     }
   }
@@ -986,6 +1105,7 @@
 
   function updateTaskControls() {
     const task = state.pendingTask;
+    updateRecents();
     modelPicker?.update(state.busy, Boolean(task?.needsImage || state.attachment));
     const blocked = state.busy || Boolean(task);
     const needsImage = task?.needsImage && !state.taskImage;
@@ -1709,8 +1829,9 @@
     if (attachment && modelPicker && !modelPicker.acceptsImage()) return;
 
     const owner = taskOwner();
+    const targetId = activeChatId;
     return withTaskLock(owner, async () => {
-      if (owner !== taskOwner() || state.busy || state.pendingTask) return;
+      if (owner !== taskOwner() || state.busy || state.pendingTask || targetId !== activeChatId) return;
       if (loadPendingTask()) {
         adoptStoredTask();
         return;
@@ -1918,6 +2039,7 @@
   function init() {
     const widget = $("#agent-widget");
     if (!widget) return;
+    recents = window.XiaoHeRecents?.create({ locale, onSelect: selectChat, onRename: renameChat });
     modelPicker = window.XiaoHeModels?.create({ locale, owner: taskOwner, apiBase, changed() {
       if (state.pendingTask) renderPausedTask();
       if (state.checked) setStatus("online");
@@ -1958,11 +2080,11 @@
       updateSemanticButton();
       if (state.runningOwner && state.runningOwner !== owner) state.taskController?.abort();
       if (state.historyOwner !== owner) {
+        recents?.close();
+        drafts.clear();
         state.historyOwner = owner;
         state.messages = loadHistory();
-        if ($("#agent-status").dataset.status === "online") setStatus("online");
-        clearAttachment();
-        $("#agent-input").value = "";
+        restoreChatControls();
         renderHistory();
         adoptStoredTask();
       }
@@ -1995,11 +2117,13 @@
       delete button.dataset.confirm;
       button.setAttribute("aria-label", text("clear"));
       const owner = taskOwner();
+      const targetId = activeChatId;
       await withTaskLock(owner, () => {
-        if (owner !== taskOwner() || state.busy) return;
+        if (owner !== taskOwner() || state.busy || targetId !== activeChatId) return;
         if (state.pendingTask) clearPendingTask(state.pendingTask);
         else removeStoredTask(loadPendingTask());
         resetTaskProgress();
+        drafts.delete(activeChatId);
         state.messages = [];
         if ($("#agent-status").dataset.status === "online") setStatus("online");
         window.XiaoHeRetrieval?.reset?.();
@@ -2063,7 +2187,9 @@
       });
     });
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !$("#agent-panel").hidden) setOpen(false);
+      if (event.key !== "Escape" || event.defaultPrevented || $("#agent-panel").hidden) return;
+      if (recents?.isOpen()) recents.close();
+      else setOpen(false);
     });
     document.addEventListener("pointerdown", (event) => {
       const panel = $("#agent-panel");

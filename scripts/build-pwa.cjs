@@ -16,7 +16,7 @@ for (const [, url] of read("index.html").matchAll(/<(?:script|link|img)\b[^>]*?\
   }
 }
 for (const { src } of JSON.parse(read("manifest.webmanifest")).icons) {
-  if (/^assets\/pwa\/[\w-]+\.png$/.test(src)) urls.add(src);
+  if (/^assets\/pwa\/[\w-]+\.png(?:\?v=[\w.-]+)?$/.test(src)) urls.add(src);
 }
 
 // Follow local voice module imports and the recording worklet, including

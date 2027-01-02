@@ -48,6 +48,25 @@ async function checkManifest(page, site) {
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   assert.ok(manifest.name && manifest.short_name);
+  assert.equal(manifest.background_color, "#ffffff");
+  // Check the actual encoded backgrounds, including the separate iOS icon.
+  const tiles = await page.evaluate(async sources => {
+    const urls = new Set([...sources, ...Array.from(document.querySelectorAll(
+      'link[rel="apple-touch-icon"],link[rel="icon"]'), link => link.getAttribute("href"))]);
+    return Promise.all(Array.from(urls, async src => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = img.naturalWidth;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const max = img.naturalWidth - 1;
+      return [[0, 0], [max, 0], [max, max], [0, max]].every(([x, y]) =>
+        ctx.getImageData(x, y, 1, 1).data.every(channel => channel === 255));
+    }));
+  }, manifest.icons.map(icon => icon.src));
+  assert.deepEqual(tiles, [true, true, true, true]);
   for (const [size, purpose] of [[192, "any"], [512, "any"], [512, "maskable"]]) {
     const icon = manifest.icons.find(item => item.sizes === `${size}x${size}` &&
       (item.purpose || "any").split(" ").includes(purpose));

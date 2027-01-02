@@ -9,14 +9,15 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="小何英语">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/pwa/icon-192.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/pwa/icon-192.png?v=white">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png?v=white">
   <link rel="preconnect" href="https://xiaohe-english-agent-hexin11.hexin20021111.workers.dev" crossorigin>
   <title>何鑫天下第一帅</title>
   <link rel="stylesheet" href="css/style.css?v=20270102accountdot">
   <link rel="stylesheet" href="css/calendar.css?v=20270102venues">
   <link rel="stylesheet" href="css/ielts.css?v=20261229rag">
   <link rel="stylesheet" href="css/agent-knowledge.css?v=20261229rag">
+  <link rel="stylesheet" href="css/agent-recents.css?v=20270102chats">
   <link rel="stylesheet" href="css/ielts-import.css?v=20261227practice">
   <link rel="stylesheet" href="css/ielts-viewer.css?v=20261227practice">
   <link rel="stylesheet" href="css/cat-motion.css?v=20261206cat">
@@ -53,7 +54,8 @@
   <script src="vendor/xiaohe-langgraph.js?v=1.8.2" defer></script>
   <script src="js/agent-graph.js?v=20270102models" defer></script>
   <script src="js/agent-models.js?v=20270102gpt6" defer></script>
-  <script src="js/agent.js?v=20270102models" defer></script>
+  <script src="js/agent-recents.js?v=20270102chats" defer></script>
+  <script src="js/agent.js?v=20270102chats" defer></script>
   <script src="js/agent-cat-motion.js?v=20261206cat" defer></script>
   <script src="js/lesson-editor.js?v=20260723b" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
@@ -1315,7 +1317,7 @@
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
       </button>
     </form>
-    <img src="assets/pwa/icon-192.png" alt="" width="74" height="74">
+    <img src="assets/pwa/icon-192.png?v=white" alt="" width="74" height="74">
     <h2 id="pwa-title">安装小何英语</h2>
     <p id="pwa-description"></p>
     <ol id="pwa-steps"></ol>
