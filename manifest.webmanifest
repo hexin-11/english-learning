@@ -1,0 +1,22 @@
+{
+  "name": "小何英语",
+  "short_name": "小何英语",
+  "lang": "zh-CN",
+  "description": "学习英语课程，复习单词，练习雅思，和小何一起进步。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#fbfbfa",
+  "background_color": "#fbfbfa",
+  "categories": ["education"],
+  "icons": [
+    { "src": "assets/pwa/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "assets/pwa/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "assets/pwa/maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "继续学习", "url": "./#lessons" },
+    { "name": "单词卡", "url": "./#flashcards" },
+    { "name": "雅思练习", "url": "./#ielts" }
+  ]
+}

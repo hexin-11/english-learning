@@ -113,7 +113,8 @@
       image.alt = `${normalized.name}的头像`;
     });
 
-    document.title = normalized.name;
+    document.title = window.navigator?.standalone || window.matchMedia?.("(display-mode: standalone)").matches
+      ? "小何英语" : normalized.name;
     const description = document.querySelector('meta[name="description"]');
     if (description) {
       description.content = `${normalized.name}的个人英语学习网站，支持课程点读、单词搜索、单词卡与本地学习进度。`;

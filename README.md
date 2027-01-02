@@ -330,7 +330,19 @@ Publishable key 是给网页客户端使用的公开低权限密钥，安全性�
 
 第一至第五课被标记为 `hexin20021111@gmail.com` 的账号专属课程：其他账号和访客不会加载，管理台不会列出，发布接口也会再次过滤。若旧版本曾把它们写入 `site_content`，请在 SQL Editor 运行 [`supabase/remove-private-lessons-from-public.sql`](supabase/remove-private-lessons-from-public.sql) 清除旧公共副本；该脚本不会修改任何用户的 `user_snapshots`。
 
+## 安装小何英语
+
+用系统浏览器打开[小何英语](https://hexin-11.github.io/english-learning/)，点击首页的「安装小何」。安装后可以从桌面启动，浏览器和安装版可能需要分别登录。换设备前请先确认云同步已完成。访客学习记录和本机导入的文件不会随安装自动迁移。
+
+- iPhone 和 iPad 在 Safari 的分享菜单里选择「添加到主屏幕」，看到「作为网页 App 打开」时将它开启。
+- 安卓在 Chrome 菜单中选择「添加到主屏幕」或「安装应用」。
+- 电脑可以用 Chrome 或 Edge 的安装入口。Mac 也可以在支持的 Safari 版本中使用「添加到程序坞」。
+
+安装后请先联网打开一次。离线时可重新打开首页和练习页面，复习已经存在这台设备上的内容。首次登录、云同步、在线词典、AI 对话以及未下载的模型和音频需要网络。清除站点数据会移除离线缓存，也可能清除尚未同步的本地记录。
+
 ## 部署到 GitHub Pages
+
+修改静态文件后，运行 `npm run build:pwa` 并一同提交 `sw.js`。运行 `npm run check:pwa` 可检查离线版本是否匹配。安装了 Chrome 时可用 `npm run test:pwa` 在本地检查安装提示、离线重开、缓存隔离和恢复联网。线上有更新时可保存练习后点击「刷新更新」，或关闭所有小何页面再重开。
 
 1. 将项目提交并推送到 GitHub 仓库。
 2. 打开仓库的 `Settings → Pages`。

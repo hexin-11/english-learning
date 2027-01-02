@@ -582,11 +582,11 @@ async function streamBrowserChat(req, res, body) {
 // source, local environment files and workspace artifacts outside the web root.
 async function tutorPage(url, res) {
   const file = url.pathname === "/" ? "/index.html" : url.pathname;
-  if (file !== "/index.html" && !/^\/(?:js|css|data|assets|vendor)\/(?:[\w-]+\/)*[\w.-]+\.(?:m?js|css|png|svg|jpg|json)$/.test(file)) {
+  if (!["/index.html", "/manifest.webmanifest"].includes(file) && !/^\/(?:js|css|data|assets|vendor)\/(?:[\w-]+\/)*[\w.-]+\.(?:m?js|css|png|svg|jpg|json)$/.test(file)) {
     return sendJson(res, 404, { error: "NOT_FOUND" });
   }
   const mime = { js: "text/javascript", mjs: "text/javascript", css: "text/css", svg: "image/svg+xml", html: "text/html",
-    jpg: "image/jpeg", png: "image/png", json: "application/json" };
+    jpg: "image/jpeg", png: "image/png", json: "application/json", webmanifest: "application/manifest+json" };
   try {
     const full = await fs.promises.realpath(path.join(ROOT, file));
     if (path.relative(ROOT, full).replaceAll("\\", "/") !== file.slice(1)) throw new Error("OUTSIDE_SITE");

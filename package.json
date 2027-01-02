@@ -4,6 +4,9 @@
   "private": true,
   "description": "何鑫的英语学习网站与小何学习助手",
   "scripts": {
+    "build:pwa": "node scripts/build-pwa.cjs",
+    "check:pwa": "node scripts/build-pwa.cjs --check",
+    "test:pwa": "npm run check:pwa && node tests/pwa.browser.cjs",
     "build:langgraph": "node scripts/build-langgraph.cjs",
     "check:langgraph": "node scripts/build-langgraph.cjs --check",
     "test:graph": "npm run check:langgraph && node tests/agent-graph.test.cjs",

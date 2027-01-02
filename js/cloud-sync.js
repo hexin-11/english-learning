@@ -31,6 +31,7 @@
   const FOREGROUND_SYNC_THROTTLE_MS = 2000;
 
   let client = null;
+  let initializingClient = false;
   let activeUser = null;
   let activeRole = readRoleHint();
   let activeOwnsPrivateLessons = readPrivateLessonOwnerHint();
@@ -462,10 +463,13 @@
       script.src = SDK_URL;
       script.async = true;
       script.dataset.supabaseSdk = "true";
-      script.onload = () => window.supabase?.createClient
-        ? resolve(window.supabase)
-        : reject(new Error("SDK_LOAD_FAILED"));
-      script.onerror = () => reject(new Error("SDK_LOAD_FAILED"));
+      const failed = () => {
+        // A failed script never fires load again when the device comes online.
+        script.remove();
+        reject(new Error("SDK_LOAD_FAILED"));
+      };
+      script.onload = () => window.supabase?.createClient ? resolve(window.supabase) : failed();
+      script.onerror = failed;
       document.head.append(script);
     });
   }
@@ -1168,14 +1172,17 @@
   }
 
   async function initializeClient() {
+    if (initializingClient || client) return;
     if (!configured()) {
       showUnconfigured();
       return;
     }
 
+    initializingClient = true;
     setIndicator("saving");
     setStatus(t("connecting"));
     try {
+      if (window.navigator?.onLine === false) throw new Error("SDK_LOAD_FAILED");
       const sdk = await loadSdk();
       client = sdk.createClient(
         window.APP_CONFIG.supabaseUrl.trim(),
@@ -1206,6 +1213,8 @@
       setIndicator("error");
       setStatus(friendlyError(error), "error");
       $("#account-auth-form").hidden = true;
+    } finally {
+      initializingClient = false;
     }
   }
 
@@ -1215,7 +1224,10 @@
 
     window.addEventListener("hexin:data-changed", markLocalChange);
     window.addEventListener("storage", markLocalChange);
-    window.addEventListener("online", () => scheduleBackgroundSync(0));
+    window.addEventListener("online", () => {
+      if (!client) initializeClient();
+      else scheduleBackgroundSync(0);
+    });
     window.addEventListener("focus", () => {
       if (Date.now() - lastBackgroundSyncAt >= FOREGROUND_SYNC_THROTTLE_MS) {
         scheduleBackgroundSync(0);
@@ -1232,6 +1244,7 @@
     }
     $("#account-button").addEventListener("click", () => {
       dialog.showModal();
+      if (!client && window.navigator?.onLine !== false) initializeClient();
       if (activeUser && !busy) syncNow();
     });
     $("#account-dialog-close").addEventListener("click", () => dialog.close());

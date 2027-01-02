@@ -1,0 +1,101 @@
+.home-intro, #pwa-install, .pwa-notice, .pwa-close {
+  display: flex;
+  align-items: center;
+}
+.home-intro {
+  width: 100%;
+  justify-content: space-between;
+  gap: 8px;
+}
+.home-intro .eyebrow { overflow-wrap: anywhere; }
+#pwa-install, .pwa-close, .pwa-notice button {
+  cursor: pointer;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+#pwa-install {
+  flex: none;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 560;
+}
+#pwa-install svg, .pwa-close svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#pwa-install:hover, .pwa-close:hover { background: var(--surface-hover); }
+
+#pwa-dialog {
+  width: min(396px, 100% - 32px);
+  max-height: calc(100dvh - 40px);
+  padding: 32px 24px 22px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  text-align: center;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--popover-shadow);
+  overscroll-behavior: contain;
+}
+#pwa-dialog::backdrop { background: rgb(15 15 15 / 38%); }
+html:has(#pwa-dialog[open]) { overflow: hidden; }
+.pwa-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+  border-radius: 50%;
+}
+#pwa-dialog img { margin: 0 auto; border-radius: 22%; }
+#pwa-title { margin: 14px 0 4px; font-size: 22px; line-height: 1.4; }
+#pwa-description { margin: 0; font-size: 14px; }
+#pwa-steps {
+  margin: 20px 0 0;
+  padding: 16px 16px 16px 40px;
+  border-radius: 14px;
+  text-align: left;
+  background: var(--surface-soft);
+  font-size: 14px;
+}
+#pwa-steps li { padding-left: 3px; }
+#pwa-steps li + li { margin-top: 10px; }
+#pwa-steps li::marker { color: var(--muted); font-weight: 650; }
+#pwa-confirm { margin-top: 20px; width: 100%; min-height: 44px; }
+#pwa-availability {
+  margin: 16px auto 0;
+  text-wrap: pretty;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--muted) 74%, var(--ink));
+}
+.pwa-notice {
+  justify-content: center;
+  padding: 6px 16px;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.pwa-notice button {
+  min-height: 34px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (display-mode: standalone) {
+  #pwa-install { display: none; }
+  .site-footer { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
+@media (pointer: coarse) {
+  #pwa-install, .pwa-notice button { min-height: 44px; }
+}
