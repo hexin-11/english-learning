@@ -10,9 +10,9 @@
   "background_color": "#ffffff",
   "categories": ["education"],
   "icons": [
-    { "src": "assets/pwa/icon-192.png?v=white", "type": "image/png", "sizes": "192x192", "purpose": "any" },
-    { "src": "assets/pwa/icon-512.png?v=white", "type": "image/png", "sizes": "512x512", "purpose": "any" },
-    { "src": "assets/pwa/maskable-512.png?v=white", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+    { "src": "assets/pwa/icon-192.png?v=white-idle", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "assets/pwa/icon-512.png?v=white-idle", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "assets/pwa/maskable-512.png?v=white-idle", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
   ],
   "shortcuts": [
     { "name": "继续学习", "url": "./#lessons" },

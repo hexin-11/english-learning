@@ -7,7 +7,7 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 const root = path.resolve(__dirname, "..");
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.webmanifest"), "utf8"));
-const logo = fs.readFileSync(path.join(root, "assets/xiaohe-handdrawn-smile.png")).toString("base64");
+const logo = fs.readFileSync(path.join(root, "assets/xiaohe-handdrawn.png")).toString("base64");
 
 (async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
