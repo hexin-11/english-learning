@@ -14,6 +14,22 @@
   const hasPending = round => Boolean(round?.calls.some((call, i) => !round.results[i]));
   const modelNodes = ["bid", "consult", "teach", "practice", "review", "revise"];
   const finishOrPause = state => state.paused ? "pause" : state.answer ? END : null;
+  const reserve = 384;
+
+  // A fresh budget can solve a partially spent turn, but not an oversized
+  // prompt. In the latter case condense only reference material, retaining
+  // the original user message and the guard separating it from evidence.
+  function fitPrompt(prompt, request, estimate, teamBudget) {
+    const limit = teamBudget - reserve;
+    if (estimate(prompt) <= limit) return prompt;
+    if (prompt.history?.length !== 2 || prompt.history[1].role !== "assistant") return null;
+    const withReference = content => ({ ...prompt, history: [prompt.history[0], { role: "assistant", content }] });
+    const remaining = limit - estimate(withReference(""));
+    if (remaining <= 0) return null;
+    const short = window.XiaoHeContext.compactText(prompt.history[1].content, request, remaining,
+      text => estimate(JSON.stringify(text)));
+    return short && estimate(withReference(short)) <= limit ? withReference(short) : null;
+  }
 
   function routeTurn({ turn }) {
     if (turn.actor === "browser") return "localExercise";
@@ -56,7 +72,8 @@
   async function run(runtime) {
     const { task, active, timeLeft, checkpoint, maxIdle, teamBudget, agents, estimate, language } = runtime;
     const seen = new Map();
-    let plan, sources;
+    let plan, sources, check;
+    const quality = window.XiaoHeQuality;
     let tries = 0;
     const guard = () => {
       active();
@@ -109,15 +126,21 @@
       .addNode("model", step("model", async state => {
         if (!guard()) return budget();
         if (tries++) runtime.retrying?.();
+        const profile = quality?.profile(task, sources);
         let result;
         try {
-          result = await runtime.model({ sources, stalled: state.stalled });
+          result = await runtime.model({ sources, stalled: state.stalled, holdDraft: Boolean(profile) });
         } catch (error) {
           if (error.code === "TIMEOUT" && !guard()) return budget();
           throw error;
         }
         active();
-        if (!result.toolCalls.length) return { answer: runtime.finish(result) };
+        if (!result.toolCalls.length) {
+          if (!profile) return { answer: runtime.finish(result) };
+          check = quality.assess(task, sources, result.reply, language, profile);
+          if (check.specialist) return { response: result, specialist: check.specialist };
+          return { answer: runtime.finish({ ...result, reply: check.reply }) };
+        }
         const round = { calls: result.toolCalls, provider: result.provider, results: result.toolCalls.map(() => null) };
         task.trace.push(round);
         task.continuationProvider = result.provider;
@@ -125,6 +148,22 @@
         runtime.addSteps(round.calls.length);
         return { pending: true, stalled: false };
       }), { retryPolicy: retry })
+      // A single optional check, never retried and never routed to tools.
+      // Abort and account changes still take precedence over fallback text.
+      .addNode("verify", step("verify", async state => {
+        if (timeLeft() > 2000 && estimate(state.specialist) + reserve <= state.tokens) {
+          let result;
+          try {
+            result = await runtime.model({ specialist: state.specialist });
+          } catch {
+            active();
+          }
+          active();
+          const reply = quality.accept(check, result);
+          if (reply) return { answer: runtime.finish(reply === check.reply ? state.response : { ...result, reply }) };
+        }
+        return { answer: runtime.finish({ ...state.response, reply: check.fallback || check.warning + "\n" + check.reply }) };
+      }))
       .addNode("tools", step("tools", async state => {
         if (!guard()) return budget();
         const round = task.trace.at(-1);
@@ -167,8 +206,16 @@
         runtime.show(turn);
         tries = 0;
         if (turn.actor === "browser") return { turn, specialist: null };
-        const specialist = agents.prompt(plan, current, turn, state.evidence, task.history);
-        if (estimate(specialist) + 384 > state.tokens) return { paused: "taskTeamBudget" };
+        const specialist = fitPrompt(agents.prompt(plan, current, turn, state.evidence, task.history),
+          plan.request, estimate, teamBudget);
+        if (!specialist) {
+          const reply = ({ en: "This request exceeds one study session's budget. Please use fewer materials or a shorter request.",
+            ko: "요청이 협업 한도를 넘었어요. 자료를 줄이거나 요청을 짧게 해 주세요.",
+            ja: "協力学習の上限を超えました。資料を減らすか、依頼を短くしてください。" })[language] ||
+            "这一步超出单次协作预算。请减少资料或缩短要求后再试。";
+          return { answer: runtime.finish({ reply, provider: "browser" }) };
+        }
+        if (estimate(specialist) + reserve > state.tokens) return { paused: "taskTeamBudget" };
         return { turn, specialist };
       }))
       .addNode("localExercise", step("localExercise", state => ({
@@ -178,9 +225,9 @@
       // cannot issue tools or retry itself, and only replaces a flawed draft.
       .addNode("repairExplanation", step("repairExplanation", async state => {
         const specialist = agents.repairPrompt(plan, state.specialist);
-        if (!guard() || estimate(specialist) + 384 > state.tokens) return {};
+        if (!guard() || estimate(specialist) + reserve > state.tokens) return {};
         const response = await runtime.model({ specialist });
-        const better = !agents.needsExplanationRepair(plan, response.reply)
+        const better = !quality?.unsafeRevision(response.reply) && !agents.needsExplanationRepair(plan, response.reply)
           && !/^(?:DELEGATE|TAKE|ASK|NOTE|BID|REVISE)\b/.test(response.reply);
         return { response: better ? response : state.response,
           tokens: state.tokens - estimate(specialist) - estimate(response.reply) };
@@ -202,7 +249,7 @@
       builder.addNode(name, step(name, async state => {
         if (!guard()) return budget();
         const spent = ++tries * estimate(state.specialist);
-        if (spent + 384 > state.tokens) return { paused: "taskTeamBudget" };
+        if (spent + reserve > state.tokens) return { paused: "taskTeamBudget" };
         if (tries > 1) runtime.retrying?.();
         try {
           const response = await runtime.model({ specialist: state.specialist });
@@ -228,7 +275,8 @@
       .addEdge("single", END)
       .addEdge("explain", END)
       .addConditionalEdges("retrieve", state => state.paused ? "pause" : "model", ["pause", "model"])
-      .addConditionalEdges("model", state => finishOrPause(state) || "tools", ["tools", "pause", END])
+      .addConditionalEdges("model", state => finishOrPause(state) || (state.specialist ? "verify" : "tools"), ["tools", "verify", "pause", END])
+      .addEdge("verify", END)
       .addConditionalEdges("tools", state => state.paused ? "pause" : "retrieve", ["pause", "retrieve"])
       .addEdge(["courseResearch", "knowledgeLookup"], "assemble")
       .addConditionalEdges("assemble", state => finishOrPause(state) || "assign", ["assign", "pause", END])

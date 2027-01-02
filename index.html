@@ -15,6 +15,8 @@
   <title>何鑫天下第一帅</title>
   <link rel="stylesheet" href="css/style.css?v=20270102accountdot">
   <link rel="stylesheet" href="css/calendar.css?v=20270102venues">
+  <link rel="stylesheet" href="css/study-plan.css?v=20270102learn">
+  <link rel="stylesheet" href="css/agent-memory.css?v=20270102learn">
   <link rel="stylesheet" href="css/ielts.css?v=20261229rag">
   <link rel="stylesheet" href="css/agent-knowledge.css?v=20261229rag">
   <link rel="stylesheet" href="css/agent-recents.css?v=20270102chats">
@@ -26,7 +28,7 @@
   <script src="js/course-privacy.js?v=20260722a" defer></script>
   <script src="js/public-content.js?v=20260722b" defer></script>
   <script src="data/pronunciations.js?v=20260722a" defer></script>
-  <script src="js/account-workspace.js?v=20261227dates" defer></script>
+  <script src="js/account-workspace.js?v=20270102learn" defer></script>
   <script src="js/calendar-store.js?v=20261227dates" defer></script>
   <script src="js/storage.js?v=20260723dictionaryfavorites" defer></script>
   <script src="js/voice-recorder.js?v=20261227smooth" defer></script>
@@ -40,27 +42,31 @@
   <script src="js/profile.js?v=20270102pwa" defer></script>
   <script src="js/weather.js?v=20260722z" defer></script>
   <script src="js/config.js?v=20270102reset" defer></script>
-  <script src="js/sync-core.js?v=20261227dates" defer></script>
-  <script src="js/cloud-sync.js?v=20270102autoindex" defer></script>
+  <script src="js/sync-core.js?v=20270102learn" defer></script>
+  <script src="js/cloud-sync.js?v=20270102learn" defer></script>
   <script src="js/admin.js?v=20260722c" defer></script>
   <script src="js/agent-context.js?v=20261217recall" defer></script>
-  <script src="js/agent-tool-context.js?v=20261229rag" defer></script>
-  <script src="js/agent-memory.js?v=20261217recall" defer></script>
-  <script src="js/agent-tools.js?v=20261225edit" defer></script>
+  <script src="js/agent-tool-context.js?v=20270102learn" defer></script>
+  <script src="js/agent-memory.js?v=20270102learn" defer></script>
+  <script src="js/agent-tools.js?v=20270102learn" defer></script>
   <script src="js/agent-vector-store.js?v=20270102autoindex" defer></script>
-  <script src="js/agent-knowledge.js?v=20270102autoindex" defer></script>
-  <script src="js/agent-retrieval.js?v=20270102autoindex" defer></script>
+  <script src="js/agent-knowledge.js?v=20270102learn" defer></script>
+  <script src="js/agent-ranking.js?v=20270102learn" defer></script>
+  <script src="js/agent-memory-search.js?v=20270102learn" defer></script>
+  <script src="js/agent-retrieval.js?v=20270102learn" defer></script>
   <script src="js/agent-indexer.js?v=20270102autoindex" defer></script>
-  <script src="js/agent-team.js?v=20270102models" defer></script>
+  <script src="js/agent-team.js?v=20270102learn" defer></script>
+  <script src="js/agent-grammar.js?v=20270102learn" defer></script>
+  <script src="js/agent-quality.js?v=20270102learn" defer></script>
   <script src="vendor/xiaohe-langgraph.js?v=1.8.2" defer></script>
-  <script src="js/agent-graph.js?v=20270102models" defer></script>
+  <script src="js/agent-graph.js?v=20270102learn" defer></script>
   <script src="js/agent-models.js?v=20270102gpt6" defer></script>
   <script src="js/agent-recents.js?v=20270102chats" defer></script>
-  <script src="js/agent.js?v=20270102team16k" defer></script>
+  <script src="js/agent.js?v=20270102learn" defer></script>
   <script src="js/agent-cat-motion.js?v=20261206cat" defer></script>
   <script src="js/lesson-editor.js?v=20270102autoindex" defer></script>
   <script src="js/exporter.js?v=20260722j" defer></script>
-  <script src="js/spelling.js?v=20261226mic" defer></script>
+  <script src="js/spelling.js?v=20270102learn" defer></script>
   <script src="js/assessment.js?v=20261226mic" defer></script>
   <script src="js/app.js?v=20261227practice" defer></script>
   <script src="data/ielts-dates.js?v=20261227dates" defer></script>
@@ -75,7 +81,8 @@
   <script src="js/ielts-viewer.js?v=20261227retry" defer></script>
   <script src="js/ielts-grading.js?v=20261227practice" defer></script>
   <script src="js/ielts-knowledge.js?v=20270102autoindex" defer></script>
-  <script src="js/ielts.js?v=20270102autoindex" defer></script>
+  <script src="js/ielts.js?v=20270102learn" defer></script>
+  <script src="js/study-plan.js?v=20270102learn" defer></script>
   <script src="js/pwa.js?v=1" defer></script>
 </head>
 <body>
@@ -287,6 +294,8 @@
         </div>
         <div class="stats-grid" id="stats-grid" aria-live="polite"></div>
       </section>
+
+      <section class="section-block" id="study-plan-root" aria-labelledby="study-plan-title" hidden></section>
 
       <section class="section-block" aria-labelledby="recent-title">
         <div class="section-heading">
@@ -885,6 +894,7 @@
       <div class="agent-quick-actions" aria-label="快捷提问">
         <button class="agent-quick-action" id="agent-semantic" type="button" aria-pressed="false">语义检索</button>
         <button class="agent-quick-action" type="button" data-xh-knowledge>知识库</button>
+        <button class="agent-quick-action" type="button" id="xh-memory-open">学习记忆</button>
         <button class="agent-quick-action" type="button" data-ielts-browser>官网助手</button>
         <button class="agent-quick-action" type="button" data-agent-copy="dialogue" data-agent-prompt="dialoguePrompt">英语对话</button>
         <button class="agent-quick-action" type="button" data-agent-copy="team" data-agent-prompt="teamPrompt">协作学习</button>

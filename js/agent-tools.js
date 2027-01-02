@@ -67,8 +67,8 @@
     };
   }
 
-  function allWords() {
-    return lessons().flatMap((lesson) => (lesson.words || []).map((word, index) => ({
+  function allWords(source = lessons()) {
+    return source.flatMap((lesson) => (lesson.words || []).map((word, index) => ({
       ...word,
       id: `${lesson.id}:${word._id || index}`,
       lessonId: lesson.id,
@@ -303,6 +303,9 @@
     }
     parts.push(raw.slice(start));
     const passive = EXAMPLE_OR_CONDITION.test(visible) || CANCELED.test(visible);
+    // A request to remove a redundant word from a sentence is an exercise.
+    const editingText = /(?:句子|这句话|英文|问句).{0,20}(?:多了|错误|多余|改正|删)|(?:多余|多了).{0,8}(?:词|字母|介词)|删(?:除|掉|去)?.{0,8}(?:连接词|介词|冠词|代词|形容词|助动词|标点|字母)/.test(visible)
+      && !/课|教材|学习记录|lesson|course/i.test(visible);
     return parts.flatMap((value) => {
       const text = commandText(value).trim();
       if (!text) return [];
@@ -311,7 +314,7 @@
       const has = (kind) => actions.some(([action]) => action === kind);
       return actions.filter(([kind]) => {
         if (kind === "favorite_word") return !has("unfavorite_word") && !has("navigate");
-        if (kind === "delete_lesson") return !has("unfavorite_word") && !/删除记忆/.test(text);
+        if (kind === "delete_lesson") return !editingText && !has("unfavorite_word") && !/删除记忆/.test(text);
         if (kind === "add_item") return !has("favorite_word") && !has("review") && !has("create_lesson");
         if (kind === "mastered") return !has("review");
         if (kind === "export_lesson") return !has("create_presentation");
@@ -409,9 +412,10 @@
     };
   }
 
-  function lessonDetail(reference, includeExamples = false) {
-    const lesson = findLesson(reference);
+  function lessonDetail(reference, includeExamples, lessonFilter) {
+    const lesson = lessonForAction(reference) || findLesson(reference);
     if (!lesson) return { ok: false, error: "LESSON_NOT_FOUND" };
+    if (lessonFilter && !lessonFilter(lesson)) return { ok: false, error: "TARGET_MISMATCH" };
     return {
       ok: true,
       lesson: {
@@ -437,12 +441,13 @@
     };
   }
 
-  async function searchCourse(query, checkActive, retrieval) {
+  async function searchCourse(query, checkActive, retrieval, lessonFilter) {
     const normalized = cleanText(query, 120).toLocaleLowerCase();
     if (!normalized) return { ok: false, error: "EMPTY_QUERY" };
-    const related = await window.XiaoHeRetrieval?.search?.(normalized, retrieval);
+    const related = await window.XiaoHeRetrieval?.search?.(normalized, { ...retrieval, lessonFilter });
     checkActive();
-    const wordMatches = allWords().filter((word) => {
+    const source = lessonFilter ? lessons().filter(lessonFilter) : lessons();
+    const wordMatches = allWords(source).filter((word) => {
       return String(word.english || "").toLocaleLowerCase().includes(normalized)
         || String(word.chinese || "").includes(normalized);
     }).slice(0, 30).map((word) => ({
@@ -452,7 +457,7 @@
       ipa: word.ipa,
       chinese: word.chinese
     }));
-    const sentenceMatches = lessons().flatMap((lesson) => (lesson.sentences || []).flatMap((sentence) => {
+    const sentenceMatches = source.flatMap((lesson) => (lesson.sentences || []).flatMap((sentence) => {
       const matched = String(sentence.english || "").toLocaleLowerCase().includes(normalized)
         || String(sentence.chinese || "").includes(normalized);
       return matched ? [{ lessonId: lesson.id, lessonTitle: lesson.title, english: sentence.english, chinese: sentence.chinese }] : [];
@@ -625,9 +630,9 @@
   function matchDirectCommand(message) {
     const value = String(message || "").normalize("NFKC").trim().replace(/[。!]+$/, "").replace(/’/g, "'");
     if (isNonAction(value)) return [];
-    const prefix = value.match(/^(?:(?:请|帮我|给我|麻烦|帮忙)\s*)*(取消收藏|移出收藏|加入收藏|收藏)\s*(?:一下\s*)?([a-z][a-z'-]{0,79})$/i)
+    const prefix = value.match(/^(?:(?:请|帮我|给我|麻烦|帮忙)\s*)*(取消收藏|移出收藏|加入收藏|收藏)\s*(?:一下\s*)?(?:单词\s*)?([a-z][a-z'-]{0,79})$/i)
       || value.match(/^please\s+((?:un)?favou?rite)\s+([a-z][a-z'-]{0,79})$/i);
-    const suffix = value.match(/^(?:(?:请|帮我|给我|把|将|麻烦)\s*)*([a-z][a-z'-]{0,79})\s*(?:帮我|给我)?(取消收藏|移出收藏|加入收藏|收藏)(?:一下|起来)?$/i);
+    const suffix = value.match(/^(?:(?:请|帮我|给我|把|将|麻烦)\s*)*(?:单词\s*)?([a-z][a-z'-]{0,79})\s*(?:帮我|给我)?(取消收藏|移出收藏|加入收藏|收藏)(?:一下|起来)?$/i);
     if (!prefix && !suffix) return [];
     const word = prefix ? prefix[2] : suffix[1];
     if (/^(?:it|this|that|them|these|those|all|everything)$/i.test(word)) return [];
@@ -784,13 +789,23 @@
     return terms.some((phrase) => (" " + phrase.replace(/\s+/g, " ") + " ").includes(" " + word + " "));
   }
 
+  // A model may shorten the user's search to one word. Keep the original
+  // scope on both the exact and semantic paths, including each tool round.
+  const COURSE_READS = new Set(["list_lessons", "get_lesson_detail", "search_course"]);
+
   // The model proposes arguments. Only the current user message can authorize a write.
   function actionPolicy(call, message) {
     const blocked = exclusions(message);
-    if (blocked.tools || (blocked.dictionary && call?.name === "lookup_dictionary_word")
+    const readScope = COURSE_READS.has(call?.name) ? window.XiaoHeRanking?.scope?.(message) : null;
+    if (blocked.tools || readScope?.noKnowledge || (blocked.dictionary && call?.name === "lookup_dictionary_word")
       || (blocked.review && ["get_review_material", "get_learning_overview"].includes(call?.name))
-      || (blocked.lessons && ["get_learning_overview", "list_lessons", "get_lesson_detail", "search_course", "get_review_material"].includes(call?.name))) {
+      || (blocked.lessons && (["get_learning_overview", "get_review_material"].includes(call?.name)
+        || (COURSE_READS.has(call?.name) && !readScope?.alternative)))) {
       return { error: "ACTION_NOT_REQUESTED" };
+    }
+    if (readScope?.restricted) {
+      if (readScope.excluded.size && !readScope.alternative) return { error: "ACTION_NOT_REQUESTED" };
+      return { lessonFilter: readScope.allowsLesson };
     }
     if (!MUTATING_TOOLS.has(call?.name) && call?.name !== "navigate_to_page") return {};
     const args = call.args || {};
@@ -1072,9 +1087,9 @@
     if (requiresConfirmation(call, message) && approved !== true) return { ok: false, error: "CONFIRMATION_REQUIRED" };
     const handlers = {
       get_learning_overview: () => ({ ok: true, ...learningOverview() }),
-      list_lessons: () => ({ ok: true, lessons: lessons().map(lessonSummary) }),
-      get_lesson_detail: () => lessonDetail(args.lesson, args.includeExamples === true),
-      search_course: () => searchCourse(args.query, checkActive, retrieval),
+      list_lessons: () => ({ ok: true, lessons: (policy.lessonFilter ? lessons().filter(policy.lessonFilter) : lessons()).map(lessonSummary) }),
+      get_lesson_detail: () => lessonDetail(args.lesson, args.includeExamples === true, policy.lessonFilter),
+      search_course: () => searchCourse(args.query, checkActive, retrieval, policy.lessonFilter),
       lookup_dictionary_word: () => lookupDictionaryWord(args),
       get_review_material: () => reviewMaterial(args),
       create_lesson: () => createLesson(args),

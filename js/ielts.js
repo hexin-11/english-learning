@@ -69,6 +69,7 @@
       else delete all[set.id];
       localStorage.setItem(key, JSON.stringify(all));
       if (key === resultKey) window.dispatchEvent(new CustomEvent("hexin:data-changed", { detail: { key } }));
+      else window.dispatchEvent(new CustomEvent("hexin:ielts-results"));
       // Only mistake numbers affect the knowledge base. No answers or attempt
       // history should be attached to this notification.
       if (JSON.stringify(previousWrong) !== JSON.stringify(record?.wrong || []) && (!local(set) || knowledge?.has(set.id))) {
@@ -477,6 +478,13 @@
       catalogue();
     } catch { warn("试卷导入失败，请检查文件和浏览器存储权限。"); }
   };
+  window.addEventListener("hexin:ielts-focus", event => {
+    const next = event.detail?.category;
+    // A plan shortcut must never discard a paper already in progress.
+    if (active || !Object.hasOwn(labels, next)) return;
+    category = next;
+    year = "";
+  });
   window.addEventListener("hashchange", route);
   window.addEventListener("hexin:auth-changed", route);
   window.addEventListener("storage", event => {

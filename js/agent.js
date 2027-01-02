@@ -5,6 +5,7 @@
   const TASK_STORAGE_KEY = "hexin-xiaohe-task:v1";
   const originalHistories = new WeakMap();
   const retrievalSources = new WeakMap();
+  const runStats = new WeakMap();
   let modelPicker, recents;
 
   function selectedModel() {
@@ -18,6 +19,31 @@
   function sourceNames(items) {
     if (!Array.isArray(items)) return [];
     return [...new Set(items.filter(value => typeof value === "string" && value.trim() && value.length <= 100))].slice(0, 8);
+  }
+  function rememberSources(task, context, trace) {
+    const labels = new Set(retrievalSources.get(task) || []);
+    const course = (lesson, example) => {
+      if (!lesson?.number || !lesson.title) return;
+      const name = "第" + lesson.number + "课 · " + lesson.title;
+      const excerpt = example && (lesson.words?.[0]?.english || lesson.sentences?.[0]?.english || lesson.notes?.[0]?.title);
+      if (!window.XiaoHeMemory?.safe?.(name + (excerpt || ""))) return;
+      if (![...labels].some(label => label === name || label.startsWith(name + " · "))) {
+        labels.add(chatTitle(name + (excerpt ? " · " + excerpt : "")));
+      }
+    };
+    if (Array.isArray(context?.relevantLessons)) context.relevantLessons.forEach(lesson => course(lesson, true));
+    if (Array.isArray(context?.ieltsKnowledge)) context.ieltsKnowledge.forEach(item => labels.add(item?.source));
+    for (const round of trace || []) {
+      for (const entry of round.results || []) {
+        if (entry?.result?.ok) course(entry.result.lesson, false);
+      }
+    }
+    if (labels.size) retrievalSources.set(task, sourceNames([...labels]));
+  }
+  function audit(data) {
+    if (!data || !Number.isSafeInteger(data.calls) || data.calls <= 0 || data.calls > 10000) return;
+    const count = n => Number.isSafeInteger(n) && n > 0 ? n : 0;
+    return { calls: data.calls, reviews: count(data.reviews), tokens: count(data.tokens), ms: count(data.ms) };
   }
   const POSITION_STORAGE_KEY = "hexin-xiaohe-position:v1";
   const TASK_BUDGET_MS = 120000;
@@ -103,7 +129,7 @@
       searchFailed: "暂时无法完成联网搜索，请稍后重试。",
       semantic: "语义检索",
       fallbackSearch: "暂用关键词",
-      semanticConsent: "本页开启后，将分批把问题、课程、雅思资料、历史对话和学习记忆的文字片段发送给 Cloudflare 计算向量，消耗 Workers AI 额度。向量仅在本页缓存。要开启吗？",
+      semanticConsent: "开启后将把当前问题、课程和雅思资料片段发送给 Cloudflare 计算向量，消耗 Workers AI 额度。记忆向量需在学习记忆中单独开启。要开启吗？",
       localHistory: "登录后对话与学习记忆会自动同步"
       ,copyMessage: "复制回答"
       ,copied: "已复制"
@@ -180,7 +206,7 @@
       searchFailed: "Web search is temporarily unavailable. Please try again.",
       semantic: "Semantic search",
       fallbackSearch: "Keyword fallback",
-      semanticConsent: "Send excerpts from your questions, lessons, IELTS materials, chats and learning memory to Cloudflare for embeddings? This uses Workers AI quota. Vectors stay in this tab.",
+      semanticConsent: "Send your question and excerpts of lessons and IELTS materials to Cloudflare for embeddings? This uses Workers AI quota. Memory embeddings have a separate switch.",
       localHistory: "Sign in to sync chats and learning memory"
       ,copyMessage: "Copy response"
       ,copied: "Copied"
@@ -257,7 +283,7 @@
       searchFailed: "지금은 웹을 검색할 수 없어요. 잠시 후 다시 시도해 주세요.",
       semantic: "의미 검색",
       fallbackSearch: "키워드 검색 중",
-      semanticConsent: "질문, 수업, IELTS 자료, 대화 및 학습 기억 일부를 Cloudflare에 보내 벡터를 계산할까요? Workers AI 한도를 사용하며 벡터는 이 탭에만 저장됩니다.",
+      semanticConsent: "질문, 수업, IELTS 자료 일부를 Cloudflare에 보내 벡터를 계산할까요? Workers AI 한도를 사용하며 학습 기억 검색은 별도로 설정합니다.",
       localHistory: "로그인하면 대화와 학습 기억이 동기화됩니다"
       ,copyMessage: "답변 복사"
       ,copied: "복사됨"
@@ -334,7 +360,7 @@
       searchFailed: "ウェブ検索を利用できません。しばらくしてからお試しください。",
       semantic: "意味検索",
       fallbackSearch: "キーワードで検索中",
-      semanticConsent: "質問、教材、IELTS 資料、会話、学習メモの一部を Cloudflare に送信してベクトルを作成しますか？ Workers AI の利用枠を使い、このタブだけで保存します。",
+      semanticConsent: "質問、教材、IELTS 資料の一部を Cloudflare に送信してベクトルを作成しますか？ Workers AI の利用枠を使います。学習メモの検索は別途設定できます。",
       localHistory: "ログインすると会話と学習記憶が同期されます"
       ,copyMessage: "回答をコピー"
       ,copied: "コピーしました"
@@ -567,6 +593,7 @@
       const sources = sourceNames(item?.sources);
       return role && content ? [{ role, content, timestamp: timestamp > 0 && timestamp <= 8640000000000000 ? timestamp : 0,
         ...(item.external === true ? { external: true } : {}),
+        ...(role === "assistant" && audit(item.stats) ? { stats: audit(item.stats) } : {}),
         ...(role === "assistant" && typeof item.modelLabel === "string" ? { modelLabel: item.modelLabel.slice(0, 40) } : {}),
         ...(sources.length ? { sources } : {}),
         activity: role === "assistant" ? teamActivity(item.activity) : undefined }] : [];
@@ -659,6 +686,7 @@
       activity: message.activity,
       ...(message.modelLabel ? { modelLabel: message.modelLabel } : {}),
       ...(message.sources?.length ? { sources: message.sources } : {}),
+      ...(message.stats ? { stats: message.stats } : {}),
       ...(message.external ? { external: true } : {}),
       timestamp: Number(message.timestamp) || 0
     }));
@@ -953,7 +981,7 @@
     }, 1600);
   }
 
-  function messageElement(role, content, temporary, imagePreview, timestamp, activity, sources, modelLabel) {
+  function messageElement(role, content, temporary, imagePreview, timestamp, activity, sources, modelLabel, stats, external) {
     const item = document.createElement("article");
     item.className = `agent-message agent-message-${role}${temporary ? " is-typing" : ""}`;
     if (temporary) item.dataset.agentTyping = "true";
@@ -999,6 +1027,17 @@
       }
       item.append(details);
     }
+    if (stats) {
+      const details = document.createElement("details");
+      details.className = "agent-audit";
+      const summary = document.createElement("summary");
+      summary.textContent = "本次请求 " + stats.calls + " 次 · " + (stats.ms / 1000).toFixed(1) + " 秒";
+      const note = document.createElement("div");
+      note.textContent = "其中复核请求 " + stats.reviews + " 次。对话文本估算 " + stats.tokens.toLocaleString() +
+        " Token，不含图片、服务端提示和内部重试。实际用量以服务商记录为准。";
+      details.append(summary, note);
+      item.append(details);
+    }
     if (!temporary) {
       const meta = document.createElement("footer");
       meta.className = "agent-message-meta";
@@ -1011,6 +1050,15 @@
         copyButton.title = text("copyMessage");
         copyButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg><span></span>';
         meta.append(copyButton);
+      }
+      if (!external && window.XiaoHeMemoryPanel && window.XiaoHeMemory?.safe?.(content) &&
+          content !== text("welcome") && content !== text("refreshing")) {
+        const note = document.createElement("button");
+        note.type = "button";
+        note.className = "agent-memory-save";
+        note.textContent = { zh: "记笔记", en: "Save note", ja: "メモ", ko: "메모" }[locale()];
+        note.addEventListener("click", () => window.XiaoHeMemoryPanel.open(content));
+        meta.append(note);
       }
       if (role === "assistant" && modelLabel) {
         const model = document.createElement("span");
@@ -1034,7 +1082,7 @@
     list.replaceChildren();
     if (!state.messages.length) list.append(messageElement("assistant", text("welcome"), false, "", Date.now()));
     state.messages.forEach(message => list.append(messageElement(message.role, message.content, false, message.imagePreview,
-      message.timestamp, message.activity, message.sources, message.modelLabel)));
+      message.timestamp, message.activity, message.sources, message.modelLabel, message.stats, message.external)));
     scrollToLatest();
   }
 
@@ -1332,10 +1380,20 @@
     if (!apiBase()) throw new Error("NO_BACKEND");
     const original = originalHistories.get(task) || completedConversationHistory(state.messages);
     if (!window.XiaoHeRetrieval) return { history: task.history, context: window.XiaoHeTools?.context?.(task.message) || {} };
-    return window.XiaoHeRetrieval.prepare(task.message, original.length ? original : task.history, {
+    const sources = await window.XiaoHeRetrieval.prepare(task.message, original.length ? original : task.history, {
       provider: taskProvider(task) || "browser", image: Boolean(attachment),
       hasTrace: task.trace.length > 0, continued: task.trace.length > 0, signal, scope
     });
+    const query = window.XiaoHeTools?.commandText?.(task.message) || task.message;
+    if (/复习|今日任务|学习计划|备考|薄弱|弱项|今天.{0,5}(?:做|学|练)什么|学习进度|study plan|review plan|my weak|今日の学習|復習|학습 계획|복습/i.test(query)) {
+      const blocked = window.XiaoHeTools?.exclusions?.(query) || {};
+      if (!blocked.tools && !blocked.review && !blocked.memory && !blocked.lessons &&
+          !/(?:不要|不用|别|不看|禁止|忽略).{0,10}(?:计划|日历|进度|安排|成绩)/.test(query)) {
+        const plan = window.XiaoHeStudyPlan?.summary?.();
+        if (plan) sources.context.studyPlan = plan;
+      }
+    }
+    return sources;
   }
 
   async function requestReply(task, attachment, { onDelta, remaining, signal, stalled = false, specialist, sources: prepared }) {
@@ -1358,9 +1416,7 @@
       if (!specialist && window.XiaoHeRetrieval) updateSemanticButton();
       const { history, context, trace, earlierSteps } = window.XiaoHeToolContext.budgetContext(
         { ...sources, ...progress }, message, options);
-      if (Array.isArray(context?.ieltsKnowledge)) {
-        retrievalSources.set(task, sourceNames(context.ieltsKnowledge.map(item => item?.source)));
-      }
+      if (!specialist) rememberSources(task, context, trace);
       const url = `${apiBase()}/api/chat/stream`;
       const body = JSON.stringify({
         message,
@@ -1375,6 +1431,12 @@
         teamRole: specialist?.role,
         finalOnly: Boolean(specialist)
       });
+      const stats = runStats.get(task);
+      if (stats) {
+        stats.calls++;
+        if (specialist?.role === "reviewer") stats.reviews++;
+        stats.tokens += window.XiaoHeContext.estimateTokens({ message, history, context, trace, earlierSteps });
+      }
       const tutorResponse = attachment ? null : await window.CloudAuth?.postTutorChat?.(url, task.owner, body, controller.signal);
       assertTaskOwner(task);
       let response = tutorResponse;
@@ -1436,6 +1498,7 @@
         return call && typeof call.name === "string" && call.args && typeof call.args === "object";
       }) : [];
       const reply = typeof payload.reply === "string" ? payload.reply.trim() : "";
+      if (stats) stats.tokens += window.XiaoHeContext.estimateTokens({ reply, toolCalls });
       if (!reply && !toolCalls.length) throw new Error("EMPTY_REPLY");
       return { reply, toolCalls, provider: payload.provider || "", model: payload.model };
     } catch (error) {
@@ -1757,6 +1820,7 @@
   }
 
   async function runToolTask(task, attachment, { onDelta, onTools, signal, single, explanation }) {
+    runStats.set(task, { calls: 0, reviews: 0, tokens: 0, started: Date.now() });
     const deadline = Date.now() + (explanation ? 60000 : TASK_BUDGET_MS);
     const agents = window.XiaoHeTeam;
     const caches = toolCaches(task.trace, task.message);
@@ -1783,7 +1847,7 @@
       finish: ({ reply, provider, model }) => ({ reply: cleanAssistantText(reply), provider, model }),
       retrieve: () => retrieveContext(task, attachment, retrieval),
       model: options => requestReply(task, options.specialist ? null : attachment, {
-        ...options, signal, remaining: deadline - Date.now(), onDelta: options.specialist ? undefined : onDelta
+        ...options, signal, remaining: deadline - Date.now(), onDelta: options.specialist || options.holdDraft ? undefined : onDelta
       }),
       async tools(round) {
         onTools?.(round.calls.filter((_call, index) => !round.results[index]));
@@ -1805,12 +1869,13 @@
           checkActive();
           if (round.results.some(result => !result)) return null;
         }
+        rememberSources(task, null, [round]);
         return agents.material(plan, round.results);
       },
       async knowledge(plan) {
         const hits = await window.XiaoHeRetrieval?.references?.(plan.request, retrieval) || [];
         checkActive();
-        if (hits.length) retrievalSources.set(task, sourceNames(hits.map(item => item.source)));
+        if (hits.length) rememberSources(task, { ieltsKnowledge: hits });
         return hits;
       },
       show: turn => show(title(turn)),
@@ -1986,7 +2051,9 @@
           || "我没有完成这次操作，请再说一次你要修改的课程和内容。";
       }
       const timestamp = Date.now();
+      const stats = runStats.get(task);
       state.messages.push({ role: "assistant", content: reply, timestamp, activity: teamActivity(task.team?.activity),
+        stats: stats && audit({ ...stats, ms: timestamp - stats.started }),
         modelLabel: window.XiaoHeModels?.modelLabel(provider, model),
         sources: retrievalSources.get(task),
         ...(search?.browser ? { external: true } : {}) });

@@ -1,0 +1,108 @@
+#study-plan-root .plan-row,
+.plan-dialog .plan-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#study-plan-root .plan-row {
+  padding: 17px 20px;
+}
+
+#study-plan-root .plan-row + .plan-row {
+  border-top: 1px solid var(--line);
+}
+
+#study-plan-root .plan-row h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+#study-plan-root .plan-row p,
+.plan-dialog .plan-top {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+#study-plan-root .button {
+  flex: none;
+  min-width: 96px;
+}
+
+.plan-dialog {
+  width: min(470px, calc(100% - 28px));
+  max-height: 85vh;
+  margin: auto;
+  padding: 18px 22px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--popover-shadow);
+  text-align: center;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.plan-dialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.plan-dialog h3 {
+  margin: 28px auto;
+  font-size: clamp(22px, 5vw, 29px);
+  line-height: 1.35;
+}
+
+.plan-dialog > .button {
+  width: 100%;
+  min-height: 46px;
+}
+
+.plan-answer p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+
+.plan-answer p:not(:last-child) {
+  color: var(--muted);
+}
+
+.plan-ratings {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.plan-ratings .button {
+  min-height: 60px;
+  padding: 7px 2px;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1.25;
+}
+
+.plan-ratings small {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  #study-plan-root .plan-row,
+  .plan-dialog {
+    padding: 14px;
+  }
+  #study-plan-root .button,
+  .plan-dialog .plan-top .button {
+    min-height: 44px;
+    min-width: 78px;
+    padding-inline: 10px;
+  }
+  .plan-ratings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -128,7 +128,12 @@
     roles.push("reviewer");
     const usePrevious = !blocked.memory && !blocked.lessons && !blocked.review && previous.test(visible);
     const words = visible.match(/([0-9一二两三四五六七八九十]+)\s*个\s*(?:单词|词汇)/);
-    return { request, calls: calls.map((call, i) => ({ ...call, id: "study-" + i })), roles, usePrevious,
+    // Simple, single-source work already has an obvious first owner. Peers
+    // can still ask for help, hand off, or request revisions after assignment.
+    const negotiate = explicit || calls.length > 1 || practice?.count > 5 ||
+      /自主协商|自主分工|多\s*agent|分工协作|雅思写作|综合训练|\b(?:collaborate|negotiate|ielts writing)\b/i.test(visible) ||
+      (grammar && /对比|区别|辨析|综合|逐句|compare|contrast/i.test(visible));
+    return { request, negotiate, calls: calls.map((call, i) => ({ ...call, id: "study-" + i })), roles, usePrevious,
       legacyCalls: review && scoped.size ? [...details, globalReview] : undefined,
       grammar, vocabulary: wordTopic.test(visible), wordCount: words ? number(words[1].replace("两", "二")) : 0,
       count: practice?.count || 0, fill: practice?.fill || false,
@@ -190,7 +195,11 @@
     if (role === "practice" && plan.fill) guard += "把句子中要考的词换成空格，保留其他词。";
     if (role === "practice" && plan.grammar) guard += "考查语法结构，不要把普通名词挖空。";
     if (role !== "teacher" && plan.count) guard += "题数必须是" + plan.count + "，每题用不同的句子，单独一行，以 1. 2. 这样的数字编号。";
-    if (role === "reviewer" && drafts.teacher) guard += "检查语法规则是否和例句一致，保留讲解理由。";
+    if (role === "reviewer" && drafts.teacher) {
+      guard += "检查语法规则是否和例句一致，保留讲解理由。";
+      const issues = window.XiaoHeQuality?.teachingIssues(plan.request, drafts.teacher);
+      if (issues?.length) guard += "请特别核实" + issues.join("、") + "，确有问题时请完整修订。";
+    }
     if (role === "reviewer" && drafts.practice?.startsWith("根据中文填写英文单词。")) guard += "按词义核对填空，保留中文提示。";
     if (role === "reviewer" && drafts.practice && !validPractice(plan, drafts.practice)) {
       guard += "练习没有通过格式检查，请用 PRACTICE: 给出完整的新练习，不能回复 OK。";
@@ -421,7 +430,9 @@
         const key = fields[i].toLowerCase();
         const revised = draftText(plan, fields[i + 1], key);
         checked = Object.hasOwn(parts, key) && !changes[key] && Boolean(revised) && !/^(?:\{|\[)/.test(revised)
+          && !window.XiaoHeQuality?.unsafeRevision(revised)
           && (key !== "practice" || validPractice(plan, revised));
+        if (checked && key === "teacher" && window.XiaoHeQuality?.teachingIssues(plan.request, revised).length) checked = false;
         if (checked && key === "teacher" && /理由|原因|为什么|解释|讲解/.test(plan.request)) {
           const rule = /主语|人称|三单|单数|复数|从句|过去时|现在时|将来时|动词|原形|分词|表示|因为|所以|由于/;
           if ((rule.test(drafts.teacher) && !rule.test(revised)) || /题数|草稿|复核|用户要求/.test(revised)) checked = false;
@@ -430,6 +441,7 @@
       }
       if (checked) Object.assign(parts, changes);
     }
+    if (checked && parts.teacher && window.XiaoHeQuality?.teachingIssues(plan.request, parts.teacher).length) checked = false;
     return { checked, parts };
   }
 
@@ -536,7 +548,7 @@
     if (team.next) return team.next;
     const jobs = plan.roles.filter((job) => job !== "reviewer" && !(job === "practice" && drill)
       && !team.completed.some((step) => step.role === job));
-    if (!team.completed.length && jobs.length && team.offers.length < 2) {
+    if ((plan.negotiate || team.offers.length) && !team.completed.length && jobs.length && team.offers.length < 2) {
       const first = team.offers[0];
       const actor = first && first.actor !== first.from ? first.actor : jobs[team.offers.length] || "reviewer";
       return { type: "bid", actor, from: first?.from, jobs };
@@ -699,6 +711,12 @@
     return changed;
   }
 
-  window.XiaoHeTeam = Object.freeze({ plan, assignment, material, vocabularyPractice, prepareDraft, finalize, label,
+  function hideAnswers(message, reply) {
+    if (!hideKey.test(message)) return reply;
+    return exerciseText({}, reply, "teacher", true);
+  }
+
+  window.XiaoHeTeam = Object.freeze({ plan, assignment, material, vocabularyPractice, prepareDraft, finalize, label, hideAnswers,
+    requestsHiddenKey: message => hideKey.test(message),
     createTeam, validate, drafts, describe, invite, prompt, applyTurn, needsExplanationRepair, repairPrompt });
 })();

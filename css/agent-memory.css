@@ -1,0 +1,22 @@
+#xh-memory textarea {
+  box-sizing: border-box; width: 100%; display: block; resize: vertical;
+  font: 16px/1.5 var(--sans); background: var(--surface); color: var(--ink);
+  padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-small);
+  margin-bottom: 10px;
+}
+#xh-memory small, #xm-status { color: var(--muted); line-height: 1.6; }
+#xm-status:not(:empty) { margin-top: 10px; }
+#xh-memory .xm-opt { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#xh-memory .xm-opt input { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--ink); }
+#xm-list { margin-top: 16px; overflow-wrap: anywhere; }
+#xm-list h3 { font-size: 14px; margin: 18px 0 4px; }
+#xm-list article { border-top: 1px solid var(--line); padding: 10px 0 2px; }
+#xm-list button, .agent-memory-save {
+  padding: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer;
+  font: inherit; text-decoration: underline; text-underline-offset: 3px;
+}
+#xm-list button { min-height: 38px; margin-inline-start: 4px; }
+#xm-list button:hover, .agent-memory-save:hover { color: var(--ink); }
+.agent-memory-save { white-space: nowrap; font-size: 11px; text-decoration: none; padding: 3px; }
+.agent-message-meta { flex-wrap: wrap; }
+.agent-audit { color: var(--muted); font-size: 12px; line-height: 1.6; }

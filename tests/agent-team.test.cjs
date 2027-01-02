@@ -79,7 +79,7 @@ async function exerciseCost() {
     measurements.push({ calls: all.length, estimatedInputTokens: all.reduce((sum, call) =>
       sum + w.XiaoHeContext.estimateTokens(call.message) + w.XiaoHeContext.estimateTokens(call.history), 0) });
   }
-  assert.deepEqual(measurements.map((m) => m.calls), [13, 4]);
+  assert.deepEqual(measurements.map((m) => m.calls), [7, 2]);
   assert.ok(measurements[1].estimatedInputTokens < measurements[0].estimatedInputTokens);
   console.log("Three vocabulary tasks including bids, model-only vs browser-assisted:", measurements);
 

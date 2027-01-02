@@ -2,13 +2,14 @@
   "use strict";
 
   const { compactText, estimateTokens, relevance, selectHistory, tokenBudget } = window.XiaoHeContext;
+  const ranking = window.XiaoHeRanking;
   const endpoint = String(window.APP_CONFIG?.agentApiBase || "").replace(/\/$/, "");
   const local = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(endpoint);
   const owner = () => window.AccountWorkspace?.currentOwner?.() || "guest";
   const correction = /改为|改成|更正|换成|改用|改到|改回|纠正|取消原|\b(?:actually|instead|correction|is now|changed to)\b/i;
   const important = /记住|目标|偏好|必须|以后|每天|不要|决定|计划|约定|截止|\b(?:remember|prefer|always|never|must|deadline|goal)\b/i;
-  // Queries, chat history and memory embeddings never leave this tab's cache for storage.
-  // Only the account's authorized document index may persist across visits.
+  // The document index accepts authorized course and IELTS passages only.
+  // Personal memory has its own opt-in store. Never embed chat history.
   const vectors = new Map();
   const budgets = new WeakMap();
   const sensitive = /\b(?:sk-|ark-|AIza|Bearer\s+|gh[pousr]_|xox[baprs]-)[A-Za-z0-9._-]{12,}|(?:密码|password|api[_ -]?key)\s*[:=：]/i;
@@ -131,9 +132,8 @@
     }
   }
 
-  // Only join previously indexed vectors to records visible to the current
-  // account right now. Never persist the transient groups (history and memory).
-  async function embed(query, documents, options = {}, transient = []) {
+  // Only join previously indexed vectors to records visible to the current account.
+  async function embed(query, documents, options = {}) {
     const report = { scores: new Map(), available: false, saved: 0, total: 0 };
     if (!isEnabled() || options.signal?.aborted || sensitive.test(query)) return report;
     const index = window.XiaoHeKnowledge?.open();
@@ -143,7 +143,7 @@
     const readOnly = automatic && !options.indexOnly;
     if (!index || !documents.some(group => group.length)) {
       if (readOnly && !index) return report;
-      if (!options.indexOnly) await batchEmbed(query, readOnly ? [] : [...transient, ...documents], options);
+      if (!options.indexOnly) await batchEmbed(query, readOnly ? [] : documents, options);
       else report.available = Boolean(index);
       return report;
     }
@@ -178,7 +178,7 @@
       if (!valid()) return report;
       const missing = new Set(texts.filter(text => !known.has(text)));
       const groups = documents.map(group => group.filter(doc => missing.has(doc.text)));
-      await batchEmbed(query, readOnly ? [] : [...transient, ...groups], { ...options, ...params });
+      await batchEmbed(query, readOnly ? [] : groups, { ...options, ...params });
       if (!valid() || !report.available) return report;
       const target = vectors.get(snippet(query, query));
       if (model === window.XiaoHeKnowledge.model) {
@@ -212,15 +212,16 @@
       const vector = vectors.get(entry.text);
       const score = Math.max(cosine(vector, target), scores?.get(entry.text) || 0);
       const semantic = score >= threshold ? score : 0;
-      return { ...entry, vector, semantic, score: entry.priority + semantic * 20 };
+      return { ...entry, semantic };
     };
   }
 
-  function courses(query) {
+  function courses(query, allowed) {
     const docs = [];
     for (const lesson of window.XiaoHeTools.lessons()) {
+      if ((allowed && !allowed(lesson)) || sensitive.test(lesson.title)) continue;
       const add = (kind, value, item) => {
-        if (sensitive.test(value)) return;
+        if (sensitive.test(value) || sensitive.test(item?.ipa)) return;
         const text = snippet(value, "");
         if (text) docs.push({ lesson, kind, item, text, priority: relevance(text, query), position: position++ });
       };
@@ -244,15 +245,18 @@
     return docs.sort((a, b) => a.position - b.position);
   }
 
-  function relatedLessons(query, exact = [], scores) {
-    if (!isEnabled() || !vectors.size) return exact;
-    const results = new Map(exact.map((item) => [item.id, item]));
-    const matches = courses(query).map(ranker(query, scores)).filter((doc) => doc.semantic)
-      .sort((a, b) => b.score - a.score);
-    for (const { lesson, kind, item, semantic } of matches.slice(0, 12)) {
+  function ranked(query, entries, scores, scoped = false) {
+    const candidates = entries.map(ranker(query, scores));
+    return ranking.rank(query, candidates, { threshold: model.includes("bge-m3") ? 0.60 : 0.35, scoped });
+  }
+
+  function relatedLessons(matches) {
+    const results = new Map();
+    for (const { lesson, kind, item, semantic, score } of matches.slice(0, 12)) {
       const id = String(lesson.id);
       const record = results.get(id) || { ...window.XiaoHeTools.lessonSummary(lesson), words: [], sentences: [] };
-      record.similarity = Math.max(record.similarity || 0, +semantic.toFixed(3));
+      record.relevanceScore = Math.max(record.relevanceScore || 0, +score.toFixed(3));
+      if (semantic) record.similarity = Math.max(record.similarity || 0, +semantic.toFixed(3));
       if (item) {
         const items = record[kind] ||= [];
         if (!items.some(value => kind === "notes" ? value.title === item.title && value.description === item.description :
@@ -263,20 +267,37 @@
     return [...results.values()];
   }
 
-  function memoryDocs(query) {
+  function memoryDocs(query, recall = []) {
     const weights = { preferences: 5, goals: 4, facts: 3, recentTasks: 0 };
-    return Object.entries(window.XiaoHeMemory?.read?.() || {}).flatMap(([kind, items]) => items.map((item) => {
+    const matches = new Map();
+    for (const hit of recall) {
+      if (!hit || !Number.isFinite(hit.score) || hit.score <= 0) continue;
+      matches.set(hit.kind + "\0" + hit.text, Math.min(1, hit.score));
+    }
+    // Rejoin to the current, unexpired records after asynchronous retrieval.
+    // A stale match can never reintroduce a deleted or edited memory.
+    const active = window.XiaoHeMemory?.active?.() || window.XiaoHeMemory?.read?.() || {};
+    return Object.entries(active).flatMap(([kind, items]) => items.map((item) => {
       const text = snippet(item.text, query);
-      const ageDays = Math.max(0, Date.now() - item.updatedAt) / 86400000;
-      const priority = weights[kind] + 2 / (1 + ageDays / 14) + Math.min(12, relevance(text, query) * 2);
+      const ageDays = Math.max(0, Date.now() - (Number(item.updatedAt) || 0)) / 86400000;
+      const similarity = matches.get(kind + "\0" + item.text) || 0;
+      const priority = (weights[kind] || 0) + 2 / (1 + ageDays / 14) + Math.min(12, relevance(text, query) * 2)
+        + (item.pinned ? 9 : 0) + 16 * similarity;
       return { kind, text, priority };
     }).filter((item) => item.text && !sensitive.test(item.text)));
   }
 
-  function selectMemory(query, limit, obsolete) {
+  function localOrder(query, entries, rerank) {
+    const hits = rerank ? ranking.rank(query, entries) : [];
+    const scores = new Map(hits.map(item => [item.text, item.score]));
+    return entries.map(item => ({ ...item, score: item.priority + 4 * (scores.get(item.text) || 0) }))
+      .sort((a, b) => b.score - a.score || (b.index || 0) - (a.index || 0));
+  }
+
+  function selectMemory(query, limit, obsolete, recall, rerank) {
     const memory = {};
     const generalRecall = /记得|记忆|之前|以前|前面|哪[些个]|上次|remember|earlier|last time/i.test(query);
-    const ranked = memoryDocs(query).map(ranker(query)).sort((a, b) => b.score - a.score);
+    const ranked = localOrder(query, memoryDocs(query, recall), rerank && !recall.length);
     for (const { kind, text, score } of ranked) {
       if (obsolete(text)) continue;
       if (!generalRecall && ((kind === "recentTasks" && score <= 2)
@@ -390,48 +411,56 @@
     return spread;
   }
 
-  // Extract complete statements. Preserve their speaker and chronology, and avoid
-  // spending multiple slots on paraphrases of the same decision.
-  function summarize(docs, query, memory, limit) {
+  // Extract complete statements. Preserve the speaker and chronology, and
+  // avoid spending multiple slots on repetitions of the same decision.
+  function summarize(docs, query, memory, limit, rerank) {
     const known = new Set(Object.values(memory).flat());
-    const ranked = docs.map(ranker(query)).filter(({ text, score }) => score > 1 && !known.has(text))
-      .sort((a, b) => b.score - a.score || b.index - a.index);
+    const ranked = localOrder(query, docs, rerank).filter(({ text, score }) => score > 1 && !known.has(text));
     const selected = [];
     for (const doc of ranked) {
       const cost = estimateTokens(doc.text) + 20;
       if (cost > limit || selected.some((item) => item.role === doc.role && !correction.test(doc.text)
-        && !correction.test(item.text) && cosine(item.vector, doc.vector) > 0.92)) continue;
+        && !correction.test(item.text) && item.text.toLowerCase() === doc.text.toLowerCase())) continue;
       selected.push(doc);
       limit -= cost;
     }
     return selected.sort((a, b) => a.index - b.index).map(({ role, text, index }) => ({ role, text, order: index + 1 }));
   }
 
-  function ielts(query, blocked, all = false) {
-    if (blocked.tools || blocked.lessons || blocked.memory ||
-      /(?:不要|不用|别|无需|禁止|不准|不必|不需要|先不|do not|don't|without|avoid).{0,14}(?:雅思|ielts|知识库|题库|knowledge base)/i.test(query)) return [];
-    if (!all && !/雅思|ielts|听力|阅读题|口语练习|错题库|知识库|\b(?:[lags]|[ag]w)\d{2}\b/i.test(query)) return [];
-    const onlyWrong = !blocked.review && /错题|做错|答错|mistakes?|incorrect/i.test(query);
-    const code = query.match(/\b(?:[lags]|[ag]w)\d{2}\b/i)?.[0].toLowerCase();
-    const skills = ["听力", "阅读", "写作", "口语"].filter(label => query.includes(label));
-    const docs = window.IELTSKnowledge?.documents() || [];
-    return docs.filter(doc => (!code || doc.setId === code) && (!blocked.review || !doc.wrong)
-      && (code || !skills.length || skills.some(label => doc.source.includes(label)))
-      && (!onlyWrong || doc.wrong) && !sensitive.test(doc.text)).map(doc => {
+  function plan(query) {
+    const scope = ranking.scope(query);
+    const visible = window.XiaoHeTools.commandText(query);
+    const blocked = window.XiaoHeTools.exclusions(query);
+    const knowledge = !blocked.tools && !scope.noKnowledge && (!blocked.lessons || scope.alternative) && !sensitive.test(query);
+    const exams = knowledge && !scope.noExams && !blocked.memory && !blocked.lessons && (!scope.restricted || scope.exam);
+    const lessons = knowledge
+      && (!scope.exam || scope.restricted) && (!scope.excluded.size || scope.alternative);
+    const wrong = !blocked.review && /错题|做错|答错|mistakes?|incorrect/i.test(visible);
+    return { ...scope, blocked, exams, lessons, wrong, requested: Boolean(scope.request && (exams || lessons)) };
+  }
+
+  function ielts(query, scope, all = false) {
+    if (!scope.exams || (!all && !scope.exam && !/知识库|knowledge base/i.test(query))) return [];
+    const { codes, skills, wrong, blocked } = scope;
+    // Use the redacted knowledge view exclusively, even for a precise paper ID.
+    return (window.IELTSKnowledge?.documents() || []).filter(doc =>
+      (!codes.size || codes.has(doc.setId)) && (!blocked.review || !doc.wrong)
+      && (!skills.length || skills.some(label => doc.source.includes(label)))
+      && (!wrong || doc.wrong) && !sensitive.test(doc.text) && !sensitive.test(doc.source)).map(doc => {
         const text = snippet(doc.text, "");
-        return { ...doc, text, priority: relevance(text, query) + (onlyWrong || code ? 5 : 0) };
+        return { source: doc.source, text, priority: relevance(text, query) + (wrong || codes.size ? 5 : 0) };
       });
   }
 
-  function top(query, entries, scores, limit) {
-    const ranked = entries.map(ranker(query, scores)).filter(entry => entry.score > 0 && !sensitive.test(entry.text))
-      .sort((a, b) => b.score - a.score);
+  const lessonSource = lesson => "第" + lesson.number + "课 · " + lesson.title;
+
+  function top(ranked, limit) {
     const hits = [];
     for (const item of ranked) {
-      const source = item.source || "第" + item.lesson.number + "课 · " + item.lesson.title;
+      const source = item.source || lessonSource(item.lesson);
       const hit = { source, text: item.text };
       const cost = estimateTokens(hit);
-      if (cost > limit || hits.some(hit => hit.text === item.text)) continue;
+      if (cost > limit || hits.some(hit => hit.text === item.text && hit.source === source)) continue;
       hits.push(hit);
       limit -= cost;
       if (hits.length === 8) break;
@@ -440,61 +469,90 @@
   }
 
   async function build(options) {
-    return embed("", [ielts("", {}, true), courses("")], { ...options, indexOnly: true });
+    return embed("", [ielts("", plan(""), true), courses("")], { ...options, indexOnly: true });
+  }
+
+  // Re-read permitted records after asynchronous lookups. A deleted course,
+  // a retracted note or a paper opened in the meantime must not reappear.
+  async function lookup(query, options, mode, memoryBudget = 0) {
+    const startOwner = owner();
+    const scope = plan(query);
+    const materials = () => mode === "search" ? [] : ielts(query, scope, mode === "find");
+    const allowed = lesson => scope.allowsLesson(lesson) && (!options.lessonFilter || options.lessonFilter(lesson));
+    const lessons = () => mode === "references" || !scope.lessons ? [] : courses(query, allowed);
+    const enabled = isEnabled();
+    const current = generation;
+    const valid = () => current === generation && !options.signal?.aborted && startOwner === owner();
+    const memory = memoryBudget > 8 && !scope.blocked.memory && !scope.blocked.tools && !sensitive.test(query);
+    let available = false, scores, recall = [];
+    if (enabled && valid() && !scope.blocked.tools) {
+      const docs = [materials(), lessons()];
+      if (docs.some(group => group.length) || (memory && window.XiaoHeMemorySearch?.enabled?.())) {
+        ({ scores, available } = await embed(query, docs, options));
+      }
+      if (memory && valid() && isEnabled() && window.XiaoHeMemorySearch?.recall) {
+        try {
+          const hits = await window.XiaoHeMemorySearch.recall(query, {
+            signal: options.signal, scope: options.scope, vector: vectors.get(snippet(query, query)), model
+          });
+          if (Array.isArray(hits)) recall = hits;
+        } catch { /* The local memory and lexical scores are still usable. */ }
+      }
+    }
+    if (owner() !== startOwner) throw new Error("TASK_OWNER_CHANGED");
+    if (!valid()) return { scope, lessons: [], materials: [], recall: [], available: false, semantic: false };
+    const semantic = enabled && isEnabled() && vectors.has(snippet(query, query));
+    return { scope, available, semantic, recall,
+      lessons: ranked(query, lessons(), scores, scope.restricted),
+      materials: ranked(query, materials(), scores, scope.exam || scope.wrong) };
   }
 
   async function find(query, options = {}) {
-    const startOwner = owner();
-    const blocked = window.XiaoHeTools.exclusions(query);
-    const data = ielts(query, blocked, true);
-    const lessons = blocked.lessons || blocked.tools || /(?:雅思|ielts).*?(?:错题|听力|阅读|写作|口语)|\b(?:[lags]|[ag]w)\d{2}\b/i.test(query) ? [] : courses(query);
-    const { scores, available } = await embed(query, [data, lessons], options);
-    if (owner() !== startOwner) throw new Error("TASK_OWNER_CHANGED");
-    const hits = top(query, [...data, ...lessons], scores, 1400);
-    return { hits, available, semantic: isEnabled() && vectors.has(snippet(query, query)) };
+    const { lessons, materials, available, semantic } = await lookup(query, options, "find");
+    const matches = [...lessons, ...materials].sort((a, b) => b.score - a.score);
+    const hits = top(matches, 1400);
+    return { hits, available, semantic, confidence: hits.length ? matches[0].confidence : "low" };
   }
 
   async function references(query, options = {}) {
-    const startOwner = owner();
-    const items = ielts(query, window.XiaoHeTools.exclusions(query));
-    if (!items.length) return [];
-    const { scores } = await embed(query, [items], options);
-    if (owner() !== startOwner) throw new Error("TASK_OWNER_CHANGED");
-    return top(query, items, scores, 520);
+    return top((await lookup(query, options, "references")).materials, 520);
   }
 
   async function prepare(query, history, options = {}) {
-    const startOwner = owner();
     const { available } = tokenBudget(query, options);
     const blocked = window.XiaoHeTools.exclusions(query);
     const resolved = resolveRevisions(blocked.memory ? [] : history.filter((m) => !sensitive.test(m.content)), query);
     const selected = selectHistory(resolved.history, query, Math.floor(available * 0.48), (item) => estimateTokens(item) + 5);
     const docs = episodes(resolved.history, selected, query);
-    const materials = ielts(query, blocked);
-    let scores;
-    if (isEnabled() && !blocked.tools) {
-      ({ scores } = await embed(query, [materials, blocked.lessons ? [] : courses(query)], options,
-        [blocked.memory ? [] : memoryDocs(query), docs]));
-    }
-    if (startOwner !== owner()) throw new Error("TASK_OWNER_CHANGED");
+    const memoryBudget = Math.min(900, Math.floor(available * 0.16));
+    const { scope, lessons, materials, recall } = await lookup(query, options, "prepare", memoryBudget);
+    const rerank = !blocked.tools && !blocked.memory && isEnabled() && !options.signal?.aborted;
     const context = window.XiaoHeTools.context(query);
-    if (!blocked.memory && window.XiaoHeMemory?.read) context.memory = selectMemory(query, Math.min(900, Math.floor(available * 0.16)), resolved.obsolete);
-    if (!blocked.lessons) context.relevantLessons = relatedLessons(query, context.relevantLessons, scores);
-    const hits = top(query, materials, scores, Math.min(660, Math.floor(available * 0.16)));
+    if (!blocked.memory && window.XiaoHeMemory?.read) {
+      context.memory = selectMemory(query, memoryBudget, resolved.obsolete, recall, rerank);
+    }
+    context.relevantLessons = relatedLessons(lessons);
+    if (!scope.lessons || scope.restricted) context.overview = {};
+    const catalog = scope.lessons && scope.restricted ? window.XiaoHeTools.lessons().map(window.XiaoHeTools.lessonSummary) : context.lessonIndex;
+    context.lessonIndex = !scope.lessons ? [] : catalog.filter(item =>
+      !sensitive.test(item.title) && scope.allowsLesson(item)).slice(0, 60);
+    const hits = top(materials, Math.min(660, Math.floor(available * 0.16)));
     if (hits.length) context.ieltsKnowledge = hits;
+    const sources = [...new Set([...context.relevantLessons.map(lessonSource), ...hits.map(item => item.source)])];
+    const confidence = !sources.length ? "low" :
+      lessons[0]?.confidence === "high" || (hits.length && materials[0].confidence === "high") ? "high" : "medium";
+    const evidence = { sources, confidence, requested: scope.requested };
+    if (scope.requested && !sources.length) context.retrievalNotice = "没有找到支持这个问题的资料。只在用户允许的范围内补查。仍查不到就明确说明，不要猜测题目、答案或来源。";
     const limit = Math.min(1100, Math.floor(available * 0.18));
     const focus = window.XiaoHeContext.selectWithinBudget(resolved.focus, limit, (item) => relevance(item.text, query), estimateTokens);
-    const summary = summarize(docs, query, context.memory || {}, limit - estimateTokens(focus));
+    const summary = summarize(docs, query, context.memory || {}, limit - estimateTokens(focus), rerank);
     summary.push(...focus);
     if (summary.length) context.historySummary = summary.sort((a, b) => a.order - b.order);
-    return { history: selected, context };
+    return { history: selected, context, evidence };
   }
 
-  async function search(query, options) {
-    if (!isEnabled()) return [];
-    const startOwner = owner();
-    const { scores } = await embed(query, [courses(query)], options);
-    return startOwner === owner() ? relatedLessons(query, [], scores) : [];
+  async function search(query, options = {}) {
+    return relatedLessons((await lookup(query, options, "search")).lessons);
   }
 
   window.XiaoHeRetrieval = Object.freeze({

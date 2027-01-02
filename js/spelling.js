@@ -502,6 +502,7 @@
   }
 
   window.SpellingPracticeCore = Object.freeze({
+    sentenceItems,
     normalizeAnswer,
     buildReviewQueue,
     withQueuedMistakeReview

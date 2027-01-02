@@ -26,7 +26,8 @@
     "hexin-assessment-history:v1",
     "hexin-word-image-choices:v2",
     "hexin-calendar-events:v1",
-    "hexin-ielts-results:v1"
+    "hexin-ielts-results:v1",
+    "hexin-study-plan:v1"
   ];
   const UPLOAD_DELAY_MS = 1200;
   const AUTO_SYNC_POLL_MS = 15000;

@@ -19,7 +19,7 @@
     for (const key of dataKeys) {
       // Older snapshots have no planner or IELTS results. Absent optional
       // fields must leave their previous fingerprints unchanged.
-      if ((key === "hexin-calendar-events:v1" || key === "hexin-ielts-results:v1")
+      if ((key === "hexin-calendar-events:v1" || key === "hexin-ielts-results:v1" || key === "hexin-study-plan:v1")
           && typeof snapshot.entries[key] !== "string") continue;
       const value = typeof snapshot.entries[key] === "string"
         ? snapshot.entries[key]

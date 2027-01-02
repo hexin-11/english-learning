@@ -25,7 +25,7 @@ function page(endpoint, fetch, clock = Date) {
   const sandbox = vm.createContext({ window, fetch, Date: clock, AbortController, TextDecoder, CustomEvent: class {},
     document: { readyState: "loading", addEventListener() {}, querySelector: () => null } });
   const source = name => fs.readFileSync(path.resolve(__dirname, "../js", name + ".js"), "utf8");
-  for (const name of ["agent-memory", "agent-tools", "agent-retrieval", "agent-team"]) {
+  for (const name of ["agent-memory", "agent-tools", "agent-ranking", "agent-retrieval", "agent-team"]) {
     vm.runInContext(source(name), sandbox, { filename: name });
   }
   loadAgent(source("agent").replace(/\}\)\(\);\s*$/, "Object.assign(window,{newToolTask,runToolTask,loadPendingTask});})();"), sandbox);

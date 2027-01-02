@@ -26,12 +26,12 @@
 
   // One IndexedDB record per account and model. Read/modify/write in a
   // single transaction so concurrent tabs cannot overwrite a clear.
-  function device() {
-    const id = key();
+  function device(namespace = "") {
+    const id = namespace + key();
     let epoch;
     const hashes = new Map();
     const check = signal => {
-      if (signal?.aborted || id !== key()) throw new Error("INDEX_CANCELLED");
+      if (signal?.aborted || id !== namespace + key()) throw new Error("INDEX_CANCELLED");
     };
     async function digest(text) {
       if (hashes.has(text)) return hashes.get(text);
@@ -66,7 +66,7 @@
           };
           tx.onabort = tx.oncomplete = event => {
             signal?.removeEventListener("abort", cancel);
-            if (event.type === "abort" || signal?.aborted || id !== key()) reject(new Error("INDEX_CANCELLED"));
+            if (event.type === "abort" || signal?.aborted || id !== namespace + key()) reject(new Error("INDEX_CANCELLED"));
             else resolve(result);
           };
         };
@@ -76,6 +76,13 @@
       async known(texts, { signal }) {
         await Promise.all(texts.map(digest));
         return transact(signal, false, row => new Set(texts.filter(text => row.items.has(hashes.get(text)))));
+      },
+      async retain(texts, { signal } = {}) {
+        const keep = new Set(await Promise.all(texts.map(digest)));
+        return transact(signal, true, row => {
+          for (const hash of row.items.keys()) if (!keep.has(hash)) row.items.delete(hash);
+          row.epoch++;
+        });
       },
       async match(vector, texts, { signal }) {
         return transact(signal, false, row => {
@@ -187,6 +194,7 @@
 
   window.XiaoHeKnowledge = Object.freeze({
     mode, open, disable, pause, model, automatic, remotePaused, syncPreference, showProgress,
+    memoryStore: () => device("memory:"),
     sessionLost: () => Boolean(cloudKey && (cloudKey !== key() || !open("cloud")))
   });
 
@@ -287,11 +295,12 @@
         const query = field("find").value.trim();
         if (!query) return;
         status.textContent = "检索中…";
-        const { hits, semantic, available } = await state().find(query, { signal });
+        const { hits, semantic, available, confidence } = await state().find(query, { signal });
         if (!valid()) return;
         showResults(hits);
         status.textContent = (mode() && !available ? "索引暂不可用，" : "") +
-          (semantic ? "语义和关键词" : "关键词") + "检索" + (hits.length ? "，显示 " + hits.length + " 条相关资料。" : "没有找到相关资料。");
+          (semantic ? "语义和关键词" : "关键词") + "检索" + (hits.length ? "，显示 " + hits.length + " 条相关资料。" : "没有找到相关资料。") +
+          (confidence === "low" ? "匹配依据不足，试试加上课号或原句。" : "");
       }
     } catch {
       if (valid() && action === "build" && !prior) {
@@ -331,8 +340,8 @@
       '<hr><label for="xh-where">向量保存位置</label><select id="xh-where"><option value="device">仅此设备</option>' +
       '<option value="cloud">云端 · 登录后可选</option></select>' +
       '<p>' + (local ? "向量由本机模型计算。" :
-        "Cloudflare 会为问题和资料计算向量，使用 Workers AI 额度。本机索引模式还会处理历史对话和记忆片段。") +
-      '索引只保存课程和雅思资料的向量及指纹。</p>' +
+        "Cloudflare 会为当前问题、课程和雅思资料计算向量，使用 Workers AI 额度。") +
+      '课程索引只保存课程和雅思资料的向量及指纹。历史对话在本机筛选，不发送给向量服务。个人记忆的向量检索需在记忆设置中单独开启。</p>' +
       '<p id="xh-cloud-info" hidden>开启后，新增和修改的内容会自动更新到 Supabase。同账号的手机和电脑可共用索引，停用也会同步。手动摘录只在有原文的设备可查。</p>' +
       '<div class="xh-actions"><button class="button button-primary" id="xh-build">建立或补充索引</button>' +
       '<button class="button button-secondary" id="xh-pause">停用</button><button class="button button-secondary" id="xh-erase">清空所选索引</button>' +

@@ -1,0 +1,12 @@
+{"id":1,"question":"判断句子是否正确。如果有错，改正并说明原因。My uncle drive a school bus every morning.","criteria":"将 drive 改为 drives，并说明一般现在时中主语 my uncle 是第三人称单数，动词要用第三人称单数形式。允许同义表达。"}
+{"id":2,"question":"检查这句话。如果有错，改正并解释原因。The coach asked we to wait outside.","criteria":"将 we 改为 us，并说明代词作 asked 的宾语要用宾格。允许同义表达。"}
+{"id":3,"question":"判断句子是否正确。如果有错，改正并说明原因。Our music lesson starts in 9:30 every Friday.","criteria":"将 in 改为 at，并说明具体时刻前用 at。允许同义表达。"}
+{"id":4,"question":"检查这句话。如果有错，改正并解释原因。Amy enjoys draw pictures of birds.","criteria":"将 draw 改为 drawing，并说明 enjoy 后接动词时要用动名词形式。允许同义表达。"}
+{"id":5,"question":"检查句中的拼写。如果有错，改正并说明原因。We visited the science musuem yesterday.","criteria":"将 musuem 改为 museum，并指出 e 和 u 的顺序写反了，或说明博物馆一词的正确拼写是 museum。允许同义表达。"}
+{"id":6,"question":"判断这个问句是否正确。如果有错，改正并说明原因。Did your sister bring her camera?","criteria":"明确指出问句正确或无需修改即可。允许同义表达，无需解释。"}
+{"id":7,"question":"检查这个问句。如果有错，改正并解释原因。Where does Ben keeps his bike?","criteria":"将 keeps 改为 keep，并说明助动词 does 后的实义动词用原形。允许同义表达。"}
+{"id":8,"question":"判断句子是否正确。如果有错，改正并说明原因。The keys to the front door is on the shelf.","criteria":"将 is 改为 are，并说明主语的中心词 keys 是复数，所以要用 are。允许同义表达。"}
+{"id":9,"question":"检查这句话。如果有错，改正并解释原因。I bought a umbrella on my way home.","criteria":"将 a 改为 an，并说明 umbrella 以元音音素开头。允许同义表达。"}
+{"id":10,"question":"判断句子是否正确。如果有错，改正并说明原因。Please put the box between him and me.","criteria":"明确指出句子正确或无需修改即可。允许同义表达，无需解释。"}
+{"id":11,"question":"检查这句话。如果有错，改正并解释原因。Lily can plays the violin very well.","criteria":"将 plays 改为 play，并说明情态动词 can 后用动词原形。允许同义表达。"}
+{"id":12,"question":"判断句子是否正确。如果有错，改正并说明原因。We saw three childs near the fountain.","criteria":"将 childs 改为 children，并说明 child 的复数是不规则形式 children。允许同义表达。"}

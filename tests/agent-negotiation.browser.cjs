@@ -22,7 +22,8 @@ async function check(browser, mobile) {
     if (target.pathname === "/api/chat/stream") {
       const req = route.request().postDataJSON();
       calls.push(req);
-      return route.fulfill({ body: JSON.stringify({ type: "done", provider: "fixture", reply: responses.shift(), toolCalls: [] }) + "\n",
+      return route.fulfill({ body: JSON.stringify({ type: "delta", text: "DRAFT_SHOULD_STAY_PRIVATE" }) + "\n" +
+        JSON.stringify({ type: "done", provider: "fixture", reply: responses.shift(), toolCalls: [] }) + "\n",
         contentType: "application/x-ndjson", headers: { "Access-Control-Allow-Origin": "*" } });
     }
     return route.abort();
@@ -54,9 +55,31 @@ async function check(browser, mobile) {
     path: path.join(process.env.TEAM_PREVIEW, "team-" + (mobile ? "mobile" : "desktop") + ".png") });
   await page.reload();
   assert.equal(await activity.locator("li").count(), calls.length);
+  // Observe even transient drafts. Checking only the final DOM misses a
+  // leak if the next response immediately replaces the streamed message.
+  await page.evaluate(() => {
+    window.streamedDraft = false;
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.textContent.includes("DRAFT_SHOULD_STAY_PRIVATE")) window.streamedDraft = true;
+      }
+    }).observe(document.querySelector("#agent-messages"), { childList: true, subtree: true });
+  });
+  const corrected = "主谓一致要求主语和谓语的数一致。She runs home.";
+  responses.push("好的。", "REPLY: " + corrected);
+  if (!(await page.locator("#agent-input").isVisible())) await page.locator("#agent-launcher").click();
+  await page.locator("#agent-input").fill("请解释主谓一致并举例。");
+  await page.locator("#agent-send").click();
+  await page.locator(".agent-message-assistant p").filter({ hasText: corrected }).waitFor();
+  assert.deepEqual(calls.slice(-2).map(c => c.teamRole), [undefined, "reviewer"]);
+  assert.equal(calls.at(-1).finalOnly, true);
+  assert.deepEqual(calls.at(-1).trace, []);
+  assert.equal(await page.evaluate(() => window.streamedDraft), false);
+  const audit = page.locator(".agent-message-assistant .agent-audit").last();
+  assert.match(await audit.textContent(), /本次请求 2 次.*复核请求 1 次/);
   assert.deepEqual(errors, []);
   await context.close();
-  console.log("Negotiation UI and saved activity verified on " + (mobile ? "mobile" : "desktop"));
+  console.log("Negotiation, saved activity, private drafts and review counts verified on " + (mobile ? "mobile" : "desktop"));
 }
 (async () => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });

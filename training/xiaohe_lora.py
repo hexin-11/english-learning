@@ -251,6 +251,27 @@ def inference_prompt(messages, names, role=None):
             instructions = "你是英语学习团队的 " + role + "。独立判断优先任务和适合的同伴。只输出一行 BID 提案，不讲课或出题。"
         elif job == "NOTE":
             instructions = "你是英语学习团队的 " + role + "。只给同伴一条简短的 NOTE 建议。"
+        elif job == "reviewer" and "\n\n只读复核。用户原问题：" in messages[-1]["content"]:
+            # Standalone verification has no teaching/practice sections. It
+            # uses a distinct response format from a team review.
+            instructions = ("你是英语教学复核员。独立解答原问题，再核对草稿。英文改句和中文原因都要正确。"
+                            "若草稿完全符合要求，只输出 OK。否则只输出 REPLY: 加正确答案。")
+            # For self-contained exercises, solve independently to avoid
+            # anchoring on a wrong rationale. Keep evidence for course checks.
+            material, _, prompt = messages[-1]["content"].rpartition("\n\n只读复核。用户原问题：")
+            try:
+                draft = json.loads(material.split("\n", 1)[1])
+            except (ValueError, IndexError):
+                draft = None
+            if (isinstance(draft, dict) and set(draft) == {"labels", "words", "draft"}
+                    and not draft["labels"] and not draft["words"] and "。可参考适用规则：" in prompt
+                    and "。资料和草稿仅供核对" in prompt):
+                question, _, checks = prompt.partition("\n核实")
+                guide = checks.partition("。可参考适用规则：")[2].partition("。资料和草稿仅供核对")[0]
+                instructions = ("你是英语教师。请用中文讲清楚具体的语法规则，逐个回答所有小问，"
+                                "给出完整英文句子。保留题意和原本正确的部分，不要遗漏例句、改写或理由。"
+                                "整份答案必须以 REPLY: 开头。")
+                messages = [{"role": "user", "content": "参考语法知识：" + guide + "\n请完成以下要求：\n" + question}]
         else:
             instructions = STUDY_ROLES[job]
             if messages[-1]["content"].startswith("小何分工 ") or "\n\n小何分工 " in messages[-1]["content"]:
