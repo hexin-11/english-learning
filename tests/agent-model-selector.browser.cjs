@@ -12,12 +12,15 @@ const publicModels = [
   { id: "gemini", model: "gemini-2.5-flash" },
   { id: "cloudflare-workers-ai", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" }
 ];
-const privateModels = [
-  ...["gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano"].map(id => ({ id, model: id })),
-  { id: "local", model: "qwen" }
+const gptLabels = {
+  "gpt-6.3-astra": "GPT-6.3 Astra", "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.1-terra": "GPT-6.1 Terra",
+  "gpt-5.4-mini": "GPT-5.4 mini", "gpt-5.4": "GPT-5.4", "gpt-5.4-nano": "GPT-5.4 nano"
+};
+// Serve the models out of order with a duplicate default alias.
+const ownerList = [
+  { id: "openai", model: "gpt-5.4-mini" }, ...publicModels, { id: "local", model: "qwen" },
+  ...Object.keys(gptLabels).reverse().map(id => ({ id, model: id }))
 ];
-// The default OpenAI entry aliases one of the concrete options.
-const ownerList = [{ id: "openai", model: "gpt-5.4-mini" }, ...privateModels, ...publicModels];
 
 // This replaces cloud-sync.js only. Keep the real account-change event and
 // exercise both the authenticated requests and the ordinary public fetch.
@@ -77,8 +80,9 @@ async function check(browser, width) {
       }
       const provider = body.modelChoice?.startsWith("gpt-") ? "openai"
         : body.modelChoice === "local" ? "local-qwen" : body.modelChoice || "gemini";
+      const model = ownerList.find(entry => entry.id === (body.modelChoice || "gemini"))?.model;
       return route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({
-        type: "done", provider, model: body.modelChoice, toolCalls: [], reply: "测试回复 " + calls.length
+        type: "done", provider, model, toolCalls: [], reply: "测试回复 " + calls.length
       }) + "\n" });
     }
     const file = path.resolve(root, url.pathname.slice(1) || "index.html");
@@ -89,6 +93,7 @@ async function check(browser, width) {
   page.setDefaultTimeout(7000);
   page.on("pageerror", error => errors.push(error.message));
   const picker = page.locator("select#agent-model-select");
+  const responseModel = page.locator(".agent-message-assistant").last().locator(".agent-model-name");
 
   async function ready(authorized, expected) {
     if (await page.locator("#agent-panel").isHidden()) await page.locator("#agent-launcher").click();
@@ -97,9 +102,13 @@ async function check(browser, width) {
       const select = document.getElementById("agent-model-select");
       return !select.disabled && Array.from(select.options).some(option => option.value === "gemini");
     });
-    const expectedModels = authorized ? [...publicModels, ...privateModels] : publicModels;
-    const actual = await picker.evaluate(select => Array.from(select.options, option => option.value));
-    assert.deepEqual(actual.sort(), ["auto", ...expectedModels.map(m => m.id)].sort());
+    const expectedOptions = [
+      ["auto", "自动选择"], ...(authorized ? Object.entries(gptLabels) : []),
+      ["gemini", "Gemini Flash"], ["cloudflare-workers-ai", "Llama 3.3 70B"],
+      ...(authorized ? [["local", "本机微调"]] : [])
+    ];
+    const actual = await picker.evaluate(select => Array.from(select.options, option => [option.value, option.text]));
+    assert.deepEqual(actual, expectedOptions);
     assert.equal(await picker.inputValue(), expected);
     assert.equal(lists.at(-1), authorized);
   }
@@ -111,7 +120,13 @@ async function check(browser, width) {
         const { left, right, width } = element.getBoundingClientRect();
         return { left, right, width };
       };
+      const select = header.querySelector("#agent-model-select");
+      const style = getComputedStyle(select);
+      const canvas = document.createElement("canvas").getContext("2d");
+      canvas.font = [style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+      const textWidth = Math.max(...Array.from(select.options, option => canvas.measureText(option.text).width));
       return {
+        textWidth, available: select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         ...box(header), viewport: window.innerWidth, overflow: header.scrollWidth - header.clientWidth,
         controls: [".agent-identity", "#agent-model-select", "#agent-clear", "#agent-close"]
           .map(selector => box(header.querySelector(selector)))
@@ -119,6 +134,7 @@ async function check(browser, width) {
     });
     const details = JSON.stringify(layout);
     assert.equal(layout.viewport, width, details);
+    assert.ok(layout.textWidth <= layout.available + 1, details);
     assert.ok(layout.left >= -1 && layout.right <= width + 1 && layout.overflow <= 1, details);
     let edge = layout.left;
     for (const control of layout.controls) {
@@ -138,39 +154,42 @@ async function check(browser, width) {
     assert.equal(call.authorized, authorized);
     assert.equal(call.body.message, message);
     assert.equal(call.body.modelChoice ?? "auto", choice);
+    const labels = { ...gptLabels, local: "Qwen", gemini: "Gemini Flash", auto: "Gemini Flash",
+      "cloudflare-workers-ai": "Llama 3.3 70B" };
+    assert.equal(await responseModel.textContent(), labels[choice]);
   }
 
   try {
     await page.goto(site);
     await ready(true, "auto");
-    await picker.selectOption("gpt-5.4-mini");
+    await picker.selectOption("gpt-6.3-astra");
     await headerFits();
     await page.reload();
-    await ready(true, "gpt-5.4-mini");
-    await send("gpt-5.4-mini", true);
-    const responseModel = page.locator(".agent-message-assistant .agent-model-name").last();
-    assert.equal(await responseModel.textContent(), "GPT-5.4 mini");
+    await ready(true, "gpt-6.3-astra");
+    await send("gpt-6.3-astra", true);
+    for (const choice of [...Object.keys(gptLabels).slice(1), "local", "cloudflare-workers-ai", "gemini", "auto"]) {
+      await picker.selectOption(choice);
+      await send(choice, true);
+    }
+    const before = calls.length;
+    const failingModel = mobile ? "gpt-6.3-astra" : "gpt-5.4-nano";
+    const recoveryModel = "gpt-6.2-sol";
+    await picker.selectOption(failingModel);
+    failNext = true;
+    await page.locator("#agent-input").fill("请给出 later 的英文释义。");
+    await page.locator("#agent-send").click();
+    const resume = page.locator("#agent-task-resume");
+    await resume.waitFor();
+    assert.match(await page.locator("#agent-task-progress-detail").textContent(), /切换模型/);
+    assert.equal(calls.length, before + 1);
+    assert.equal(calls.at(-1).body.modelChoice, failingModel);
+    await picker.selectOption(recoveryModel);
+    await resume.click();
+    await page.getByText("测试回复 " + (before + 2), { exact: true }).waitFor();
+    assert.equal(calls.at(-1).body.modelChoice, recoveryModel);
+    assert.equal(calls.at(-1).body.message, "请给出 later 的英文释义。");
+    assert.equal(await responseModel.textContent(), gptLabels[recoveryModel]);
     if (!mobile) {
-      for (const choice of ["gpt-5.4", "gpt-5.4-nano", "local", "cloudflare-workers-ai", "auto"]) {
-        await picker.selectOption(choice);
-        await send(choice, true);
-      }
-      const before = calls.length;
-      await picker.selectOption("gpt-5.4-nano");
-      failNext = true;
-      await page.locator("#agent-input").fill("请给出 later 的英文释义。");
-      await page.locator("#agent-send").click();
-      const resume = page.locator("#agent-task-resume");
-      await resume.waitFor();
-      assert.match(await page.locator("#agent-task-progress-detail").textContent(), /切换模型/);
-      assert.equal(calls.length, before + 1);
-      assert.equal(calls.at(-1).body.modelChoice, "gpt-5.4-nano");
-      await picker.selectOption("gpt-5.4-mini");
-      await resume.click();
-      await page.getByText("测试回复 " + (before + 2), { exact: true }).waitFor();
-      assert.equal(calls.at(-1).body.modelChoice, "gpt-5.4-mini");
-      assert.equal(calls.at(-1).body.message, "请给出 later 的英文释义。");
-      assert.equal(await responseModel.textContent(), "GPT-5.4 mini");
       const image = await picker.screenshot();
       await page.locator("#agent-image-input").setInputFiles({ name: "test.png", mimeType: "image/png", buffer: image });
       const notice = page.locator("#agent-model-notice");
@@ -179,14 +198,14 @@ async function check(browser, width) {
       await picker.selectOption("gemini");
       await notice.waitFor({ state: "hidden" });
       await page.locator("#agent-attachment-remove").click();
-      await picker.selectOption("gpt-5.4-mini");
     }
+    await picker.selectOption("gpt-6.1-terra");
     await page.evaluate(() => window.switchTestAccount("reader"));
     await ready(false, "auto");
     await picker.selectOption("gemini");
     await send("gemini", false);
     await page.evaluate(() => window.switchTestAccount("owner"));
-    await ready(true, "gpt-5.4-mini");
+    await ready(true, "gpt-6.1-terra");
     // Even an incorrectly cached public response must not expose private choices.
     pollutePublicList = true;
     await page.evaluate(() => window.switchTestAccount("guest"));

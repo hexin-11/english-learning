@@ -74,7 +74,15 @@ test("Local server honors explicit selections and only falls back in auto mode",
     await chat(stream, "local", "MODEL_UNAVAILABLE", [], { message: "删除课程" }, 503);
     await chat(stream, "local", "MODEL_IMAGE_UNSUPPORTED", [], { image: { mimeType: "image/jpeg", data: "/9j/2Q==" } }, 400);
     await chat(stream, ["gemini"], "INVALID_MODEL_CHOICE", [], {}, 400);
-    for (const id of ["openai", "gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano", "cloudflare-workers-ai"]) {
+  }
+});
+
+test("Worker-only models cannot use local credentials or fall back to a local model", async t => {
+  const chat = await start(t, true);
+  const remote = ["openai", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra",
+    "gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano", "cloudflare-workers-ai"];
+  for (const stream of [false, true]) {
+    for (const id of remote) {
       await chat(stream, id, "MODEL_UNAVAILABLE", [], {}, 503);
     }
   }

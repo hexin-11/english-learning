@@ -27,7 +27,8 @@ let connected = true;
 let user = owner;
 let upstream;
 let openaiInput;
-const openaiChoices = ["gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano"];
+const gpt6Choices = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"];
+const openaiChoices = [...gpt6Choices, "gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano"];
 const publicModels = [{ id: "gemini", model: "gemini-test" }, { id: "cloudflare-workers-ai", model: "workers-test" }];
 const originalFetch = globalThis.fetch;
 const image = { mimeType: "image/jpeg", data: Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64") };
@@ -36,15 +37,22 @@ async function call(expected, {
   list = false, stream = false, choice, body = {}, auth = token, from = origin, settings = {}, status = 200, error
 } = {}) {
   requests.length = 0;
+  openaiInput = undefined;
   const response = await worker.fetch(new Request("https://worker.test/api/chat" + (list ? "/models" : stream ? "/stream" : ""), {
     method: list ? "GET" : "POST",
-    headers: { Origin: from, "Content-Type": "application/json", ...(auth ? { Authorization: auth } : {}) },
+    headers: { Origin: from, "Content-Type": "application/json", ...(auth ? { Authorization: auth } : {}),
+      "CF-Connecting-IP": stream ? "192.0.2.2" : "192.0.2.1" },
     body: list ? undefined : JSON.stringify({ message: "Review lesson one.", modelChoice: choice, ...body })
   }), { ...env, ...settings });
   const raw = await response.text();
   assert.deepEqual(requests, expected);
   assert.equal(response.status, status);
   assert.doesNotMatch(raw, privateData);
+  if (openaiInput) {
+    assert.equal(openaiInput.store, false);
+    assert.deepEqual(openaiInput.reasoning, gpt6Choices.includes(openaiInput.model) ? { effort: "low" } : undefined);
+    assert.doesNotMatch(JSON.stringify(openaiInput), privateData);
+  }
   if (list && status === 200) {
     assert.match(response.headers.get("Cache-Control"), /private, no-store/);
     assert.match(response.headers.get("Vary"), /Authorization/);
@@ -88,6 +96,7 @@ try {
   assert.deepEqual(await call([], { list: true, from: "null" }), { models: publicModels });
   const listing = await call(["auth"], { list: true });
   assert.deepEqual(listing.models.map(m => m.id), ["gemini", "cloudflare-workers-ai", "openai", ...openaiChoices, "local"]);
+  assert.deepEqual(listing.models.filter(m => openaiChoices.includes(m.id)), openaiChoices.map(model => ({ id: model, model })));
   assert.equal(listing.models.find(m => m.id === "openai").model, env.OPENAI_MODEL);
   assert.deepEqual(await call([], { list: true, settings: { OPENAI_ENABLED: "false", TUTOR_RELAY: null } }), { models: publicModels });
 
@@ -103,11 +112,13 @@ try {
     await call([], { choice, auth: "", ...unavailable });
     await call([], { choice, from: "null", ...unavailable });
   }
-  for (const choice of ["", null, 1, ["gemini"], {}, "__proto__", "groq", "gpt-unlisted", env.OPENAI_MODEL]) {
+  for (const choice of ["", null, 1, ["gemini"], {}, "__proto__", "groq", "gpt-unlisted", "gpt-6.3", env.OPENAI_MODEL]) {
     await call([], { choice, status: 400, error: "INVALID_MODEL_CHOICE" });
   }
   await call([], { choice: "gemini", settings: { GEMINI_API_KEY: "" }, ...unavailable });
-  await call([], { choice: "gpt-5.4", settings: { OPENAI_ENABLED: "false" }, ...unavailable });
+  for (const choice of openaiChoices) {
+    await call([], { choice, settings: { OPENAI_ENABLED: "false" }, ...unavailable });
+  }
   await call([], { choice: "cloudflare-workers-ai", settings: { AI: null }, ...unavailable });
   for (const choice of ["openai", ...openaiChoices, "local", "cloudflare-workers-ai"]) {
     await call([], { choice, stream: true, body: { image }, status: 400, error: "MODEL_IMAGE_UNSUPPORTED" });
@@ -124,7 +135,6 @@ try {
       const result = await call(["auth", model], { stream, choice, body: { model: "gpt-unlisted" } });
       assert.equal(result.model, model);
       assert.equal(result.provider, "openai");
-      assert.doesNotMatch(JSON.stringify(openaiInput), privateData);
       assert.ok(openaiInput.tools.some(item => item.name === "list_lessons"));
     }
   }
@@ -135,14 +145,49 @@ try {
   assert.equal(openaiInput.input.at(-1).type, "function_call_output");
   await call([], { choice: "local", ...unavailable, body: { trace } });
 
+  for (const choice of gpt6Choices) {
+    upstream = () => Response.json({ status: "completed", output: [{
+      type: "function_call", status: "completed", call_id: tool.id, name: tool.name, arguments: "{}"
+    }] });
+    const first = await call(["auth", choice], { choice });
+    assert.deepEqual(first.toolCalls, [tool]);
+    assert.equal(first.model, choice);
+    upstream = null;
+    const lesson = { ok: true, title: "Lesson 1" };
+    const step = { provider: first.provider, calls: first.toolCalls, results: [{ ...tool, result: lesson }] };
+    const final = await call(["auth", choice], {
+      stream: true, choice, body: { continuationProvider: first.provider, trace: [step], finalOnly: true }
+    });
+    assert.equal(final.model, first.model);
+    assert.equal(final.reply, "Hello");
+    assert.equal(openaiInput.tools, undefined);
+    const [request, output] = openaiInput.input.slice(-2);
+    assert.equal(request.type, "function_call");
+    assert.equal(request.name, tool.name);
+    assert.equal(output.type, "function_call_output");
+    assert.ok(request.call_id && output.call_id === request.call_id);
+    assert.deepEqual(JSON.parse(output.output), lesson);
+    upstream = () => Response.json({ error: { code: "model_not_found" } }, { status: 404 });
+    await call(["auth", choice], { choice, status: 503, error: "AGENT_NOT_CONFIGURED" });
+    upstream = null;
+  }
+
   connected = false;
   await call(["auth", "local"], { choice: "local", ...unavailable });
-  for (const choice of [undefined, "auto"]) await call(["auth", "local", "owner-default"], { choice });
+  for (const choice of [undefined, "auto"]) {
+    for (const configured of [env.OPENAI_MODEL, "gpt-5.4", undefined]) {
+      const model = configured ?? "gpt-5.4-mini";
+      const result = await call(["auth", "local", model], { choice, settings: { OPENAI_MODEL: configured } });
+      assert.equal(result.model, model);
+    }
+  }
   upstream = () => Response.json({ error: { code: "insufficient_quota", message: "private billing" } }, { status: 429 });
-  const exhausted = { choice: "gpt-5.4", stream: true, status: 429, error: "MODEL_CAPACITY_UNAVAILABLE" };
-  await call(["auth", "gpt-5.4"], exhausted);
+  for (const choice of [...gpt6Choices, "gpt-5.4"]) {
+    const exhausted = { choice, status: 429, error: "MODEL_CAPACITY_UNAVAILABLE" };
+    await call(["auth", choice], { ...exhausted, stream: true });
+    await call(["auth"], exhausted);
+  }
   upstream = null;
-  await call(["auth"], exhausted);
   await call(["auth", "gpt-5.4-nano"], { choice: "gpt-5.4-nano" });
   for (let i = 0; i <= 60; i++) {
     const response = await worker.fetch(new Request("https://worker.test/api/chat/models", {

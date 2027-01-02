@@ -110,7 +110,10 @@ function parseToolCalls(calls, tools, status) {
   });
 }
 
-export const OPENAI_MODEL_CHOICES = Object.freeze(["gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano"]);
+const GPT6_MODELS = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"];
+export const OPENAI_MODEL_CHOICES = Object.freeze([
+  ...GPT6_MODELS, "gpt-5.4-mini", "gpt-5.4", "gpt-5.4-nano"
+]);
 
 // This provider is never added to the public model list or selected by CHAT_VENDOR_MODE.
 // The caller must also verify the owner before adding it to a request's providers.
@@ -151,6 +154,8 @@ export async function requestOpenAI(env, { messages, tools = [], maxTokens, sign
       },
       body: JSON.stringify({
         model: vendor.model, store: false, max_output_tokens: maxTokens,
+        // Leave room for the answer within the tutor's shared reasoning and output budget.
+        ...(GPT6_MODELS.includes(vendor.model) ? { reasoning: { effort: "low" } } : {}),
         instructions: system.content, input: responsesInput(input),
         ...(tools.length ? {
           // Several lesson fields are optional in the existing tool schemas.
