@@ -1,5 +1,6 @@
 // Run with node tests/password-reset.browser.cjs and an installed Chrome. No network or account needed.
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 
@@ -13,7 +14,7 @@ async function mockSite(context, cooldown) {
   const files = new Set(["index.html", "css/style.css", "js/i18n.js", "js/cloud-sync.js"]);
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
-    const file = url.pathname.slice(1) || "index.html";
+    const file = url.pathname.replace(/^\/(?:english-learning\/)?/, "") || "index.html";
     if (url.origin !== site || !files.has(file)) return route.abort();
     return route.fulfill({ path: path.join(root, file) });
   });
@@ -84,6 +85,7 @@ async function checkResend(page, cooldown) {
   assert.equal(await page.evaluate(() => window.resetRedirect), site + "/?auth=recovery");
   assert.equal(await status.getAttribute("data-kind"), "success");
   assert.match(await status.innerText(), /垃圾邮件/);
+  assert.match(await status.innerText(), /Reset password/);
   await checkCountdown(cooldown);
   await checkBlocked([first]);
   await page.clock.runFor(1000);
@@ -128,6 +130,48 @@ async function checkResend(page, cooldown) {
   await send.click();
   assert.match(await status.innerText(), /上限/);
   assert.doesNotMatch(await status.innerText(), /\d+\s*秒/);
+}
+
+async function checkEmailLinks(context) {
+  const page = await context.newPage();
+  const base = site + "/english-learning/";
+  const template = fs.readFileSync(path.join(root, "supabase/templates/recovery.html"), "utf8");
+  const verify = new URL("https://auth.test/auth/v1/verify");
+  verify.searchParams.set("type", "recovery");
+  verify.searchParams.set("token", "fixture-only");
+  verify.searchParams.set("redirect_to", base + "?auth=recovery");
+  // Use a new navigation so the fixture also intercepts the return to the site.
+  await page.route(verify.href, route => route.fulfill({
+    contentType: "text/html",
+    body: '<script>location.replace(new URL(location.href).searchParams.get("redirect_to") + "#access_token=fixture-session&type=recovery")</script>'
+  }));
+  await page.addInitScript(() => {
+    if (location.hash === "#access_token=fixture-session&type=recovery") {
+      window.mockSession = { access_token: "fixture-session", user: { id: "recipient", email: "reader@example.test" } };
+    }
+  });
+  for (const button of [true, false]) {
+    await page.goto("about:blank");
+    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1">' +
+      template.replaceAll("{{ .ConfirmationURL }}", verify.href.replaceAll("&", "&amp;")));
+    const link = page.getByRole("link", { name: button ? "设置新密码" : verify.href, exact: true });
+    assert.equal(await link.getAttribute("href"), verify.href);
+    assert.ok(await link.isVisible());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (button) {
+      assert.ok((await link.boundingBox()).height >= 44);
+      await link.click();
+    } else {
+      await page.goto(await link.innerText(), { waitUntil: "commit" });
+    }
+    await page.locator("#account-recovery-password").fill("ExamplePass123!");
+    await page.locator("#account-recovery-confirm").fill("ExamplePass123!");
+    await page.locator("#account-save-recovery-password").click();
+    await page.waitForURL(base);
+    assert.deepEqual(await page.evaluate(() => window.passwordUpdates), ["recipient"]);
+    assert.ok(await page.locator("#account-recovery").isHidden());
+  }
+  await page.close();
 }
 
 async function checkRecovery(page) {
@@ -214,6 +258,7 @@ async function checkRecovery(page) {
         serviceWorkers: "block", locale: "zh-CN", viewport: { width, height: 812 }
       });
       await mockSite(context, cooldown);
+      await checkEmailLinks(context);
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));

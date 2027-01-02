@@ -7,7 +7,7 @@
     "build:pwa": "node scripts/build-pwa.cjs",
     "check:pwa": "node scripts/build-pwa.cjs --check",
     "test:pwa": "npm run check:pwa && node tests/pwa.browser.cjs",
-    "test:password-browser": "node tests/password-reset.browser.cjs && node tests/password-management.browser.cjs",
+    "test:password-browser": "node tests/recovery-email.test.cjs && node tests/password-reset.browser.cjs && node tests/password-management.browser.cjs",
     "test:openai": "node tests/openai-owner.test.mjs",
     "build:langgraph": "node scripts/build-langgraph.cjs",
     "check:langgraph": "node scripts/build-langgraph.cjs --check",

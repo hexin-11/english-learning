@@ -287,10 +287,13 @@ wechatProvider: ""
 
 ```text
 http://127.0.0.1:4173/
+http://127.0.0.1:4173/?auth=recovery
 https://hexin-11.github.io/english-learning/
+https://hexin-11.github.io/english-learning/?auth=recovery
 ```
 
 6. 邮箱采用“注册时验证邮箱，之后使用密码登录”。请在 `Authentication → Sign In / Providers → Email` 保持邮箱登录和 `Confirm email` 开启，并继续使用已经配置好的自定义 SMTP。注册邮件使用 `Authentication → Emails → Confirm sign up` 模板；“设置或忘记密码”使用 `Reset password` 模板。两个模板都必须保留 `{{ .ConfirmationURL }}` 链接。Supabase 只负责加密认证，密码不会写入网页代码、`profiles` 或 `user_snapshots`。
+   将 [重置邮件模板](supabase/templates/recovery.html) 填入 Supabase 的 `Authentication / Emails / Reset password` 正文并保存。邮件标题可以保留 `Reset your password`。按钮和可复制网址都使用 Supabase 生成的一次性验证链接。不能用网站首页或 `{{ .RedirectTo }}` 代替。发布 GitHub Pages 或 Worker 不会更新邮件模板。用测试邮箱重新申请后，检查最新邮件的按钮和网址是否指向同一个验证地址。
 7. 已经通过旧版邮箱验证码登录过的账号不需要重新注册。打开网站登录页，点击“设置或忘记密码”，在邮件链接打开的页面设置一次密码即可。登录后的“账号设置”可以修改密码或发送邮箱变更确认；用户 ID、管理员角色和学习数据不会因此改变。
 8. 在 SQL Editor 运行 [`supabase/enable-password-auth-and-private-owner.sql`](supabase/enable-password-auth-and-private-owner.sql)，确保第 1–5 课绑定到原 Gmail 用户 ID。这样该账号以后修改登录邮箱，私人课程也会继续保留。
 
